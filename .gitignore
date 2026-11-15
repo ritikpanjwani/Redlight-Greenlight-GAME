@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+client/node_modules/
+.venv/
+server/.venv/
+__pycache__/
+*/__pycache__/
+*.pyc
+
+# Production Builds
+dist/
+client/dist/
+build/
+
+# Environment Variables
+.env
+client/.env
+server/.env
+*.local
+
+# System & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/

@@ -1,0 +1,130 @@
+import React, { useRef, useEffect } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useGameStore } from '../../store/useGameStore';
+
+export const ThirdPersonCamera: React.FC = () => {
+  const { camera, gl } = useThree();
+  const playerPosition = useGameStore((state) => state.playerPosition);
+  const input = useGameStore((state) => state.input);
+  const setInput = useGameStore((state) => state.setInput);
+  const mouseSensitivity = useGameStore((state) => state.settings.mouseSensitivity);
+  const setCameraRotation = useGameStore((state) => state.setCameraRotation);
+  const screen = useGameStore((state) => state.screen);
+
+  // Camera angles
+  const yaw = useRef(0); // 0 = looking North (-Z)
+  const pitch = useRef(0.22); // Slightly looking down from above
+
+  // Mouse drag tracking
+  const isMouseDown = useRef(false);
+  const lastMousePos = useRef({ x: 0, y: 0 });
+
+  // Camera follow vectors
+  const currentCameraPos = useRef(new THREE.Vector3(0, 3, 41));
+  const currentLookAt = useRef(new THREE.Vector3(0, 1.4, 36));
+
+  // Mouse & Touch listeners on the canvas
+  useEffect(() => {
+    const domElement = gl.domElement;
+
+    const handleMouseDown = (e: MouseEvent) => {
+      // Allow drag with Left (0) or Right (2) mouse button
+      if (e.button === 0 || e.button === 2) {
+        isMouseDown.current = true;
+        lastMousePos.current = { x: e.clientX, y: e.clientY };
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isMouseDown.current && document.pointerLockElement !== domElement) {
+        return;
+      }
+
+      let deltaX = 0;
+      let deltaY = 0;
+
+      if (document.pointerLockElement === domElement) {
+        deltaX = e.movementX;
+        deltaY = e.movementY;
+      } else {
+        deltaX = e.clientX - lastMousePos.current.x;
+        deltaY = e.clientY - lastMousePos.current.y;
+        lastMousePos.current = { x: e.clientX, y: e.clientY };
+      }
+
+      const sens = 0.003 * mouseSensitivity;
+      yaw.current += deltaX * sens;
+      pitch.current += deltaY * sens;
+
+      // Clamp pitch to prevent flipping
+      pitch.current = THREE.MathUtils.clamp(pitch.current, -0.15, 0.95);
+    };
+
+    const handleMouseUp = () => {
+      isMouseDown.current = false;
+    };
+
+    // Right click menu prevention during gameplay
+    const handleContextMenu = (e: MouseEvent) => {
+      if (screen === 'playing') e.preventDefault();
+    };
+
+    domElement.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    domElement.addEventListener('contextmenu', handleContextMenu);
+
+    return () => {
+      domElement.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      domElement.removeEventListener('contextmenu', handleContextMenu);
+    };
+  }, [gl, mouseSensitivity, screen]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+
+    // Incorporate mobile camera swipe deltas from store
+    if (input.cameraDeltaX !== 0 || input.cameraDeltaY !== 0) {
+      const mobileSens = 0.004 * mouseSensitivity;
+      yaw.current += input.cameraDeltaX * mobileSens;
+      pitch.current += input.cameraDeltaY * mobileSens;
+      pitch.current = THREE.MathUtils.clamp(pitch.current, -0.15, 0.95);
+
+      // Reset camera deltas
+      setInput({ cameraDeltaX: 0, cameraDeltaY: 0 });
+    }
+
+    // Keep store updated with current camera rotation
+    setCameraRotation(yaw.current, pitch.current);
+
+    // Target look-at point: player's chest/head
+    const targetLookAt = new THREE.Vector3(
+      playerPosition[0],
+      playerPosition[1] + 1.45,
+      playerPosition[2]
+    );
+
+    // Desired camera position in spherical coordinates relative to target
+    const distance = 4.8;
+    const horizontalDist = Math.cos(pitch.current) * distance;
+    const verticalDist = Math.sin(pitch.current) * distance;
+
+    const desiredCamX = targetLookAt.x + Math.sin(yaw.current) * horizontalDist;
+    const desiredCamY = Math.max(0.6, targetLookAt.y + verticalDist);
+    const desiredCamZ = targetLookAt.z + Math.cos(yaw.current) * horizontalDist;
+
+    const desiredPos = new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ);
+
+    // Smooth camera damping / lerp
+    currentCameraPos.current.lerp(desiredPos, 12 * dt);
+    currentLookAt.current.lerp(targetLookAt, 14 * dt);
+
+    camera.position.copy(currentCameraPos.current);
+    camera.lookAt(currentLookAt.current);
+  });
+
+  return null;
+};

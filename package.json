@@ -1,0 +1,25 @@
+{
+  "name": "last-step-game",
+  "version": "1.0.0",
+  "description": "LAST STEP - 3D Multiplayer Survival Game inspired by Red Light, Green Light",
+  "private": true,
+  "scripts": {
+    "dev": "npm run dev --prefix client",
+    "dev:client": "npm run dev --prefix client",
+    "dev:server": "powershell -Command \"server\\.venv\\Scripts\\python.exe -m uvicorn server.app.main:app --host 0.0.0.0 --port 8001 --reload\"",
+    "build": "npm run build --prefix client",
+    "test:client": "npm run build --prefix client",
+    "test:server": "powershell -Command \"server\\.venv\\Scripts\\python.exe -m pytest server/tests\"",
+    "test": "npm run test:client && npm run test:server"
+  },
+  "keywords": [
+    "threejs",
+    "react-three-fiber",
+    "fastapi",
+    "websockets",
+    "survival-game",
+    "3d"
+  ],
+  "author": "LAST STEP Team",
+  "license": "MIT"
+}

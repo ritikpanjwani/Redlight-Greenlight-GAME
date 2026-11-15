@@ -1,0 +1,103 @@
+import { useEffect } from 'react';
+import { useGameStore } from '../store/useGameStore';
+
+export function useKeyboardControls() {
+  const setInput = useGameStore((state) => state.setInput);
+  const screen = useGameStore((state) => state.screen);
+  const setScreen = useGameStore((state) => state.setScreen);
+
+  useEffect(() => {
+    if (screen !== 'playing') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Avoid intercepting input if typing into form input/textarea
+      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+        return;
+      }
+
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          setInput({ forward: true });
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          setInput({ backward: true });
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          setInput({ left: true });
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          setInput({ right: true });
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          setInput({ sprint: true });
+          break;
+        case 'Space':
+          e.preventDefault();
+          setInput({ jump: true });
+          break;
+        case 'Escape':
+          setScreen('paused');
+          break;
+        default:
+          break;
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          setInput({ forward: false });
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          setInput({ backward: false });
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          setInput({ left: false });
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          setInput({ right: false });
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          setInput({ sprint: false });
+          break;
+        case 'Space':
+          setInput({ jump: false });
+          break;
+        default:
+          break;
+      }
+    };
+
+    const handleBlur = () => {
+      // Reset input keys when tab loses focus
+      setInput({
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        sprint: false,
+        jump: false,
+      });
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, [screen, setInput, setScreen]);
+}
