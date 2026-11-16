@@ -19,10 +19,14 @@ class SoundManager {
   private musicVolumePct: number = 60;
   private sfxVolumePct: number = 85;
 
-  // External audio playback
+  // External audio playback (Option A: Single continuous file, Option B: Split stems)
   private externalAudio: HTMLAudioElement | null = null;
   private externalAudioLoaded: boolean = false;
+  private externalLine1Audio: HTMLAudioElement | null = null;
+  private externalLine2Audio: HTMLAudioElement | null = null;
+  private externalStemsLoaded: boolean = false;
   private isCheckingExternalAudio: boolean = false;
+  private isStemPlaying: boolean = false;
 
   // Fallback synthesized melody state
   private melodyTimeout: number | null = null;
@@ -30,31 +34,42 @@ class SoundManager {
   private melodyNoteIndex: number = 0;
 
   // Dynamic two-phrase tempo state
-  // 1 = First Line (always 1.0x steady tempo), 2 = Second Line (randomized tempo)
+  // 1 = First Line ("Mugunghwa kkochi", always 1.0x steady tempo)
+  // 2 = Second Line ("pieot seumnida", randomized tempo 0.75x, 1.0x, 1.25x, 1.50x)
   private currentPhrase: 1 | 2 = 1;
   private phraseCheckIntervalId: number | null = null;
   private currentPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
   private targetPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
   private tempoRampIntervalId: number | null = null;
 
-  // Fallback original haunting music box melody frequencies (Hz)
+  // Exact 10-syllable "Mugunghwa kkochi pieot seumnida" (무궁화 꽃이 피었습니다) chant melody
+  // Reference: https://youtu.be/9jcHItQvKIQ?si=uxTBT5ABz3viYnV1
+  // Phrase 1 (Line 1): Mu(G4) - gung(G4) - hwa(A4) - kko(G4) - chi(E4)  [Notes 0..4, always 1.0x tempo]
+  // Phrase 2 (Line 2): pi(A4) - eot(G4) - seum(E4) - ni(D4) - da(C4)    [Notes 5..9, dynamic random tempo]
   private readonly melodyNotes: number[] = [
-    329.63, // E4
-    392.0,  // G4
-    440.0,  // A4
-    493.88, // B4
-    587.33, // D5
-    523.25, // C5
-    493.88, // B4
-    440.0,  // A4
-    392.0,  // G4
-    329.63, // E4
-    349.23, // F4
-    329.63, // E4
+    392.00, // Mu   (G4)
+    392.00, // gung (G4)
+    440.00, // hwa  (A4)
+    392.00, // kko  (G4)
+    329.63, // chi  (E4)
+    440.00, // pi   (A4)
+    392.00, // eot  (G4)
+    329.63, // seum (E4)
+    293.66, // ni   (D4)
+    261.63, // da   (C4)
   ];
 
   private readonly melodyDurations: number[] = [
-    0.35, 0.35, 0.35, 0.5, 0.4, 0.35, 0.35, 0.45, 0.35, 0.35, 0.4, 0.7,
+    0.35, // Mu
+    0.35, // gung
+    0.45, // hwa
+    0.35, // kko
+    0.55, // chi (end of Phrase 1)
+    0.30, // pi
+    0.30, // eot
+    0.30, // seum
+    0.35, // ni
+    0.85, // da (end of Phrase 2)
   ];
 
   constructor() {
@@ -62,13 +77,16 @@ class SoundManager {
   }
 
   /**
-   * Probes for external licensed audio file at GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH
+   * Probes for external authorized audio files:
+   * 1. Option A: Single file at GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH
+   * 2. Option B: Split stems at LINE_1_AUDIO_PATH and LINE_2_AUDIO_PATH
    */
   private checkExternalAudioSupport() {
     if (typeof window === 'undefined' || this.isCheckingExternalAudio) return;
     this.isCheckingExternalAudio = true;
 
     try {
+      // 1. Probe single continuous audio file
       const audio = new Audio();
       audio.src = GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH;
       audio.preload = 'metadata';
@@ -85,12 +103,58 @@ class SoundManager {
       audio.onerror = () => {
         this.externalAudioLoaded = false;
         this.externalAudio = null;
-        console.log(
-          `[AudioManager] No external audio at ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH}. Using synthesized fallback melody.`
-        );
+        // Probe split stems if single continuous recording is not present
+        this.probeSplitStems();
       };
     } catch {
       this.externalAudioLoaded = false;
+      this.probeSplitStems();
+    }
+  }
+
+  private probeSplitStems() {
+    try {
+      const line1 = new Audio();
+      const line2 = new Audio();
+      line1.src = GAME_CONFIG.AUDIO.LINE_1_AUDIO_PATH;
+      line2.src = GAME_CONFIG.AUDIO.LINE_2_AUDIO_PATH;
+      line1.preload = 'metadata';
+      line2.preload = 'metadata';
+
+      let loaded1 = false;
+      let loaded2 = false;
+
+      const checkBoth = () => {
+        if (loaded1 && loaded2) {
+          this.externalLine1Audio = line1;
+          this.externalLine2Audio = line2;
+          this.externalStemsLoaded = true;
+          this.applyPitchPreservation();
+          this.updateAudioElementVolume();
+          console.log('[AudioManager] External split stems loaded successfully (Line 1 & Line 2)');
+        }
+      };
+
+      line1.oncanplaythrough = () => {
+        loaded1 = true;
+        checkBoth();
+      };
+      line2.oncanplaythrough = () => {
+        loaded2 = true;
+        checkBoth();
+      };
+
+      line1.onerror = () => {
+        this.externalStemsLoaded = false;
+        console.log(
+          `[AudioManager] No external authorized recording found at ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH} or stem paths. Using synthesized exact "Mugunghwa kkochi pieot seumnida" melody.`
+        );
+      };
+      line2.onerror = () => {
+        this.externalStemsLoaded = false;
+      };
+    } catch {
+      this.externalStemsLoaded = false;
     }
   }
 
@@ -119,10 +183,17 @@ class SoundManager {
   }
 
   private updateAudioElementVolume() {
+    const masterFrac = Math.max(0, Math.min(1, this.masterVolumePct / 100));
+    const musicFrac = Math.max(0, Math.min(1, this.musicVolumePct / 100));
+    const vol = masterFrac * musicFrac;
     if (this.externalAudio) {
-      const masterFrac = Math.max(0, Math.min(1, this.masterVolumePct / 100));
-      const musicFrac = Math.max(0, Math.min(1, this.musicVolumePct / 100));
-      this.externalAudio.volume = masterFrac * musicFrac;
+      this.externalAudio.volume = vol;
+    }
+    if (this.externalLine1Audio) {
+      this.externalLine1Audio.volume = vol;
+    }
+    if (this.externalLine2Audio) {
+      this.externalLine2Audio.volume = vol;
     }
   }
 
@@ -149,8 +220,8 @@ class SoundManager {
   /**
    * Starts playing the Green Light tune (either licensed recording or synthesized fallback)
    * with two distinct musical sections:
-   * - First Line: ALWAYS plays at original, steady 1.0x tempo.
-   * - Second Line: dynamically and unpredictably changes playback speed.
+   * - First Line ("Mugunghwa kkochi"): ALWAYS plays at original, steady 1.0x tempo.
+   * - Second Line ("pieot seumnida"): dynamically and unpredictably changes playback speed.
    */
   public startGreenLightMelody() {
     this.initContext();
@@ -162,7 +233,7 @@ class SoundManager {
     this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
     this.applyPlaybackRate(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
 
-    // Priority 1: Play external licensed audio recording if available
+    // Option A: Play external single continuous audio file if available
     if (this.externalAudioLoaded && this.externalAudio) {
       this.externalAudio.currentTime = 0;
       this.applyPitchPreservation();
@@ -170,14 +241,78 @@ class SoundManager {
       this.externalAudio.play().then(() => {
         this.startExternalPhraseTracking();
       }).catch((err) => {
-        console.warn('[AudioManager] External audio autoplay blocked or failed. Falling back to synth:', err);
-        this.startSynthesizedFallback();
+        console.warn('[AudioManager] External audio autoplay blocked or failed. Checking stems/synth:', err);
+        if (this.externalStemsLoaded && this.externalLine1Audio && this.externalLine2Audio) {
+          this.startSplitStemsPlayback();
+        } else {
+          this.startSynthesizedFallback();
+        }
       });
       return;
     }
 
-    // Priority 2: Fallback to synthesized melody
+    // Option B: Play external split stem audio files (Line 1 & Line 2) if available
+    if (this.externalStemsLoaded && this.externalLine1Audio && this.externalLine2Audio) {
+      this.startSplitStemsPlayback();
+      return;
+    }
+
+    // Option C: Fallback to synthesized melody playing exact "Mugunghwa kkochi pieot seumnida" notes
     this.startSynthesizedFallback();
+  }
+
+  /**
+   * Plays external split stems: Line 1 at 1.0x, seamlessly transitioning to Line 2 at random tempo
+   */
+  private startSplitStemsPlayback() {
+    if (!this.externalLine1Audio || !this.externalLine2Audio) {
+      this.startSynthesizedFallback();
+      return;
+    }
+    this.isStemPlaying = true;
+    this.applyPitchPreservation();
+    this.updateAudioElementVolume();
+    this.playLine1Stem();
+  }
+
+  private playLine1Stem() {
+    if (!this.externalLine1Audio || !this.isStemPlaying) return;
+    this.currentPhrase = 1;
+    this.currentPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.externalLine1Audio.playbackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.externalLine1Audio.currentTime = 0;
+
+    this.externalLine1Audio.onended = () => {
+      if (this.isStemPlaying) {
+        this.playLine2Stem();
+      }
+    };
+
+    this.externalLine1Audio.play().catch((err) => {
+      console.warn('[AudioManager] Line 1 stem play blocked. Falling back to synth:', err);
+      this.startSynthesizedFallback();
+    });
+  }
+
+  private playLine2Stem() {
+    if (!this.externalLine2Audio || !this.isStemPlaying) return;
+    this.currentPhrase = 2;
+    this.selectRandomLine2Tempo();
+    const chosenRate = this.targetPlaybackRate;
+    this.externalLine2Audio.playbackRate = chosenRate;
+    this.externalLine2Audio.currentTime = 0;
+
+    this.externalLine2Audio.onended = () => {
+      if (this.isStemPlaying) {
+        this.playLine1Stem();
+      }
+    };
+
+    this.externalLine2Audio.play().catch((err) => {
+      console.warn('[AudioManager] Line 2 stem play blocked. Falling back to synth:', err);
+      this.startSynthesizedFallback();
+    });
   }
 
   private startSynthesizedFallback() {
@@ -285,23 +420,33 @@ class SoundManager {
   }
 
   /**
-   * Applies pitch preservation flags to external HTMLAudioElement
+   * Applies pitch preservation flags to all external HTMLAudioElements
    */
   private applyPitchPreservation() {
-    if (this.externalAudio) {
-      this.externalAudio.preservesPitch = true;
-      (this.externalAudio as any).mozPreservesPitch = true;
-      (this.externalAudio as any).webkitPreservesPitch = true;
-    }
+    const applyTo = (el: HTMLAudioElement | null) => {
+      if (!el) return;
+      el.preservesPitch = true;
+      (el as any).mozPreservesPitch = true;
+      (el as any).webkitPreservesPitch = true;
+    };
+    applyTo(this.externalAudio);
+    applyTo(this.externalLine1Audio);
+    applyTo(this.externalLine2Audio);
   }
 
   /**
-   * Applies current playback rate to external audio element
+   * Applies current playback rate to active external audio elements
    */
   private applyPlaybackRate(rate: number) {
     if (this.externalAudio) {
       try {
         this.externalAudio.playbackRate = rate;
+        this.applyPitchPreservation();
+      } catch {}
+    }
+    if (this.externalLine2Audio && this.currentPhrase === 2) {
+      try {
+        this.externalLine2Audio.playbackRate = rate;
         this.applyPitchPreservation();
       } catch {}
     }
@@ -326,13 +471,13 @@ class SoundManager {
 
     const noteIdx = this.melodyNoteIndex % this.melodyNotes.length;
 
-    // Two-phrase boundary control in synthesized melody:
-    // Notes 0..5 = Line 1 (ALWAYS 1.0x steady tempo)
-    // Notes 6..11 = Line 2 (Dynamic random tempo)
+    // Two-phrase boundary control for "Mugunghwa kkochi pieot seumnida":
+    // Notes 0..4 = Phrase 1 ("Mugunghwa kkochi", 5 syllables) -> STRICTLY 1.0x steady tempo
+    // Notes 5..9 = Phrase 2 ("pieot seumnida", 5 syllables)   -> Dynamic random tempo [0.75, 1.0, 1.25, 1.50]
     if (noteIdx === 0) {
       this.currentPhrase = 1;
       this.rampTempoTo(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
-    } else if (noteIdx === 6) {
+    } else if (noteIdx === 5) {
       this.currentPhrase = 2;
       this.selectRandomLine2Tempo();
     }
@@ -350,15 +495,16 @@ class SoundManager {
     const osc2 = this.ctx.createOscillator();
     const noteGain = this.ctx.createGain();
 
+    // Haunting childlike music-box chime synthesis matching vocal phrasing
     osc1.type = 'sine';
     osc1.frequency.setValueAtTime(freq, now);
 
     osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(freq * 2.01, now);
+    osc2.frequency.setValueAtTime(freq * 2.005, now);
 
     noteGain.gain.setValueAtTime(0, now);
-    noteGain.gain.linearRampToValueAtTime(0.28, now + 0.02);
-    noteGain.gain.exponentialRampToValueAtTime(0.001, now + effectiveDur * 1.1);
+    noteGain.gain.linearRampToValueAtTime(0.3, now + 0.02);
+    noteGain.gain.exponentialRampToValueAtTime(0.001, now + effectiveDur * 1.08);
 
     osc1.connect(noteGain);
     osc2.connect(noteGain);
@@ -366,8 +512,8 @@ class SoundManager {
 
     osc1.start(now);
     osc2.start(now);
-    osc1.stop(now + effectiveDur * 1.2);
-    osc2.stop(now + effectiveDur * 1.2);
+    osc1.stop(now + effectiveDur * 1.15);
+    osc2.stop(now + effectiveDur * 1.15);
 
     const setTimer = typeof window !== 'undefined' ? window.setTimeout : setTimeout;
     this.melodyTimeout = setTimer(() => {
@@ -389,7 +535,7 @@ class SoundManager {
     this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
     this.applyPlaybackRate(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
 
-    // 2. Stop external audio
+    // 2. Stop single external audio
     if (this.externalAudio) {
       try {
         this.externalAudio.pause();
@@ -397,7 +543,24 @@ class SoundManager {
       } catch {}
     }
 
-    // 3. Stop synthesized fallback
+    // 3. Stop split stem audios
+    this.isStemPlaying = false;
+    if (this.externalLine1Audio) {
+      try {
+        this.externalLine1Audio.pause();
+        this.externalLine1Audio.currentTime = 0;
+        this.externalLine1Audio.onended = null;
+      } catch {}
+    }
+    if (this.externalLine2Audio) {
+      try {
+        this.externalLine2Audio.pause();
+        this.externalLine2Audio.currentTime = 0;
+        this.externalLine2Audio.onended = null;
+      } catch {}
+    }
+
+    // 4. Stop synthesized fallback
     this.isMelodyPlaying = false;
     if (this.melodyTimeout) {
       const clearTimer = typeof window !== 'undefined' ? window.clearTimeout : clearTimeout;
@@ -428,7 +591,7 @@ class SoundManager {
   }
 
   /**
-   * Sharp alarm / servo cue sounded when doll starts turning to RED LIGHT
+   * Sharp alarm and mechanical servo cue sounded when doll starts turning to RED LIGHT
    */
   public playRedLightAlert() {
     this.initContext();
@@ -436,32 +599,48 @@ class SoundManager {
 
     const now = this.ctx.currentTime;
 
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    // 1. Mechanical servo whine during head rotation
+    const servo = this.ctx.createOscillator();
+    const servoGain = this.ctx.createGain();
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(880, now);
-    osc.frequency.exponentialRampToValueAtTime(220, now + 0.35);
+    servo.type = 'sawtooth';
+    servo.frequency.setValueAtTime(520, now);
+    servo.frequency.exponentialRampToValueAtTime(180, now + 0.45);
 
-    gain.gain.setValueAtTime(0.4, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    servoGain.gain.setValueAtTime(0.35, now);
+    servoGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
 
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
+    servo.connect(servoGain);
+    servoGain.connect(this.sfxGain);
 
-    osc.start(now);
-    osc.stop(now + 0.42);
+    servo.start(now);
+    servo.stop(now + 0.52);
 
+    // 2. High-tension mechanical click / gear ratchet
     const click = this.ctx.createOscillator();
     const clickGain = this.ctx.createGain();
     click.type = 'square';
-    click.frequency.setValueAtTime(140, now);
-    clickGain.gain.setValueAtTime(0.3, now);
-    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    click.frequency.setValueAtTime(880, now);
+    click.frequency.exponentialRampToValueAtTime(220, now + 0.12);
+    clickGain.gain.setValueAtTime(0.28, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     click.connect(clickGain);
     clickGain.connect(this.sfxGain);
     click.start(now);
-    click.stop(now + 0.18);
+    click.stop(now + 0.16);
+
+    // 3. Second click locking head orientation
+    const lock = this.ctx.createOscillator();
+    const lockGain = this.ctx.createGain();
+    lock.type = 'triangle';
+    lock.frequency.setValueAtTime(160, now + 0.1);
+    lockGain.gain.setValueAtTime(0, now);
+    lockGain.gain.setValueAtTime(0.3, now + 0.1);
+    lockGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    lock.connect(lockGain);
+    lockGain.connect(this.sfxGain);
+    lock.start(now + 0.1);
+    lock.stop(now + 0.3);
   }
 
   /**

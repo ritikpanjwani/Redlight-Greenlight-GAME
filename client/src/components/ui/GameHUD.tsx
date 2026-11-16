@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { multiplayerService } from '../../services/multiplayerService';
+import { GAME_CONFIG } from '../../game-logic/gameConfig';
 import {
   Menu,
   Play,
@@ -237,7 +238,8 @@ export const GameHUD: React.FC = () => {
               </>
             ) : gamePhase === 'RED_LIGHT' ? (
               (() => {
-                const isTurning = performance.now() - redLightTurnStartTime < 1350;
+                const turnDurationMs = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS * 1000;
+                const isTurning = performance.now() - redLightTurnStartTime < turnDurationMs;
                 return (
                   <>
                     <AlertTriangle

@@ -25,19 +25,19 @@ export const GAME_CONFIG = {
   MOVEMENT_VELOCITY_THRESHOLD: 0.14, // Minimum velocity (m/s) considered active movement
   MOVEMENT_DISPLACEMENT_THRESHOLD: 0.038, // Minimum distance change per frame (m) to eliminate
 
-  // Audio Configuration (Phase 2.3 - Refined Two-Phrase Structure)
+  // Audio Configuration (Phase 3.1 - Exact Two-Phrase "Mugunghwa kkochi pieot seumnida" Chant)
   AUDIO: {
     LICENSED_CHANT_PATH: '/audio/green_light_chant.mp3',
     FALLBACK_SYNTHESIZER_ENABLED: true,
     // Separate audio paths for Line 1 and Line 2 if supplied as distinct recordings
     LINE_1_AUDIO_PATH: '/audio/green_light_line_1.mp3',
     LINE_2_AUDIO_PATH: '/audio/green_light_line_2.mp3',
-    // Configurable phrase boundaries (seconds) if using a single continuous recording
+    // Configurable phrase boundaries (seconds) calibrated for "Mugunghwa kkochi pieot seumnida"
     PHRASE_BOUNDARIES: {
       LINE_1_START_SEC: 0.0,
-      LINE_1_END_SEC: 2.55, // End of phrase 1 / start of phrase 2
-      LINE_2_START_SEC: 2.55,
-      LINE_2_END_SEC: 5.15, // End of phrase 2 / loop point
+      LINE_1_END_SEC: 2.10, // End of phrase 1 ("Mugunghwa kkochi") / start of phrase 2
+      LINE_2_START_SEC: 2.10,
+      LINE_2_END_SEC: 4.35, // End of phrase 2 ("pieot seumnida") / loop point
     },
     TEMPO: {
       LINE_1_RATE: 1.0, // First line ALWAYS plays at original, steady 1.0x tempo
