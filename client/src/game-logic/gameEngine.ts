@@ -137,19 +137,24 @@ class GameEngine {
     soundManager.stopGreenLightMelody();
     soundManager.playRedLightAlert();
 
-    // Arm movement detector (activates after doll turn + 150ms settling grace period)
+    // Watching surveillance window strictly between 2.5 and 3.0 seconds (target average: 2.75s)
+    const watchingDuration = getRandomRange(
+      GAME_CONFIG.DOLL_WATCHING_MIN_SECONDS,
+      GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS
+    );
+    const clampedWatching = Math.min(
+      GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS,
+      Math.max(GAME_CONFIG.DOLL_WATCHING_MIN_SECONDS, watchingDuration)
+    );
+    const totalRedDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + clampedWatching;
+
+    // Arm movement detector (activates after doll turn + 150ms settling grace period, disarms when surveillance ends)
     movementDetector.enterRedLight(
       now,
       GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
-      GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS
+      GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS,
+      totalRedDuration
     );
-
-    // Total red phase = turn duration + surveillance window
-    const surveillanceDuration = getRandomRange(
-      GAME_CONFIG.RED_LIGHT_MIN_SECONDS,
-      GAME_CONFIG.RED_LIGHT_MAX_SECONDS
-    );
-    const totalRedDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + surveillanceDuration;
 
     this.phaseTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;

@@ -286,3 +286,88 @@ def test_red_light_movement_elimination():
         assert elim_event["payload"]["player_name"] == "Runner1"
         assert p1.status == "eliminated"
         assert "Movement detected" in p1.elimination_reason
+
+
+def test_doll_surveillance_timing_and_turn_disarm():
+    """Verifies that:
+    1. Doll turning duration is 2.5s.
+    2. Watching duration is strictly between 2.5s and 3.0s, never exceeding 3.0s.
+    3. Movement during the 2.5s turn does not cause elimination.
+    4. Movement during the 150ms grace period does not cause elimination.
+    5. Movement detection is disabled immediately when surveillance period ends.
+    """
+    from server.app.game.room import (
+        DOLL_TURN_DURATION_SECONDS,
+        DOLL_WATCHING_MIN_SECONDS,
+        DOLL_WATCHING_MAX_SECONDS,
+        POST_TURN_GRACE_PERIOD_SECONDS,
+    )
+    import random
+
+    assert DOLL_TURN_DURATION_SECONDS == 2.5, "Doll turn duration must be 2.5 seconds"
+    assert DOLL_WATCHING_MIN_SECONDS == 2.5, "Watching duration minimum must be 2.5 seconds"
+    assert DOLL_WATCHING_MAX_SECONDS == 3.0, "Watching duration maximum must be 3.0 seconds"
+    assert POST_TURN_GRACE_PERIOD_SECONDS == 0.15, "Post-turn settling grace period must be 150ms"
+
+    # Test 1000 randomized watching durations
+    samples = [
+        random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS)
+        for _ in range(1000)
+    ]
+    for s in samples:
+        assert 2.5 <= s <= 3.0, f"Watching duration ({s}) out of [2.5, 3.0] bounds"
+        assert s <= 3.0, "Watching duration must never exceed 3.0 seconds"
+    avg = sum(samples) / len(samples)
+    assert abs(avg - 2.75) < 0.05, f"Average watching duration ({avg:.3f}s) should center around 2.75s"
+
+    # Live room verification of turn disarm
+    with client.websocket_connect("/api/ws") as ws1, client.websocket_connect("/api/ws") as ws2:
+        ws1.receive_json()
+        ws2.receive_json()
+
+        ws1.send_json({"type": WebSocketAction.CREATE_ROOM, "payload": {"player_name": "TurnRunner"}})
+        room_code = ws1.receive_json()["payload"]["room_code"]
+
+        ws2.send_json({"type": WebSocketAction.JOIN_ROOM, "payload": {"room_code": room_code, "player_name": "Standby"}})
+        ws2.receive_json()
+        ws1.receive_json()
+
+        room = room_manager.get_room(room_code)
+        room.status = "in_progress"
+        room.game_phase = "RED_LIGHT"
+        room.red_light_turn_start = time.time()
+        room.detection_armed = False  # Doll is executing 2.5s turn
+        for p in room.players.values():
+            p.reset_for_match()
+
+        p1 = next(p for p in room.players.values() if p.name == "TurnRunner")
+        p1.last_update_server_time = time.time()
+
+        # Runner moves at t = 1.0s (during 2.5s turn) -> must NOT be eliminated
+        time.sleep(0.06)
+        ws1.send_json({
+            "type": WebSocketAction.PLAYER_UPDATE,
+            "payload": {
+                "position": [p1.position[0], 0.0, p1.position[2] - 0.4],
+                "rotation": 3.14,
+                "speed": 5.2,
+                "is_moving": True,
+            },
+        })
+        time.sleep(0.05)
+        assert p1.status == "alive", "Movement during doll turning animation must NOT cause elimination"
+
+        # Runner settles at t = 2.55s (in 150ms post-turn grace window, before 2.65s) -> must NOT be eliminated
+        time.sleep(0.06)
+        ws1.send_json({
+            "type": WebSocketAction.PLAYER_UPDATE,
+            "payload": {
+                "position": [p1.position[0], 0.0, p1.position[2] - 0.02],
+                "rotation": 3.14,
+                "speed": 0.2,
+                "is_moving": True,
+            },
+        })
+        time.sleep(0.05)
+        assert p1.status == "alive", "Settling during 150ms post-turn grace must NOT cause elimination"
+

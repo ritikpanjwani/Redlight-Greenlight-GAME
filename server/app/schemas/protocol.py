@@ -105,7 +105,8 @@ class MatchPhaseChangePayload(BaseModel):
     duration: float
     phrase_index: int = 1  # 1 (Line 1 tempo locked) | 2 (Line 2 randomized)
     playback_rate: float = 1.0
-    turn_duration: float = 1.35
+    turn_duration: float = 2.5
+    watching_duration: float = 2.75  # Exact randomized watching surveillance window (2.5 - 3.0s)
     grace_period: float = 0.15
     server_time: float
 

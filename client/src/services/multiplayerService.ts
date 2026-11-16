@@ -245,10 +245,14 @@ export class MultiplayerService {
           soundManager.stopGreenLightMelody();
           soundManager.playRedLightAlert();
           store.setRedLightTurnStartTime(performance.now());
+          const turnDur = payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS;
+          const gracePer = payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS;
+          const totalDur = payload.duration || (turnDur + GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS);
           movementDetector.enterRedLight(
             performance.now(),
-            payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
-            payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS
+            turnDur,
+            gracePer,
+            totalDur
           );
         }
         break;

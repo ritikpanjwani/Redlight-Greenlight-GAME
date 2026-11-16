@@ -34,13 +34,17 @@ ARENA_MAX_Z = 41.5
 
 MATCH_DURATION_SECONDS = 300.0  # 5 minutes
 PRE_GAME_COUNTDOWN_SECONDS = 3
-DOLL_TURN_DURATION_SECONDS = 1.35
-POST_TURN_GRACE_PERIOD_SECONDS = 0.15
+DOLL_TURN_DURATION_SECONDS = 2.5  # Approximately 2.5s deliberate 180° turn towards contestants
+POST_TURN_GRACE_PERIOD_SECONDS = 0.15  # 150ms settling grace period after turn completes
+
+# Surveillance watching window strictly between 2.5 and 3.0 seconds (target average: 2.75s)
+DOLL_WATCHING_MIN_SECONDS = 2.5
+DOLL_WATCHING_MAX_SECONDS = 3.0
 
 GREEN_LIGHT_MIN_SECONDS = 5.5
 GREEN_LIGHT_MAX_SECONDS = 10.5
-RED_LIGHT_MIN_SECONDS = 3.5
-RED_LIGHT_MAX_SECONDS = 6.0
+RED_LIGHT_MIN_SECONDS = 5.0  # 2.5s turn + 2.5s watching
+RED_LIGHT_MAX_SECONDS = 5.5  # 2.5s turn + 3.0s watching
 
 MAX_ALLOWED_SPEED = 15.0  # Max sprint (10.4 m/s) + network latency jitter buffer
 ELIMINATION_SPEED_THRESHOLD = 0.15
@@ -566,13 +570,16 @@ class GameRoom:
                     # Check doll turn + grace period
                     time_in_red = now - self.red_light_turn_start
                     if not self.detection_armed and time_in_red >= (DOLL_TURN_DURATION_SECONDS + POST_TURN_GRACE_PERIOD_SECONDS):
-                        self.detection_armed = True
-                        # Record starting positions at the exact moment surveillance arms
-                        for p in self.players.values():
-                            if p.status == PlayerStatus.ALIVE:
-                                p.red_armed_position = list(p.position)
+                        if now < self.phase_ends_at:
+                            self.detection_armed = True
+                            # Record starting positions at the exact moment surveillance arms
+                            for p in self.players.values():
+                                if p.status == PlayerStatus.ALIVE:
+                                    p.red_armed_position = list(p.position)
 
                     if now >= self.phase_ends_at:
+                        # Surveillance period has ended! Immediately disarm detection
+                        self.detection_armed = False
                         await self._transition_to_green_light()
 
                 # Broadcast snapshots periodically
@@ -629,21 +636,26 @@ class GameRoom:
         self.red_light_turn_start = time.time()
         self.detection_armed = False
 
-        surveillance_duration = random.uniform(RED_LIGHT_MIN_SECONDS, RED_LIGHT_MAX_SECONDS)
-        total_duration = DOLL_TURN_DURATION_SECONDS + surveillance_duration
+        # Doll watches players for randomized duration strictly between 2.5 and 3.0 seconds (target average: 2.75s)
+        watching_duration = random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS)
+        watching_duration = min(DOLL_WATCHING_MAX_SECONDS, max(DOLL_WATCHING_MIN_SECONDS, watching_duration))
+
+        # Total Red Light period = 2.5s (turn duration) + watching_duration (2.5–3.0s)
+        total_duration = DOLL_TURN_DURATION_SECONDS + watching_duration
         self.phase_ends_at = time.time() + total_duration
 
         payload = MatchPhaseChangePayload(
             phase="RED_LIGHT",
-            duration=round(total_duration, 2),
+            duration=round(total_duration, 3),
             phrase_index=2,
             playback_rate=random.choice(TEMPO_PRESETS),
             turn_duration=DOLL_TURN_DURATION_SECONDS,
+            watching_duration=round(watching_duration, 3),
             grace_period=POST_TURN_GRACE_PERIOD_SECONDS,
             server_time=time.time(),
         )
 
-        logger.debug(f"[Room {self.room_code}] Red light started ({total_duration:.1f}s)")
+        logger.debug(f"[Room {self.room_code}] Red light started (turn={DOLL_TURN_DURATION_SECONDS}s, watch={watching_duration:.2f}s, total={total_duration:.2f}s)")
         await self.broadcast({
             "type": WebSocketAction.MATCH_PHASE_CHANGE,
             "payload": payload.model_dump(),

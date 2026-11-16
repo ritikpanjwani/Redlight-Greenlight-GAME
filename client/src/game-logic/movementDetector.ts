@@ -21,19 +21,23 @@ export interface DetectionResult {
 export class MovementDetector {
   private lastPosition: { x: number; z: number } | null = null;
   private detectionActiveTime: number = 0;
+  private surveillanceEndTime: number = 0;
   private isInRedLight: boolean = false;
 
   /**
    * Called when entering RED LIGHT phase.
    * Detection will not arm until the doll finishes turning plus the 150ms settling grace period.
+   * Detection is immediately disabled once the surveillance window ends.
    */
   public enterRedLight(
     timestamp: number = performance.now(),
     turnDurationSeconds: number = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
-    gracePeriodSeconds: number = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS
+    gracePeriodSeconds: number = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS,
+    totalRedDurationSeconds: number = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS
   ) {
     this.isInRedLight = true;
     this.detectionActiveTime = timestamp + (turnDurationSeconds + gracePeriodSeconds) * 1000;
+    this.surveillanceEndTime = timestamp + totalRedDurationSeconds * 1000;
     this.lastPosition = null; // Baseline reset
   }
 
@@ -44,6 +48,7 @@ export class MovementDetector {
     this.isInRedLight = false;
     this.lastPosition = null;
     this.detectionActiveTime = 0;
+    this.surveillanceEndTime = 0;
   }
 
   /**
@@ -82,11 +87,14 @@ export class MovementDetector {
       };
     }
 
-    // Check if the doll is still turning or in post-turn settling grace period
-    const isDetectionArmed = now >= this.detectionActiveTime;
+    // Check if the doll is still turning or in post-turn settling grace period,
+    // or if surveillance period has ended and doll is turning away
+    const isDetectionArmed =
+      now >= this.detectionActiveTime &&
+      (this.surveillanceEndTime === 0 || now < this.surveillanceEndTime);
 
     if (!isDetectionArmed) {
-      // Doll is still executing its deliberate 1.35s turn or in 150ms post-turn grace
+      // Doll is still executing its deliberate 2.5s turn, in 150ms post-turn grace, or surveillance ended
       return {
         isMoving,
         violation: false,

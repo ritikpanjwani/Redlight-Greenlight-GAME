@@ -156,12 +156,30 @@ async def run_complete_match():
 
         print(f"7. Red Light active! (P1 stopped at Z={p1_z:.1f}, P2 stopped at Z={p2_z:.1f})")
 
-        # Wait for doll turn + grace period (1.35s + 0.15s = 1.50s) to arm detection
-        print("   Waiting 1.6s for surveillance to arm...")
-        await asyncio.sleep(1.6)
+        # Step 7a: Movement during 2.5s turning animation must NOT cause elimination
+        print("   Testing movement during 2.5s turning animation (at t=1.0s)...")
+        await asyncio.sleep(1.0)
+        await ws_p2.send(json.dumps({
+            "type": "PLAYER_UPDATE",
+            "payload": {
+                "position": [2.0, 0.0, p2_z - 0.2],
+                "rotation": 3.14,
+                "speed": 2.0,
+                "is_moving": True,
+                "is_running": False,
+                "is_jumping": False,
+                "is_grounded": True,
+            }
+        }))
+        # Verify no immediate elimination during turn
+        await asyncio.sleep(0.1)
 
-        # Step 7: P2 illegally moves during armed Red Light -> Server must eliminate P2!
-        print("8. P2 moves during active surveillance...")
+        # Step 7b: Wait until surveillance arms (2.5s turn + 0.15s grace = 2.65s)
+        print("   Waiting for doll to complete 2.5s turn + 150ms grace period...")
+        await asyncio.sleep(1.7)  # Total elapsed: 1.0 + 0.1 + 1.7 = 2.8s > 2.65s
+
+        # Step 7c: P2 illegally moves during armed Red Light surveillance -> Server must eliminate P2!
+        print("8. P2 moves during active surveillance (t=2.8s)...")
         await ws_p2.send(json.dumps({
             "type": "PLAYER_UPDATE",
             "payload": {
