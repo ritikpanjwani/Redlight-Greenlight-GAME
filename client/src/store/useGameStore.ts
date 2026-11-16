@@ -11,6 +11,7 @@ import type {
   MultiplayerRoomState,
   RemotePlayerState,
   MultiplayerMatchResults,
+  SniperShotEffect,
 } from '../types';
 import { soundManager } from '../game-logic/audioManager';
 
@@ -119,6 +120,12 @@ interface GameState {
   setSpectateTargetId: (id: string | null) => void;
   multiplayerResults: MultiplayerMatchResults | null;
   setMultiplayerResults: (results: MultiplayerMatchResults | null) => void;
+  recentSniperShots: SniperShotEffect[];
+  triggerSniperShot: (
+    targetPos: [number, number, number],
+    originPos?: [number, number, number]
+  ) => void;
+  clearSniperShots: () => void;
 }
 
 const defaultSettings: GameSettings = {
@@ -288,4 +295,25 @@ export const useGameStore = create<GameState>((set) => ({
   setSpectateTargetId: (spectateTargetId) => set({ spectateTargetId }),
   multiplayerResults: null,
   setMultiplayerResults: (multiplayerResults) => set({ multiplayerResults }),
+  recentSniperShots: [],
+  triggerSniperShot: (targetPos, originPos) =>
+    set((state) => {
+      // Elevated sniper positions on watchtowers / perimeter perches
+      const defaultOrigin: [number, number, number] = [
+        targetPos[0] >= 0 ? 12.0 : -12.0,
+        8.5,
+        -114.0,
+      ];
+      const origin = originPos || defaultOrigin;
+      const newShot: SniperShotEffect = {
+        id: `shot_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        origin,
+        target: targetPos,
+        timestamp: performance.now(),
+      };
+      // Keep up to 6 recent active shots
+      const updated = [...state.recentSniperShots.slice(-5), newShot];
+      return { recentSniperShots: updated };
+    }),
+  clearSniperShots: () => set({ recentSniperShots: [] }),
 }));

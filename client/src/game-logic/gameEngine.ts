@@ -105,14 +105,17 @@ class GameEngine {
     store.setGamePhase('GREEN_LIGHT');
     movementDetector.exitRedLight();
 
-    // Start singing audio
-    soundManager.startGreenLightMelody();
+    // Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50]
+    // Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.10s)
+    // Phrase 2 ("pieot seumnida") is 2.25s / rate
+    const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
+    const phrase2Rate = presets[Math.floor(Math.random() * presets.length)];
+    soundManager.startGreenLightMelody(phrase2Rate);
 
-    // Calculate randomized duration (5 - 10.5 seconds)
-    const duration = getRandomRange(
-      GAME_CONFIG.GREEN_LIGHT_MIN_SECONDS,
-      GAME_CONFIG.GREEN_LIGHT_MAX_SECONDS
-    );
+    // Dynamic duration matching singing cycles
+    const numCycles = Math.random() < 0.35 ? 2 : 1;
+    const singingDuration = (numCycles === 2 ? 4.35 : 0.0) + 2.10 + (2.25 / phrase2Rate);
+    const duration = Math.round(singingDuration * 100) / 100;
 
     this.phaseTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;
@@ -180,6 +183,7 @@ class GameEngine {
     store.setEliminationReason(reason);
     store.setSpeed(0);
 
+    store.triggerSniperShot(store.playerPosition);
     soundManager.stopAll();
     soundManager.playEliminationSound();
 

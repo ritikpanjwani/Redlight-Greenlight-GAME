@@ -240,7 +240,7 @@ export class MultiplayerService {
 
         if (nextPhase === 'GREEN_LIGHT') {
           movementDetector.exitRedLight();
-          soundManager.startGreenLightMelody();
+          soundManager.startGreenLightMelody(payload.playback_rate);
         } else if (nextPhase === 'RED_LIGHT') {
           soundManager.stopGreenLightMelody();
           soundManager.playRedLightAlert();
@@ -287,13 +287,21 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_ELIMINATED': {
+        const targetPos: [number, number, number] = payload.elimination_position
+          ? [payload.elimination_position[0], payload.elimination_position[1], payload.elimination_position[2]]
+          : (payload.player_id === store.myPlayerId
+              ? store.playerPosition
+              : (store.remotePlayers[payload.player_id]?.position || [0, 0, 0]));
+
+        store.triggerSniperShot(targetPos);
+        soundManager.playEliminationSound();
+
         if (payload.player_id === store.myPlayerId) {
-          // Local player eliminated by server authority
+          // Local player eliminated by server authority -> enter spectator mode
           store.setGamePhase('PLAYER_ELIMINATED');
           store.setEliminationReason(payload.reason);
           store.setIsSpectating(true);
-          soundManager.stopAll();
-          soundManager.playEliminationSound();
+          soundManager.stopGreenLightMelody();
         } else {
           // Remote player eliminated
           store.setRemotePlayers((prev) => {

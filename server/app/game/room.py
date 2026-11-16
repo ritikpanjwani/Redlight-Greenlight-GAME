@@ -34,17 +34,17 @@ ARENA_MAX_Z = 41.5
 
 MATCH_DURATION_SECONDS = 300.0  # 5 minutes
 PRE_GAME_COUNTDOWN_SECONDS = 3
-DOLL_TURN_DURATION_SECONDS = 2.5  # Approximately 2.5s deliberate 180° turn towards contestants
+DOLL_TURN_DURATION_SECONDS = 1.15  # Fast 1.0–1.2s turn towards contestants
 POST_TURN_GRACE_PERIOD_SECONDS = 0.15  # 150ms settling grace period after turn completes
 
 # Surveillance watching window strictly between 2.5 and 3.0 seconds (target average: 2.75s)
 DOLL_WATCHING_MIN_SECONDS = 2.5
 DOLL_WATCHING_MAX_SECONDS = 3.0
 
-GREEN_LIGHT_MIN_SECONDS = 5.5
-GREEN_LIGHT_MAX_SECONDS = 10.5
-RED_LIGHT_MIN_SECONDS = 5.0  # 2.5s turn + 2.5s watching
-RED_LIGHT_MAX_SECONDS = 5.5  # 2.5s turn + 3.0s watching
+GREEN_LIGHT_MIN_SECONDS = 3.6  # Minimum 1 singing cycle at 1.5x
+GREEN_LIGHT_MAX_SECONDS = 9.5  # Maximum 2 singing cycles with slow phrase
+RED_LIGHT_MIN_SECONDS = 3.65  # 1.15s turn + 2.5s watching
+RED_LIGHT_MAX_SECONDS = 4.15  # 1.15s turn + 3.0s watching
 
 MAX_ALLOWED_SPEED = 15.0  # Max sprint (10.4 m/s) + network latency jitter buffer
 ELIMINATION_SPEED_THRESHOLD = 0.15
@@ -399,6 +399,7 @@ class GameRoom:
             reason=reason,
             alive_count=self.alive_count,
             eliminated_count=self.eliminated_count,
+            elimination_position=list(player.position),
         )
         await self.broadcast({
             "type": WebSocketAction.PLAYER_ELIMINATED,
@@ -607,25 +608,31 @@ class GameRoom:
         self.game_phase = "GREEN_LIGHT"
         self.detection_armed = False
 
-        duration = random.uniform(GREEN_LIGHT_MIN_SECONDS, GREEN_LIGHT_MAX_SECONDS)
-        self.phase_ends_at = time.time() + duration
-
-        # Music structure: Line 1 locked at 1.0, Line 2 randomized
-        # Alternate phrases or cycle
+        # Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50]
+        # Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.10s base)
+        # Phrase 2 ("pieot seumnida") is 2.25s base / playback_rate
+        phrase2_rate = random.choice(TEMPO_PRESETS)
+        self.playback_rate = phrase2_rate
         self.phrase_index = 1
-        self.playback_rate = 1.0
+
+        # Sing 1 or 2 cycles
+        num_cycles = 2 if random.random() < 0.35 else 1
+        singing_duration = (4.35 if num_cycles == 2 else 0.0) + 2.10 + (2.25 / phrase2_rate)
+        duration = round(singing_duration, 2)
+        self.phase_ends_at = time.time() + duration
 
         payload = MatchPhaseChangePayload(
             phase="GREEN_LIGHT",
-            duration=round(duration, 2),
+            duration=duration,
             phrase_index=1,
-            playback_rate=1.0,
+            playback_rate=phrase2_rate,
             turn_duration=DOLL_TURN_DURATION_SECONDS,
+            watching_duration=round(random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS), 3),
             grace_period=POST_TURN_GRACE_PERIOD_SECONDS,
             server_time=time.time(),
         )
 
-        logger.debug(f"[Room {self.room_code}] Green light started ({duration:.1f}s)")
+        logger.debug(f"[Room {self.room_code}] Green light started ({duration:.2f}s, cycles={num_cycles}, rate={phrase2_rate})")
         await self.broadcast({
             "type": WebSocketAction.MATCH_PHASE_CHANGE,
             "payload": payload.model_dump(),
@@ -640,7 +647,7 @@ class GameRoom:
         watching_duration = random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS)
         watching_duration = min(DOLL_WATCHING_MAX_SECONDS, max(DOLL_WATCHING_MIN_SECONDS, watching_duration))
 
-        # Total Red Light period = 2.5s (turn duration) + watching_duration (2.5–3.0s)
+        # Total Red Light period = 1.15s (turn duration) + watching_duration (2.5–3.0s)
         total_duration = DOLL_TURN_DURATION_SECONDS + watching_duration
         self.phase_ends_at = time.time() + total_duration
 
@@ -648,7 +655,7 @@ class GameRoom:
             phase="RED_LIGHT",
             duration=round(total_duration, 3),
             phrase_index=2,
-            playback_rate=random.choice(TEMPO_PRESETS),
+            playback_rate=self.playback_rate,
             turn_duration=DOLL_TURN_DURATION_SECONDS,
             watching_duration=round(watching_duration, 3),
             grace_period=POST_TURN_GRACE_PERIOD_SECONDS,

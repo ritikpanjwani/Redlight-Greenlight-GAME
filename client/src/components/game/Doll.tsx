@@ -92,11 +92,11 @@ export const Doll: React.FC = () => {
         }
       }
     } else {
-      // Smooth deliberate turn back away towards tree (Green Light)
+      // Smooth quick turn back away towards tree (Green Light) in ~0.9s
       currentDollRotation.current = THREE.MathUtils.damp(
         currentDollRotation.current,
         Math.PI,
-        2.5,
+        4.2,
         dt
       );
 

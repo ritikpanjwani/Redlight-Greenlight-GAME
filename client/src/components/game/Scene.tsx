@@ -6,6 +6,7 @@ import { Doll } from './Doll';
 import { Player } from './Player';
 import { RemotePlayers } from './RemotePlayers';
 import { ThirdPersonCamera } from './ThirdPersonCamera';
+import { EliminationShootingEffects } from './EliminationShootingEffects';
 
 export const Scene: React.FC = () => {
   return (
@@ -16,6 +17,7 @@ export const Scene: React.FC = () => {
       <Doll />
       <Player />
       <RemotePlayers />
+      <EliminationShootingEffects />
       <ThirdPersonCamera />
     </>
   );

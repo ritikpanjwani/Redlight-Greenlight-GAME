@@ -252,11 +252,11 @@ export const Player: React.FC = () => {
 
     // 10. Procedural Animations based on Game State
     if (gamePhase === 'PLAYER_ELIMINATED') {
-      // Elimination collapse to the floor
+      // Rapid sniper elimination crumple collapse to the floor
       if (bodyRef.current) {
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.22, 12 * dt);
-        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.15, 12 * dt);
-        bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.35, 10 * dt);
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.22, 18 * dt);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.15, 18 * dt);
+        bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.35, 16 * dt);
       }
       if (leftArmRef.current) leftArmRef.current.rotation.x = 1.2;
       if (rightArmRef.current) rightArmRef.current.rotation.x = 0.9;

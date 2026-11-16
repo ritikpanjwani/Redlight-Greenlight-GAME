@@ -40,6 +40,7 @@ class SoundManager {
   private phraseCheckIntervalId: number | null = null;
   private currentPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
   private targetPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+  private forcedPhrase2Rate: number | null = null;
   private tempoRampIntervalId: number | null = null;
 
   // Exact 10-syllable "Mugunghwa kkochi pieot seumnida" (무궁화 꽃이 피었습니다) chant melody
@@ -223,9 +224,11 @@ class SoundManager {
    * - First Line ("Mugunghwa kkochi"): ALWAYS plays at original, steady 1.0x tempo.
    * - Second Line ("pieot seumnida"): dynamically and unpredictably changes playback speed.
    */
-  public startGreenLightMelody() {
+  public startGreenLightMelody(targetPhrase2Rate?: number) {
     this.initContext();
     this.stopGreenLightMelody();
+
+    this.forcedPhrase2Rate = typeof targetPhrase2Rate === 'number' ? targetPhrase2Rate : null;
 
     // Line 1 always starts at the original steady 1.0x tempo
     this.currentPhrase = 1;
@@ -364,9 +367,17 @@ class SoundManager {
   }
 
   /**
-   * Selects a random tempo preset for Line 2 and initiates smooth ramp
+   * Selects a random tempo preset for Line 2 (or uses forced rate) and initiates smooth ramp
    */
-  public selectRandomLine2Tempo() {
+  public selectRandomLine2Tempo(forcedRate?: number) {
+    if (typeof forcedRate === 'number') {
+      this.rampTempoTo(forcedRate);
+      return;
+    }
+    if (this.forcedPhrase2Rate !== null) {
+      this.rampTempoTo(this.forcedPhrase2Rate);
+      return;
+    }
     const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
     // Prefer selecting a different tempo from current to keep rhythm unpredictable
     const otherPresets = presets.filter((r) => Math.abs(r - this.targetPlaybackRate) > 0.05);
@@ -528,6 +539,7 @@ class SoundManager {
    * and clears phrase tracking, resetting rate back to 1.0x
    */
   public stopGreenLightMelody() {
+    this.forcedPhrase2Rate = null;
     // 1. Clear dynamic tempo timers
     this.clearTempoTimers();
     this.currentPhrase = 1;
@@ -668,7 +680,10 @@ class SoundManager {
   }
 
   /**
-   * Shockwave elimination hit
+   * Authentic sniper rifle crack audio:
+   * 1. High-frequency supersonic noise burst transient (bullet whip / muzzle crack)
+   * 2. Sharp mechanical punch transient
+   * 3. Deep low-frequency shockwave boom / resonant sub-bass tail
    */
   public playEliminationSound() {
     this.initContext();
@@ -676,20 +691,66 @@ class SoundManager {
 
     const now = this.ctx.currentTime;
 
+    // 1. Supersonic rifle crack: High-frequency noise burst transient (0.08s)
+    try {
+      const bufferSize = Math.floor(this.ctx.sampleRate * 0.1);
+      const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = Math.random() * 2 - 1;
+      }
+
+      const whiteNoise = this.ctx.createBufferSource();
+      whiteNoise.buffer = noiseBuffer;
+
+      // Bandpass filter centered at 2800 Hz to simulate high-velocity supersonic crack
+      const bandpass = this.ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.setValueAtTime(2800, now);
+      bandpass.Q.setValueAtTime(1.8, now);
+
+      const crackGain = this.ctx.createGain();
+      crackGain.gain.setValueAtTime(1.0, now);
+      crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+
+      whiteNoise.connect(bandpass);
+      bandpass.connect(crackGain);
+      crackGain.connect(this.sfxGain);
+
+      whiteNoise.start(now);
+      whiteNoise.stop(now + 0.09);
+    } catch {}
+
+    // 2. High-speed projectile whip / mechanical blast transient (800Hz -> 90Hz sweep)
+    const punch = this.ctx.createOscillator();
+    const punchGain = this.ctx.createGain();
+    punch.type = 'triangle';
+    punch.frequency.setValueAtTime(820, now);
+    punch.frequency.exponentialRampToValueAtTime(95, now + 0.06);
+
+    punchGain.gain.setValueAtTime(0.7, now);
+    punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+
+    punch.connect(punchGain);
+    punchGain.connect(this.sfxGain);
+    punch.start(now);
+    punch.stop(now + 0.08);
+
+    // 3. Deep reverberant shockwave boom (160Hz -> 28Hz sub-bass decay over 0.75s)
     const bass = this.ctx.createOscillator();
     const bassGain = this.ctx.createGain();
     bass.type = 'sawtooth';
-    bass.frequency.setValueAtTime(180, now);
-    bass.frequency.exponentialRampToValueAtTime(30, now + 0.6);
+    bass.frequency.setValueAtTime(160, now);
+    bass.frequency.exponentialRampToValueAtTime(28, now + 0.65);
 
-    bassGain.gain.setValueAtTime(0.65, now);
-    bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+    bassGain.gain.setValueAtTime(0.85, now);
+    bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
 
     bass.connect(bassGain);
     bassGain.connect(this.sfxGain);
 
     bass.start(now);
-    bass.stop(now + 0.75);
+    bass.stop(now + 0.8);
   }
 
   /**

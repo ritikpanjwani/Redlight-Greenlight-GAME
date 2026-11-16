@@ -8,22 +8,22 @@ export const GAME_CONFIG = {
   MATCH_DURATION_SECONDS: 300, // 5 minutes total match time
   PRE_GAME_COUNTDOWN_SECONDS: 3, // 3, 2, 1 countdown
 
-  // Green Light Duration Range (Seconds)
-  GREEN_LIGHT_MIN_SECONDS: 5.5,
-  GREEN_LIGHT_MAX_SECONDS: 11.0,
+  // Green Light Duration Range (Seconds - calibrated for dynamic singing cycles)
+  GREEN_LIGHT_MIN_SECONDS: 3.6,
+  GREEN_LIGHT_MAX_SECONDS: 9.5,
 
-  // Doll Turn Timings
-  DOLL_TURN_DURATION_SECONDS: 2.5, // Deliberate 180° turn towards contestants (approximately 2.5s)
-  DOLL_TURN_AWAY_DURATION_SECONDS: 2.0, // Smooth turn away towards tree
+  // Doll Turn Timings (Fast & smooth 1.0–1.2s turn towards contestants)
+  DOLL_TURN_DURATION_SECONDS: 1.15, // Noticeably faster 180° turn (Target: 1.0–1.2 seconds)
+  DOLL_TURN_AWAY_DURATION_SECONDS: 0.9, // Smooth quick turn away towards tree
 
   // Doll Watching Duration Range (Seconds - strictly 2.5s to 3.0s, target average: 2.75s)
   DOLL_WATCHING_MIN_SECONDS: 2.5,
   DOLL_WATCHING_MAX_SECONDS: 3.0,
 
   // Red Light Duration Range (Seconds - includes doll turn + surveillance)
-  // Turn (2.5s) + Watching (2.5–3.0s) = 5.0–5.5s
-  RED_LIGHT_MIN_SECONDS: 5.0,
-  RED_LIGHT_MAX_SECONDS: 5.5,
+  // Turn (1.15s) + Watching (2.5–3.0s) = 3.65s–4.15s total
+  RED_LIGHT_MIN_SECONDS: 3.65,
+  RED_LIGHT_MAX_SECONDS: 4.15,
 
   // Movement Detection during RED LIGHT
   POST_TURN_GRACE_PERIOD_SECONDS: 0.15, // 150ms settling grace period AFTER turn completes

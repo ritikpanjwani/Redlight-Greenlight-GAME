@@ -123,3 +123,10 @@ export interface MultiplayerMatchResults {
   winners_count: number;
   eliminated_count: number;
 }
+
+export interface SniperShotEffect {
+  id: string;
+  origin: [number, number, number];
+  target: [number, number, number];
+  timestamp: number;
+}

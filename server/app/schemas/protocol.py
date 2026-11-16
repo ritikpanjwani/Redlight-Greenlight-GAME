@@ -105,7 +105,7 @@ class MatchPhaseChangePayload(BaseModel):
     duration: float
     phrase_index: int = 1  # 1 (Line 1 tempo locked) | 2 (Line 2 randomized)
     playback_rate: float = 1.0
-    turn_duration: float = 2.5
+    turn_duration: float = 1.15  # Fast 1.0–1.2s turn
     watching_duration: float = 2.75  # Exact randomized watching surveillance window (2.5 - 3.0s)
     grace_period: float = 0.15
     server_time: float
@@ -118,6 +118,7 @@ class PlayerEliminatedPayload(BaseModel):
     reason: str
     alive_count: int
     eliminated_count: int
+    elimination_position: Optional[List[float]] = None
 
 
 class PlayerFinishedPayload(BaseModel):
