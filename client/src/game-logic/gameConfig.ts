@@ -9,21 +9,27 @@ export const GAME_CONFIG = {
   PRE_GAME_COUNTDOWN_SECONDS: 3, // 3, 2, 1 countdown
 
   // Green Light Duration Range (Seconds)
-  GREEN_LIGHT_MIN_SECONDS: 5.0,
-  GREEN_LIGHT_MAX_SECONDS: 10.5,
+  GREEN_LIGHT_MIN_SECONDS: 5.5,
+  GREEN_LIGHT_MAX_SECONDS: 11.0,
 
-  // Red Light Duration Range (Seconds)
-  RED_LIGHT_MIN_SECONDS: 2.8,
-  RED_LIGHT_MAX_SECONDS: 5.5,
+  // Red Light Duration Range (Seconds - includes doll turn + surveillance)
+  RED_LIGHT_MIN_SECONDS: 3.5,
+  RED_LIGHT_MAX_SECONDS: 6.0,
 
-  // Doll Rotation Speed (Radians per second during transition)
-  DOLL_TURN_SPEED_TO_RED: 5.5, // Rapid, menacing turn towards players
-  DOLL_TURN_SPEED_TO_GREEN: 2.5, // Deliberate turn away towards tree
+  // Doll Turn Timings (Phase 2.1 Polish)
+  DOLL_TURN_DURATION_SECONDS: 1.35, // Deliberate 180° turn towards contestants (Target: 1.2–1.5s)
+  DOLL_TURN_AWAY_DURATION_SECONDS: 1.1, // Smooth turn away towards tree
 
   // Movement Detection during RED LIGHT
-  DETECTION_GRACE_PERIOD_SECONDS: 0.22, // 220ms grace period after RED triggers to settle momentum
+  POST_TURN_GRACE_PERIOD_SECONDS: 0.15, // 150ms settling grace period AFTER turn completes
   MOVEMENT_VELOCITY_THRESHOLD: 0.14, // Minimum velocity (m/s) considered active movement
   MOVEMENT_DISPLACEMENT_THRESHOLD: 0.038, // Minimum distance change per frame (m) to eliminate
+
+  // Audio Configuration
+  AUDIO: {
+    LICENSED_CHANT_PATH: '/audio/green_light_chant.mp3',
+    FALLBACK_SYNTHESIZER_ENABLED: true,
+  },
 
   // Track Dimensions
   START_Z: 36.0,
@@ -47,4 +53,11 @@ export const GAME_CONFIG = {
  */
 export function getRandomRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
+}
+
+/**
+ * Smooth Cubic Easing for natural, deliberate mechanical doll rotation
+ */
+export function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }

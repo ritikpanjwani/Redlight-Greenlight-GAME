@@ -28,6 +28,7 @@ export const GameHUD: React.FC = () => {
   const eliminationReason = useGameStore((state) => state.eliminationReason);
   const matchStats = useGameStore((state) => state.matchStats);
   const playerMovingAlert = useGameStore((state) => state.playerMovingAlert);
+  const redLightTurnStartTime = useGameStore((state) => state.redLightTurnStartTime);
   const playerName = useGameStore((state) => state.playerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const stamina = useGameStore((state) => state.stamina);
@@ -180,17 +181,22 @@ export const GameHUD: React.FC = () => {
                 </div>
               </>
             ) : gamePhase === 'RED_LIGHT' ? (
-              <>
-                <AlertTriangle className="w-6 h-6 text-red-400 animate-bounce" />
-                <div className="flex flex-col items-center">
-                  <span className="text-xl sm:text-2xl font-black font-mono tracking-wider text-red-300">
-                    RED LIGHT
-                  </span>
-                  <span className="text-[10px] tracking-widest font-mono text-red-400 uppercase font-bold">
-                    FREEZE! • SURVEILLANCE ACTIVE
-                  </span>
-                </div>
-              </>
+              (() => {
+                const isTurning = (performance.now() - redLightTurnStartTime) < 1350;
+                return (
+                  <>
+                    <AlertTriangle className={`w-6 h-6 ${isTurning ? 'text-amber-400 animate-spin' : 'text-red-400 animate-bounce'}`} />
+                    <div className="flex flex-col items-center">
+                      <span className={`text-xl sm:text-2xl font-black font-mono tracking-wider ${isTurning ? 'text-amber-300' : 'text-red-300'}`}>
+                        {isTurning ? 'DOLL TURNING... FREEZE!' : 'RED LIGHT'}
+                      </span>
+                      <span className={`text-[10px] tracking-widest font-mono uppercase font-bold ${isTurning ? 'text-amber-400' : 'text-red-400'}`}>
+                        {isTurning ? 'ROTATING 180° • STOP ALL MOTION' : 'DOLL EYES LOCKED • SURVEILLANCE ACTIVE'}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()
             ) : (
               <div className="flex items-center gap-2 text-xs font-mono text-amber-400">
                 <Timer className="w-4 h-4" />

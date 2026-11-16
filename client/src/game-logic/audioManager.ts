@@ -1,7 +1,10 @@
+import { GAME_CONFIG } from './gameConfig';
+
 /**
- * Web Audio API Sound Synthesizer for LAST STEP
- * Provides 100% original, copyright-free sound design, music box melodies,
- * alarm sirens, elimination shocks, and victory fanfare.
+ * Audio System for LAST STEP
+ * Supports externally supplied licensed audio recordings for Green Light chant,
+ * with graceful fallback to synthesized melodic chimes, plus original synthesized
+ * alarms, elimination shocks, and victory fanfare.
  */
 
 class SoundManager {
@@ -10,23 +13,32 @@ class SoundManager {
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
 
-  // Melody playback state
+  // Volume state
+  private masterVolumePct: number = 80;
+  private musicVolumePct: number = 60;
+  private sfxVolumePct: number = 85;
+
+  // External audio playback
+  private externalAudio: HTMLAudioElement | null = null;
+  private externalAudioLoaded: boolean = false;
+  private isCheckingExternalAudio: boolean = false;
+
+  // Fallback synthesized melody state
   private melodyTimeout: number | null = null;
   private isMelodyPlaying: boolean = false;
   private melodyNoteIndex: number = 0;
 
-  // Original eerie music box melody note frequencies (Hz)
-  // Non-copyrighted original haunting lullaby sequence
+  // Fallback original haunting music box melody frequencies (Hz)
   private readonly melodyNotes: number[] = [
     329.63, // E4
-    392.00, // G4
-    440.00, // A4
+    392.0,  // G4
+    440.0,  // A4
     493.88, // B4
     587.33, // D5
     523.25, // C5
     493.88, // B4
-    440.00, // A4
-    392.00, // G4
+    440.0,  // A4
+    392.0,  // G4
     329.63, // E4
     349.23, // F4
     329.63, // E4
@@ -36,25 +48,58 @@ class SoundManager {
     0.35, 0.35, 0.35, 0.5, 0.4, 0.35, 0.35, 0.45, 0.35, 0.35, 0.4, 0.7,
   ];
 
+  constructor() {
+    this.checkExternalAudioSupport();
+  }
+
+  /**
+   * Probes for external licensed audio file at GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH
+   */
+  private checkExternalAudioSupport() {
+    if (typeof window === 'undefined' || this.isCheckingExternalAudio) return;
+    this.isCheckingExternalAudio = true;
+
+    try {
+      const audio = new Audio();
+      audio.src = GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH;
+      audio.preload = 'metadata';
+      audio.loop = true;
+
+      audio.oncanplaythrough = () => {
+        this.externalAudio = audio;
+        this.externalAudioLoaded = true;
+        this.updateAudioElementVolume();
+        console.log(`[AudioManager] External audio loaded from ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH}`);
+      };
+
+      audio.onerror = () => {
+        this.externalAudioLoaded = false;
+        this.externalAudio = null;
+        console.log(
+          `[AudioManager] No external audio at ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH}. Using synthesized fallback melody.`
+        );
+      };
+    } catch {
+      this.externalAudioLoaded = false;
+    }
+  }
+
   private initContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
 
-      // Master output
       this.masterGain = this.ctx.createGain();
       this.masterGain.connect(this.ctx.destination);
 
-      // Music sub-bus
       this.musicGain = this.ctx.createGain();
       this.musicGain.connect(this.masterGain);
 
-      // SFX sub-bus
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.connect(this.masterGain);
 
-      this.updateVolumes(80, 60, 85);
+      this.updateVolumes(this.masterVolumePct, this.musicVolumePct, this.sfxVolumePct);
     }
 
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -62,7 +107,21 @@ class SoundManager {
     }
   }
 
+  private updateAudioElementVolume() {
+    if (this.externalAudio) {
+      const masterFrac = Math.max(0, Math.min(1, this.masterVolumePct / 100));
+      const musicFrac = Math.max(0, Math.min(1, this.musicVolumePct / 100));
+      this.externalAudio.volume = masterFrac * musicFrac;
+    }
+  }
+
   public updateVolumes(masterPct: number, musicPct: number, sfxPct: number) {
+    this.masterVolumePct = masterPct;
+    this.musicVolumePct = musicPct;
+    this.sfxVolumePct = sfxPct;
+
+    this.updateAudioElementVolume();
+
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (this.masterGain) {
@@ -77,11 +136,28 @@ class SoundManager {
   }
 
   /**
-   * Starts playing the haunting music-box melody during GREEN LIGHT
+   * Starts playing the Green Light tune (either licensed recording or synthesized fallback)
    */
   public startGreenLightMelody() {
     this.initContext();
     this.stopGreenLightMelody();
+
+    // Priority 1: Play external licensed audio recording if available
+    if (this.externalAudioLoaded && this.externalAudio) {
+      this.externalAudio.currentTime = 0;
+      this.updateAudioElementVolume();
+      this.externalAudio.play().catch((err) => {
+        console.warn('[AudioManager] External audio autoplay blocked or failed. Falling back to synth:', err);
+        this.startSynthesizedFallback();
+      });
+      return;
+    }
+
+    // Priority 2: Fallback to synthesized melody
+    this.startSynthesizedFallback();
+  }
+
+  private startSynthesizedFallback() {
     this.isMelodyPlaying = true;
     this.melodyNoteIndex = 0;
     this.playNextMelodyNote();
@@ -96,7 +172,6 @@ class SoundManager {
 
     const now = this.ctx.currentTime;
 
-    // Dual-oscillator for music-box bell timbre (fundamental + harmonic)
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     const noteGain = this.ctx.createGain();
@@ -105,7 +180,7 @@ class SoundManager {
     osc1.frequency.setValueAtTime(freq, now);
 
     osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(freq * 2.01, now); // slight detuned chime octave
+    osc2.frequency.setValueAtTime(freq * 2.01, now);
 
     noteGain.gain.setValueAtTime(0, now);
     noteGain.gain.linearRampToValueAtTime(0.28, now + 0.02);
@@ -128,9 +203,18 @@ class SoundManager {
   }
 
   /**
-   * Immediately stops Green Light singing
+   * Immediately stops Green Light audio (pauses external audio or cuts off synthesized melody)
    */
   public stopGreenLightMelody() {
+    // 1. Stop external audio
+    if (this.externalAudio) {
+      try {
+        this.externalAudio.pause();
+        this.externalAudio.currentTime = 0;
+      } catch {}
+    }
+
+    // 2. Stop synthesized fallback
     this.isMelodyPlaying = false;
     if (this.melodyTimeout) {
       clearTimeout(this.melodyTimeout);
@@ -139,7 +223,7 @@ class SoundManager {
   }
 
   /**
-   * Sharp ominous alarm / mechanical servo whine when turning to RED LIGHT
+   * Sharp alarm / servo cue sounded when doll starts turning to RED LIGHT
    */
   public playRedLightAlert() {
     this.initContext();
@@ -147,7 +231,6 @@ class SoundManager {
 
     const now = this.ctx.currentTime;
 
-    // High alarm pulse
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
 
@@ -164,7 +247,6 @@ class SoundManager {
     osc.start(now);
     osc.stop(now + 0.42);
 
-    // Mechanical servo click
     const click = this.ctx.createOscillator();
     const clickGain = this.ctx.createGain();
     click.type = 'square';
@@ -210,7 +292,6 @@ class SoundManager {
 
     const now = this.ctx.currentTime;
 
-    // Heavy bass drop
     const bass = this.ctx.createOscillator();
     const bassGain = this.ctx.createGain();
     bass.type = 'sawtooth';
@@ -234,7 +315,7 @@ class SoundManager {
     this.initContext();
     if (!this.ctx || !this.sfxGain) return;
 
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+    const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
       const noteTime = (this.ctx?.currentTime || 0) + idx * 0.14;
       const osc = this.ctx!.createOscillator();

@@ -16,7 +16,8 @@ Target Platforms:
 | Phase | Description | Status |
 |---|---|---|
 | **Phase 1** | Foundation, 3D Arena, Player Controller & Mobile Controls | **COMPLETED** |
-| **Phase 2** | Complete Red Light / Green Light Gameplay System & Mechanics | **COMPLETED** |
+| **Phase 2** | Red Light / Green Light Gameplay System & Mechanics | **COMPLETED** |
+| **Phase 2.1** | Music Cue, Deliberate Doll Rotation & Fair Movement Detection Polish | **COMPLETED** |
 | **Phase 3** | Multiplayer Networking, Backend Authoritative State Sync & Lobby Matchmaking | Upcoming |
 | **Phase 4** | Spectator Mode, Advanced Physics Ragdolls & Global Polish | Planned |
 
@@ -30,55 +31,49 @@ Target Platforms:
 
 ---
 
-## Phase 2 Detail — Implementation Record (COMPLETED)
+## Phase 2 & 2.1 Detail — Implementation Record (COMPLETED)
 
 ### Objectives Achieved:
-1. **Centralized Game State Machine (`gameEngine.ts`)**:
-   - Explicit, predictable game phases:
-     - `WAITING` -> Initial state before starting.
-     - `COUNTDOWN` -> Pre-game 3, 2, 1 countdown overlay with audio cues.
-     - `GREEN_LIGHT` -> Safe to advance; doll turns away; original eerie music box melody plays; duration randomized (5.0s to 10.5s).
-     - `RED_LIGHT` -> Danger phase; doll rapidly turns 180° towards contestants with glowing red eyes; singing stops immediately; alarm cue sounds; movement detection active; duration randomized (2.8s to 5.5s).
-     - `PLAYER_ELIMINATED` -> Immediate transition upon movement detection during Red Light. Movement controls disabled, collapse animation, elimination modal with detailed violation telemetry.
-     - `PLAYER_WON` -> Reached finish line (Z <= -32.0m) alive before time expired. Safe zone celebration modal with run statistics.
-     - `TIME_UP` -> Five-minute match timer reached 0:00 without crossing finish line. Timeout modal.
-   - Clean lifecycle management: completely eliminates race conditions, duplicate timeouts, and stale animation callbacks on restart.
+1. **Music Cue & Audio Playback System (`audioManager.ts`)**:
+   - Built an audio playback system supporting an externally supplied, properly licensed audio recording (`client/public/audio/green_light_chant.mp3`).
+   - Created clear asset documentation in `client/public/audio/README.md`.
+   - Loops during Green Light and halts immediately upon Red Light transition.
+   - Graceful fallback: If no external licensed recording is installed, automatically uses a synthesized music-box chime fallback without pretending it is the series recording.
+   - Volume sliders in Settings (Master, Music, SFX) dynamically adjust gain and audio element volume.
 
-2. **Surveillance Automaton Doll Upgrades (`Doll.tsx`)**:
-   - *Green Light*: Doll rotates 180° away towards the ancient tree (Math.PI). Performs gentle singing/humming head bobs and shoulder tilts; eye sensors dim to calm amber; spotlight dimmed.
-   - *Red Light*: Rapid, menacing turn (5.5 rad/s) towards the contestants. Head locks facing the arena with scanning micro-oscillations; eye sensors blaze glaring crimson (`#ef4444`, emissive intensity 3.0); forehead reticle locks on; overhead spotlight focuses high-intensity beam down the track.
+2. **Smooth, Deliberate Doll Rotation (`Doll.tsx` & `gameConfig.ts`)**:
+   - Replaced instant snap with a deliberate 180° turn lasting 1.35s (within the 1.2–1.5s target).
+   - Utilizes smooth cubic easing (`easeInOutCubic`) for natural mechanical deceleration.
+   - The doll completes its turn and fully locks eyes with contestants before movement detection begins.
+   - Preserves singing head bobs during Green Light, glowing crimson sensor eyes, forehead reticle, and focused spotlight sweep during Red Light.
 
-3. **High-Precision Movement Detection System (`movementDetector.ts`)**:
-   - Tracks actual horizontal velocity and displacement per frame.
-   - Ignores camera rotation, mouse look, and floating-point physics jitter (`MOVEMENT_VELOCITY_THRESHOLD = 0.14 m/s`, `MOVEMENT_DISPLACEMENT_THRESHOLD = 0.038 m`).
-   - Configurable 220ms post-transition grace period allows physical momentum settling without allowing meaningful travel.
-   - Clean modular architecture decoupled from rendering, enabling seamless transition to backend-authoritative validation in Phase 3.
+3. **Fair Movement Detection System (`movementDetector.ts`)**:
+   - Music stopping clearly signals contestants to freeze.
+   - Detection remains disarmed while the doll executes its 1.35s turn.
+   - Added a configurable 150ms post-turn settling grace period after the doll completes its turn before detection arms.
+   - Once detection arms, any physical movement (velocity > 0.14 m/s or displacement > 0.038m) causes immediate elimination.
+   - Movement that continues from the turn past the detection window is caught immediately.
+   - Camera rotation and mouse orbit change only angles, causing zero displacement and zero false eliminations.
 
-4. **Five-Minute Match Timer**:
-   - Authoritative 300.0s countdown timer running at 200ms tick interval using real timestamps.
-   - Displayed prominently in HUD formatted as `MM:SS` (e.g. `04:58`).
-   - Urgent crimson pulsing when remaining time < 60 seconds.
-   - Automatically halts upon victory, elimination, or match restart.
+4. **Gameplay Timing & Five-Minute Timer (`gameEngine.ts`)**:
+   - Authoritative 300.0s (5-minute) countdown timer running at 200ms intervals using real timestamps.
+   - Randomized Green Light (5.5s–11.0s) and Red Light (3.5s–6.0s) durations prevent predictable stopping patterns.
+   - All timings centrally managed in `gameConfig.ts`.
 
-5. **Original Synthesized Audio System (`audioManager.ts`)**:
-   - Zero external audio assets, zero copyright risk, using Web Audio API synthesis:
-     - *Green Light Melody*: Original haunting music-box lullaby (dual sine/triangle oscillators with detuned chime harmonic).
-     - *Red Light Alarm*: Sharp descending sawtooth siren and mechanical servo click.
-     - *Countdown Beeps*: 440 Hz low beeps for 3, 2, 1 and 880 Hz high chime for START.
-     - *Elimination Shock*: Resonant sub-bass drop (180 Hz -> 30 Hz).
-     - *Victory Fanfare*: Harmonic major chord arpeggio (C5 - E5 - G5 - C6).
-   - Volume sliders in Settings (Master, Music, SFX) dynamically adjust gain nodes.
+5. **Enhanced HUD & Telemetry (`GameHUD.tsx`)**:
+   - Transitional banner: "DOLL TURNING... FREEZE!" during the 1.35s turn, transitioning to "RED LIGHT — SURVEILLANCE ACTIVE" once locked on.
+   - Live physical movement badge (`STATIONARY` vs `MOVING`).
+   - Modals for Elimination (with velocity violation details), Victory, and Time Up.
 
-6. **Enhanced Game HUD & Feedback (`GameHUD.tsx`)**:
-   - Prominent Green Light / Red Light banner at top center.
-   - Pre-game countdown overlay with animated numbers.
-   - Real-time movement sensor badge (`STATIONARY` vs `MOVING`).
-   - Elimination modal with violation reason and run statistics (time survived, distance remaining, peak velocity).
-   - Victory modal with completion time, average speed, and sprint metrics.
-   - Time Up modal.
+---
 
-7. **Clean Restart & Match Cleanup**:
-   - Resetting places contestant cleanly at start pod (`[0, 0, 36]`), restores 100% stamina, cancels all audio and timers, and starts fresh countdown without reload.
+## Verification & Test Results (Phase 2.1)
+
+| Test Suite | Scope | Result |
+|---|---|---|
+| `npx tsx client/src/tests/gameplay.test.mjs` | Config values, easing, green light movement, turn duration disarm, 150ms grace period, armed detection elimination, continuing motion detection, camera independence, reset | **9 / 9 passed (100%)** |
+| `pytest server/tests` | Root endpoint, `/api/health`, `/api/info`, `/api/rooms`, WebSockets | **5 / 5 passed (100%)** |
+| `tsc -b && vite build` | Frontend TypeScript and production bundle | **0 errors (1.69s)** |
 
 ---
 

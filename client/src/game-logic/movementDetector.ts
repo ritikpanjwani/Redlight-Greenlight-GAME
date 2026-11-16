@@ -12,6 +12,7 @@ export interface MovementSample {
 export interface DetectionResult {
   isMoving: boolean;
   violation: boolean;
+  isDetectionArmed: boolean;
   reason?: string;
   measuredSpeed: number;
   displacement: number;
@@ -19,36 +20,42 @@ export interface DetectionResult {
 
 export class MovementDetector {
   private lastPosition: { x: number; z: number } | null = null;
-  private redLightStartTime: number = 0;
+  private detectionActiveTime: number = 0;
   private isInRedLight: boolean = false;
 
   /**
-   * Called when entering RED LIGHT phase
+   * Called when entering RED LIGHT phase.
+   * Detection will not arm until the doll finishes turning plus the 150ms settling grace period.
    */
-  public enterRedLight(timestamp: number = performance.now()) {
+  public enterRedLight(
+    timestamp: number = performance.now(),
+    turnDurationSeconds: number = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
+    gracePeriodSeconds: number = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS
+  ) {
     this.isInRedLight = true;
-    this.redLightStartTime = timestamp;
-    this.lastPosition = null; // Reset baseline
+    this.detectionActiveTime = timestamp + (turnDurationSeconds + gracePeriodSeconds) * 1000;
+    this.lastPosition = null; // Baseline reset
   }
 
   /**
-   * Called when exiting RED LIGHT phase
+   * Called when exiting RED LIGHT phase back to GREEN LIGHT
    */
   public exitRedLight() {
     this.isInRedLight = false;
     this.lastPosition = null;
+    this.detectionActiveTime = 0;
   }
 
   /**
    * Evaluates current player sample against movement constraints.
    *
-   * @param sample Current position, speed, and timestamp
-   * @returns DetectionResult indicating if movement occurred and if it constitutes a fatal violation
+   * @param sample Current position, speed, input, and timestamp
+   * @returns DetectionResult indicating movement status and violation condition
    */
   public evaluate(sample: MovementSample): DetectionResult {
     const now = sample.timestamp;
 
-    // Calculate displacement from last recorded position
+    // Track displacement from last recorded position
     let displacement = 0;
     if (this.lastPosition !== null) {
       const dx = sample.x - this.lastPosition.x;
@@ -57,8 +64,9 @@ export class MovementDetector {
     }
     this.lastPosition = { x: sample.x, z: sample.z };
 
-    // Determine if player has active physical motion
-    // (velocity above threshold OR per-frame position displacement above threshold OR active movement keys while not at rest)
+    // Determine if player has actual physical velocity or displacement
+    // Camera rotation and mouse look adjust angles only, leaving (x, y, z) unchanged (displacement = 0).
+    // Tiny floating-point physics jitter (< 0.14 m/s, < 0.038m) is filtered out.
     const hasVelocity = sample.speed > GAME_CONFIG.MOVEMENT_VELOCITY_THRESHOLD;
     const hasDisplacement = displacement > GAME_CONFIG.MOVEMENT_DISPLACEMENT_THRESHOLD;
     const isMoving = hasVelocity || hasDisplacement;
@@ -68,33 +76,37 @@ export class MovementDetector {
       return {
         isMoving,
         violation: false,
+        isDetectionArmed: false,
         measuredSpeed: sample.speed,
         displacement,
       };
     }
 
-    // Check grace period (allows slight momentum deceleration right after transition)
-    const elapsedSinceRed = (now - this.redLightStartTime) / 1000;
-    const inGracePeriod = elapsedSinceRed < GAME_CONFIG.DETECTION_GRACE_PERIOD_SECONDS;
+    // Check if the doll is still turning or in post-turn settling grace period
+    const isDetectionArmed = now >= this.detectionActiveTime;
 
-    if (inGracePeriod) {
+    if (!isDetectionArmed) {
+      // Doll is still executing its deliberate 1.35s turn or in 150ms post-turn grace
       return {
         isMoving,
         violation: false,
+        isDetectionArmed: false,
         measuredSpeed: sample.speed,
         displacement,
       };
     }
 
-    // Active movement during RED LIGHT after grace period -> VIOLATION!
+    // ACTIVE SURVEILLANCE WINDOW: Doll is fully facing contestants and grace period elapsed!
+    // If movement continues or starts now -> VIOLATION!
     if (hasVelocity || (hasDisplacement && sample.hasInput)) {
       const reason = hasVelocity
         ? `Movement velocity detected: ${sample.speed.toFixed(2)} m/s (Limit: ${GAME_CONFIG.MOVEMENT_VELOCITY_THRESHOLD} m/s)`
-        : `Displacement detected: ${(displacement * 100).toFixed(1)} cm during active surveillance`;
+        : `Displacement detected: ${(displacement * 100).toFixed(1)} cm after doll locked eyes`;
 
       return {
         isMoving: true,
         violation: true,
+        isDetectionArmed: true,
         reason,
         measuredSpeed: sample.speed,
         displacement,
@@ -104,6 +116,7 @@ export class MovementDetector {
     return {
       isMoving: false,
       violation: false,
+      isDetectionArmed: true,
       measuredSpeed: sample.speed,
       displacement,
     };
@@ -111,7 +124,7 @@ export class MovementDetector {
 
   public reset() {
     this.lastPosition = null;
-    this.redLightStartTime = 0;
+    this.detectionActiveTime = 0;
     this.isInRedLight = false;
   }
 }

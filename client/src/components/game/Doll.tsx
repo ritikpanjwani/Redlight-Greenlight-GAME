@@ -2,10 +2,11 @@ import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
-import { GAME_CONFIG } from '../../game-logic/gameConfig';
+import { GAME_CONFIG, easeInOutCubic } from '../../game-logic/gameConfig';
 
 export const Doll: React.FC = () => {
   const gamePhase = useGameStore((state) => state.gamePhase);
+  const redLightTurnStartTime = useGameStore((state) => state.redLightTurnStartTime);
 
   // Scene node refs
   const dollRotatorRef = useRef<THREE.Group>(null);
@@ -31,62 +32,91 @@ export const Doll: React.FC = () => {
       gamePhase === 'PLAYER_ELIMINATED' ||
       gamePhase === 'TIME_UP';
 
-    const targetRotation = isRedPhase ? 0 : Math.PI;
-
-    // Smooth, rapid rotation towards target
-    const turnSpeed = isRedPhase
-      ? GAME_CONFIG.DOLL_TURN_SPEED_TO_RED
-      : GAME_CONFIG.DOLL_TURN_SPEED_TO_GREEN;
-
-    currentDollRotation.current = THREE.MathUtils.damp(
-      currentDollRotation.current,
-      targetRotation,
-      turnSpeed,
-      dt
-    );
-
-    if (dollRotatorRef.current) {
-      dollRotatorRef.current.rotation.y = currentDollRotation.current;
-    }
-
-    // Dynamic animations based on light state
     if (isRedPhase) {
-      // Menacing micro-scan when looking at players
-      if (headRef.current) {
-        headRef.current.rotation.y = Math.sin(elapsed * 1.8) * 0.12;
-        headRef.current.rotation.z = 0;
+      // Smooth, deliberate 180° turn towards contestants using cubic easing (1.2–1.5s target)
+      const elapsedSinceTurnStart = Math.max(0, (performance.now() - redLightTurnStartTime) / 1000);
+      const turnProgress = Math.min(1, elapsedSinceTurnStart / GAME_CONFIG.DOLL_TURN_DURATION_SECONDS);
+      const easedProgress = easeInOutCubic(turnProgress);
+
+      // Rotate from Math.PI down to 0
+      currentDollRotation.current = Math.PI - easedProgress * Math.PI;
+
+      if (dollRotatorRef.current) {
+        dollRotatorRef.current.rotation.y = currentDollRotation.current;
       }
 
-      // Spotlight tracking scan across player field
-      if (spotlightTargetRef.current && spotlightRef.current) {
-        const targetX = Math.sin(elapsed * 1.8) * 14;
-        spotlightTargetRef.current.position.set(targetX, 0, 32);
-        spotlightRef.current.target = spotlightTargetRef.current;
-        spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 4.5, 8 * dt);
-        spotlightRef.current.color.set('#fef08a');
-      }
-
-      // Eye sensors glow glaring crimson
+      // Eye & reticle glow ramps smoothly as the doll turns towards contestants
+      const eyeIntensity = THREE.MathUtils.lerp(0.3, 3.0, easedProgress);
       if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
-        leftEyeMaterialRef.current.emissiveIntensity = 3.0;
-        rightEyeMaterialRef.current.emissiveIntensity = 3.0;
+        leftEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
+        rightEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
         leftEyeMaterialRef.current.color.set('#ef4444');
         rightEyeMaterialRef.current.color.set('#ef4444');
       }
       if (reticleMaterialRef.current) {
-        reticleMaterialRef.current.emissiveIntensity = 2.0;
+        reticleMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.2, 2.0, easedProgress);
+      }
+
+      // Once the doll has finished turning (turnProgress === 1), engage tracking and alert scanning
+      if (turnProgress >= 1.0) {
+        // Menacing alert micro-scan
+        if (headRef.current) {
+          headRef.current.rotation.y = Math.sin(elapsed * 1.8) * 0.12;
+          headRef.current.rotation.z = 0;
+        }
+
+        // Spotlight tracking scan across player field
+        if (spotlightTargetRef.current && spotlightRef.current) {
+          const targetX = Math.sin(elapsed * 1.8) * 14;
+          spotlightTargetRef.current.position.set(targetX, 0, 32);
+          spotlightRef.current.target = spotlightTargetRef.current;
+          spotlightRef.current.intensity = THREE.MathUtils.lerp(
+            spotlightRef.current.intensity,
+            4.5,
+            8 * dt
+          );
+          spotlightRef.current.color.set('#fef08a');
+        }
+      } else {
+        // During the 1.35s turn motion
+        if (headRef.current) {
+          headRef.current.rotation.y = 0;
+          headRef.current.rotation.z = 0;
+        }
+        if (spotlightRef.current) {
+          spotlightRef.current.intensity = THREE.MathUtils.lerp(
+            spotlightRef.current.intensity,
+            2.5,
+            6 * dt
+          );
+        }
       }
     } else {
-      // Singing / Humming animation when turned away (Green Light)
+      // Smooth deliberate turn back away towards tree (Green Light)
+      currentDollRotation.current = THREE.MathUtils.damp(
+        currentDollRotation.current,
+        Math.PI,
+        2.5,
+        dt
+      );
+
+      if (dollRotatorRef.current) {
+        dollRotatorRef.current.rotation.y = currentDollRotation.current;
+      }
+
+      // Singing / Humming natural animation when turned away (Green Light)
       if (headRef.current) {
-        // Natural singing head tilt and slight bobbing
         headRef.current.rotation.y = Math.sin(elapsed * 2.2) * 0.08;
         headRef.current.rotation.z = Math.sin(elapsed * 3.5) * 0.06;
       }
 
       // Dimmed spotlight
       if (spotlightRef.current) {
-        spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 0.4, 4 * dt);
+        spotlightRef.current.intensity = THREE.MathUtils.lerp(
+          spotlightRef.current.intensity,
+          0.4,
+          4 * dt
+        );
       }
 
       // Eye sensors dim to calm amber
@@ -220,13 +250,11 @@ export const Doll: React.FC = () => {
 
         {/* 4. Articulated Surveillance Head */}
         <group ref={headRef} position={[0, 5.2, 0]}>
-          {/* Face */}
           <mesh castShadow>
             <sphereGeometry args={[0.7, 24, 24]} />
             <meshStandardMaterial color="#f8fafc" roughness={0.25} metalness={0.1} />
           </mesh>
 
-          {/* Hair / Helmet */}
           <mesh position={[0, 0.25, -0.1]} castShadow>
             <sphereGeometry args={[0.74, 20, 20]} />
             <meshStandardMaterial color="#0f172a" roughness={0.4} metalness={0.2} />

@@ -128,26 +128,33 @@ class GameEngine {
     if (!this.isEngineRunning) return;
 
     this.clearPhaseTimer();
+    const now = performance.now();
     const store = useGameStore.getState();
     store.setGamePhase('RED_LIGHT');
+    store.setRedLightTurnStartTime(now);
 
-    // Immediately stop singing and sound alarm
+    // Immediately stop singing and sound alarm cue
     soundManager.stopGreenLightMelody();
     soundManager.playRedLightAlert();
 
-    // Arm movement detector
-    movementDetector.enterRedLight(performance.now());
+    // Arm movement detector (activates after doll turn + 150ms settling grace period)
+    movementDetector.enterRedLight(
+      now,
+      GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
+      GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS
+    );
 
-    // Calculate randomized duration (2.8 - 5.5 seconds)
-    const duration = getRandomRange(
+    // Total red phase = turn duration + surveillance window
+    const surveillanceDuration = getRandomRange(
       GAME_CONFIG.RED_LIGHT_MIN_SECONDS,
       GAME_CONFIG.RED_LIGHT_MAX_SECONDS
     );
+    const totalRedDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + surveillanceDuration;
 
     this.phaseTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;
       this.transitionToGreenLight();
-    }, duration * 1000);
+    }, totalRedDuration * 1000);
   }
 
   /**
