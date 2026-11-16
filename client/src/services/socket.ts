@@ -1,5 +1,7 @@
 const WS_BASE = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/api/ws';
 
+export type ConnectionState = 'connected' | 'reconnecting' | 'disconnected';
+
 type MessageHandler = (data: any) => void;
 
 class GameSocketClient {
@@ -9,21 +11,27 @@ class GameSocketClient {
   private pingInterval: number | null = null;
   private lastPingSentTime: number = 0;
   private _ping: number = 0;
-  private _connected: boolean = false;
+  private _connectionState: ConnectionState = 'disconnected';
+  private reconnectAttempts: number = 0;
+  private manualDisconnect: boolean = false;
 
   public onStatusChange?: (connected: boolean, ping: number) => void;
+  public onConnectionStateChange?: (state: ConnectionState, ping: number) => void;
 
   public connect() {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
 
+    this.manualDisconnect = false;
+    this.setState('reconnecting');
+
     try {
       this.ws = new WebSocket(WS_BASE);
 
       this.ws.onopen = () => {
-        this._connected = true;
-        this.notifyStatus();
+        this.reconnectAttempts = 0;
+        this.setState('connected');
         this.startPingLoop();
       };
 
@@ -41,21 +49,32 @@ class GameSocketClient {
       };
 
       this.ws.onclose = () => {
-        this._connected = false;
         this.cleanup();
-        this.notifyStatus();
-        this.scheduleReconnect();
+        if (this.manualDisconnect) {
+          this.setState('disconnected');
+        } else {
+          this.setState('reconnecting');
+          this.scheduleReconnect();
+        }
       };
 
       this.ws.onerror = () => {
-        this._connected = false;
-        this.notifyStatus();
+        if (!this.manualDisconnect) {
+          this.setState('reconnecting');
+        }
       };
-    } catch (e) {
-      this._connected = false;
-      this.notifyStatus();
-      this.scheduleReconnect();
+    } catch {
+      this.cleanup();
+      if (!this.manualDisconnect) {
+        this.setState('reconnecting');
+        this.scheduleReconnect();
+      }
     }
+  }
+
+  private setState(newState: ConnectionState) {
+    this._connectionState = newState;
+    this.notifyStatus();
   }
 
   private startPingLoop() {
@@ -65,20 +84,27 @@ class GameSocketClient {
         this.lastPingSentTime = performance.now();
         this.ws.send(JSON.stringify({ type: 'PING', payload: Date.now() }));
       }
-    }, 5000);
+    }, 4000);
   }
 
   private notifyStatus() {
+    const isConn = this._connectionState === 'connected';
     if (this.onStatusChange) {
-      this.onStatusChange(this._connected, this._ping);
+      this.onStatusChange(isConn, this._ping);
+    }
+    if (this.onConnectionStateChange) {
+      this.onConnectionStateChange(this._connectionState, this._ping);
     }
   }
 
   private scheduleReconnect() {
     if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
+    this.reconnectAttempts++;
+    // Exponential backoff between 1.5s and 8.0s
+    const delay = Math.min(8000, 1500 * Math.pow(1.3, this.reconnectAttempts - 1));
     this.reconnectTimeout = window.setTimeout(() => {
       this.connect();
-    }, 4000);
+    }, delay);
   }
 
   private cleanup() {
@@ -89,22 +115,21 @@ class GameSocketClient {
   }
 
   public async ensureConnected(): Promise<void> {
-    if (this._connected && this.ws && this.ws.readyState === WebSocket.OPEN) {
+    if (this._connectionState === 'connected' && this.ws && this.ws.readyState === WebSocket.OPEN) {
       return;
     }
     this.connect();
     return new Promise((resolve) => {
-      if (this._connected && this.ws?.readyState === WebSocket.OPEN) {
+      if (this._connectionState === 'connected' && this.ws?.readyState === WebSocket.OPEN) {
         resolve();
         return;
       }
       const check = window.setInterval(() => {
-        if (this._connected && this.ws?.readyState === WebSocket.OPEN) {
+        if (this._connectionState === 'connected' && this.ws?.readyState === WebSocket.OPEN) {
           clearInterval(check);
           resolve();
         }
       }, 50);
-      // Timeout after 3s
       window.setTimeout(() => {
         clearInterval(check);
         resolve();
@@ -126,16 +151,22 @@ class GameSocketClient {
   }
 
   public disconnect() {
+    this.manualDisconnect = true;
     if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
     this.cleanup();
     if (this.ws) {
       this.ws.close();
       this.ws = null;
     }
+    this.setState('disconnected');
   }
 
   public get isConnected(): boolean {
-    return this._connected;
+    return this._connectionState === 'connected';
+  }
+
+  public get connectionState(): ConnectionState {
+    return this._connectionState;
   }
 
   public get ping(): number {

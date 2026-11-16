@@ -44,6 +44,7 @@ export const GameHUD: React.FC = () => {
   const speed = useGameStore((state) => state.speed);
   const distanceToFinish = useGameStore((state) => state.distanceToFinish);
   const serverStatus = useGameStore((state) => state.serverStatus);
+  const connectionStatus = useGameStore((state) => state.connectionStatus);
   const settings = useGameStore((state) => state.settings);
   const updateSettings = useGameStore((state) => state.updateSettings);
 
@@ -129,6 +130,11 @@ export const GameHUD: React.FC = () => {
 
   return (
     <>
+      {/* 0. Red Light Active Surveillance Border Pulse */}
+      {gamePhase === 'RED_LIGHT' && (
+        <div className="fixed inset-0 pointer-events-none z-20 shadow-[inset_0_0_80px_rgba(239,68,68,0.35)] border-2 border-red-500/25 transition-all duration-300 animate-pulse" />
+      )}
+
       {/* 1. Pre-Game 3, 2, 1 Countdown Big Overlay */}
       {gamePhase === 'COUNTDOWN' && (
         <div className="fixed inset-0 z-40 flex flex-col items-center justify-center pointer-events-none select-none bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
@@ -145,16 +151,16 @@ export const GameHUD: React.FC = () => {
       )}
 
       {/* 2. Top HUD Bar */}
-      <div className="absolute top-0 left-0 right-0 p-4 pointer-events-none select-none z-30 flex items-start justify-between">
+      <div className="absolute top-0 left-0 right-0 p-2 sm:p-4 pointer-events-none select-none z-30 flex items-start justify-between gap-2">
         {/* Left: Player Profile, Stamina Bar, and Multiplayer Roster */}
-        <div className="flex flex-col gap-2 pointer-events-auto">
-          <div className="flex items-center gap-2.5 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3.5 py-1.5 rounded-xl shadow-lg">
-            <div className="w-7 h-7 rounded-lg bg-red-600 font-mono font-black text-xs text-black flex items-center justify-center">
+        <div className="flex flex-col gap-1.5 sm:gap-2 pointer-events-auto">
+          <div className="flex items-center gap-2 sm:gap-2.5 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl shadow-lg">
+            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-red-600 font-mono font-black text-[10px] sm:text-xs text-black flex items-center justify-center">
               #{String(playerNumber).padStart(3, '0')}
             </div>
             <div className="flex flex-col">
-              <span className="text-xs font-bold text-white leading-tight font-mono">{playerName}</span>
-              <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
+              <span className="text-[11px] sm:text-xs font-bold text-white leading-tight font-mono">{playerName}</span>
+              <span className="text-[9px] sm:text-[10px] text-emerald-400 font-mono flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                 {gameMode === 'multiplayer' ? `MATCH • ROOM #${multiplayerRoom?.room_code || ''}` : 'SINGLE PLAYER TRIAL'}
               </span>
@@ -163,7 +169,7 @@ export const GameHUD: React.FC = () => {
 
           {/* Multiplayer Alive / Eliminated Counter Badge */}
           {gameMode === 'multiplayer' && (
-            <div className="flex items-center gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg w-max text-xs font-mono">
+            <div className="flex items-center gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl shadow-lg w-max text-[10px] sm:text-xs font-mono">
               <Users className="w-3.5 h-3.5 text-neutral-400" />
               <span className="text-emerald-400 font-bold">{totalAlive} ALIVE</span>
               <span className="text-neutral-600">•</span>
@@ -172,15 +178,15 @@ export const GameHUD: React.FC = () => {
           )}
 
           {/* Stamina Bar */}
-          <div className="w-48 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md p-2 rounded-xl shadow-lg">
-            <div className="flex justify-between items-center text-[10px] font-mono text-neutral-400 mb-1">
+          <div className="w-32 sm:w-48 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md p-1.5 sm:p-2 rounded-xl shadow-lg">
+            <div className="flex justify-between items-center text-[9px] sm:text-[10px] font-mono text-neutral-400 mb-1">
               <span className="flex items-center gap-1 font-bold">
                 <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
                 STAMINA
               </span>
               <span className="text-amber-400 font-bold">{Math.round(stamina)}%</span>
             </div>
-            <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+            <div className="w-full h-1.5 sm:h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
               <div
                 className={`h-full transition-all duration-75 rounded-full ${
                   stamina > 30
@@ -193,9 +199,9 @@ export const GameHUD: React.FC = () => {
           </div>
 
           {/* Live Physical Movement Sensor Alert */}
-          <div className="flex items-center gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3 py-1 rounded-lg w-max">
+          <div className="flex items-center gap-1.5 sm:gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max">
             <Activity className={`w-3 h-3 ${playerMovingAlert ? 'text-amber-400 animate-pulse' : 'text-neutral-500'}`} />
-            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+            <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-neutral-400">
               Motion:{' '}
               <span
                 className={`font-bold ${
@@ -216,7 +222,7 @@ export const GameHUD: React.FC = () => {
         <div className="flex flex-col items-center pointer-events-auto">
           {/* Phase Banner */}
           <div
-            className={`transition-all duration-200 px-6 py-2 rounded-2xl border-2 backdrop-blur-lg flex items-center gap-3 shadow-2xl ${
+            className={`transition-all duration-200 px-3 sm:px-6 py-1.5 sm:py-2 rounded-2xl border-2 backdrop-blur-lg flex items-center gap-2 sm:gap-3 shadow-2xl ${
               gamePhase === 'GREEN_LIGHT'
                 ? 'border-emerald-500 bg-emerald-950/80 shadow-[0_0_30px_rgba(16,185,129,0.5)] text-white'
                 : gamePhase === 'RED_LIGHT'
@@ -226,12 +232,12 @@ export const GameHUD: React.FC = () => {
           >
             {gamePhase === 'GREEN_LIGHT' ? (
               <>
-                <div className="w-3.5 h-3.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#10b981] animate-ping" />
+                <div className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#10b981] animate-ping" />
                 <div className="flex flex-col items-center">
-                  <span className="text-xl sm:text-2xl font-black font-mono tracking-wider text-emerald-300">
+                  <span className="text-sm sm:text-2xl font-black font-mono tracking-wider text-emerald-300">
                     GREEN LIGHT
                   </span>
-                  <span className="text-[10px] tracking-widest font-mono text-emerald-400 uppercase">
+                  <span className="text-[8px] sm:text-[10px] tracking-widest font-mono text-emerald-400 uppercase">
                     SAFE TO ADVANCE • DOLL TURNED AWAY
                   </span>
                 </div>
@@ -243,20 +249,20 @@ export const GameHUD: React.FC = () => {
                 return (
                   <>
                     <AlertTriangle
-                      className={`w-6 h-6 ${
+                      className={`w-4 h-4 sm:w-6 sm:h-6 ${
                         isTurning ? 'text-amber-400 animate-spin' : 'text-red-400 animate-bounce'
                       }`}
                     />
                     <div className="flex flex-col items-center">
                       <span
-                        className={`text-xl sm:text-2xl font-black font-mono tracking-wider ${
+                        className={`text-sm sm:text-2xl font-black font-mono tracking-wider ${
                           isTurning ? 'text-amber-300' : 'text-red-300'
                         }`}
                       >
                         {isTurning ? 'DOLL TURNING... FREEZE!' : 'RED LIGHT'}
                       </span>
                       <span
-                        className={`text-[10px] tracking-widest font-mono uppercase font-bold ${
+                        className={`text-[8px] sm:text-[10px] tracking-widest font-mono uppercase font-bold ${
                           isTurning ? 'text-amber-400' : 'text-red-400'
                         }`}
                       >
@@ -275,14 +281,14 @@ export const GameHUD: React.FC = () => {
           </div>
 
           {/* Lower Center: Match Timer & Distance Telemetry */}
-          <div className="mt-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-5 py-2 rounded-2xl shadow-xl flex items-center gap-6">
+          <div className="mt-1.5 sm:mt-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3 sm:px-5 py-1.5 sm:py-2 rounded-2xl shadow-xl flex items-center gap-3 sm:gap-6">
             {/* 5-Minute Match Countdown Timer */}
             <div className="flex flex-col items-center">
-              <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
-                <Timer className="w-3 h-3 text-amber-400" /> Match Timer
+              <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
+                <Timer className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" /> Match Timer
               </span>
               <span
-                className={`text-xl font-black font-mono tracking-wider ${
+                className={`text-sm sm:text-xl font-black font-mono tracking-wider ${
                   matchTimeRemaining <= 60 ? 'text-red-400 animate-pulse' : 'text-white'
                 }`}
               >
@@ -290,49 +296,66 @@ export const GameHUD: React.FC = () => {
               </span>
             </div>
 
-            <div className="w-[1px] h-7 bg-neutral-800" />
+            <div className="w-[1px] h-6 sm:h-7 bg-neutral-800" />
 
             {/* Distance Countdown */}
             <div className="flex flex-col items-center">
-              <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-widest">
+              <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest">
                 Distance to Goal
               </span>
               <div className="flex items-baseline gap-1">
                 <span
-                  className={`text-xl font-black font-mono tracking-tight ${
+                  className={`text-sm sm:text-xl font-black font-mono tracking-tight ${
                     distanceToFinish <= 5 ? 'text-emerald-400 animate-pulse' : 'text-white'
                   }`}
                 >
                   {Math.max(0, distanceToFinish).toFixed(1)}
                 </span>
-                <span className="text-[10px] font-mono text-neutral-400">M</span>
+                <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400">M</span>
               </div>
             </div>
 
-            <div className="w-[1px] h-7 bg-neutral-800" />
+            <div className="w-[1px] h-6 sm:h-7 bg-neutral-800" />
 
             {/* Speedometer */}
             <div className="flex flex-col items-center">
-              <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
-                <Gauge className="w-3 h-3 text-blue-400" /> Speed
+              <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
+                <Gauge className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-blue-400" /> Speed
               </span>
               <div className="flex items-baseline gap-1">
-                <span className="text-lg font-black font-mono text-neutral-200">{speed.toFixed(1)}</span>
-                <span className="text-[10px] font-mono text-neutral-500">m/s</span>
+                <span className="text-xs sm:text-lg font-black font-mono text-neutral-200">{speed.toFixed(1)}</span>
+                <span className="text-[8px] sm:text-[10px] font-mono text-neutral-500">m/s</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right: FPS, Touch Toggle, Menu */}
+        {/* Right: Connection Status, FPS, Touch Toggle, Menu */}
         <div className="flex items-center gap-2 pointer-events-auto">
+          {/* Connection Status Indicator */}
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/80 backdrop-blur-md text-[11px] font-mono shadow-md">
+            {connectionStatus === 'connected' ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                <span className="text-emerald-400 font-bold hidden md:inline">CONNECTED</span>
+                <span className="text-neutral-400">{serverStatus.pingMs}ms</span>
+              </>
+            ) : connectionStatus === 'reconnecting' ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                <span className="text-amber-400 font-bold">RECONNECTING...</span>
+              </>
+            ) : (
+              <>
+                <span className="w-2 h-2 rounded-full bg-red-500" />
+                <span className="text-red-400 font-bold">OFFLINE</span>
+              </>
+            )}
+          </div>
+
           {settings.showFps && (
             <div className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/80 backdrop-blur-md text-[11px] font-mono text-neutral-400">
               <span className="text-emerald-400 font-bold">{fps} FPS</span>
-              <span>•</span>
-              <span className={serverStatus.connected ? 'text-blue-400' : 'text-neutral-500'}>
-                {serverStatus.pingMs}ms
-              </span>
             </div>
           )}
 

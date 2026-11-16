@@ -9,6 +9,7 @@ export const ThirdPersonCamera: React.FC = () => {
   const input = useGameStore((state) => state.input);
   const setInput = useGameStore((state) => state.setInput);
   const mouseSensitivity = useGameStore((state) => state.settings.mouseSensitivity);
+  const invertY = useGameStore((state) => state.settings.invertY);
   const setCameraRotation = useGameStore((state) => state.setCameraRotation);
   const screen = useGameStore((state) => state.screen);
   const isSpectating = useGameStore((state) => state.isSpectating);
@@ -58,7 +59,7 @@ export const ThirdPersonCamera: React.FC = () => {
 
       const sens = 0.003 * mouseSensitivity;
       yaw.current += deltaX * sens;
-      pitch.current += deltaY * sens;
+      pitch.current += (invertY ? -deltaY : deltaY) * sens;
 
       // Clamp pitch to prevent flipping
       pitch.current = THREE.MathUtils.clamp(pitch.current, -0.15, 0.95);
@@ -93,7 +94,7 @@ export const ThirdPersonCamera: React.FC = () => {
     if (input.cameraDeltaX !== 0 || input.cameraDeltaY !== 0) {
       const mobileSens = 0.004 * mouseSensitivity;
       yaw.current += input.cameraDeltaX * mobileSens;
-      pitch.current += input.cameraDeltaY * mobileSens;
+      pitch.current += (invertY ? -input.cameraDeltaY : input.cameraDeltaY) * mobileSens;
       pitch.current = THREE.MathUtils.clamp(pitch.current, -0.15, 0.95);
 
       // Reset camera deltas

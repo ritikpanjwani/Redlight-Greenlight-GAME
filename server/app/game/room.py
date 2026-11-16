@@ -58,6 +58,10 @@ class RoomPlayer:
         self.websocket = websocket
         self.is_host = is_host
         self.is_ready = False
+        self.is_connected = True
+        self.disconnected_at: Optional[float] = None
+        self.last_sequence = 0
+        self.last_transform_server_time = 0.0
         self.status = PlayerStatus.WAITING
 
         # Transform (start line, facing downfield towards -Z)
@@ -117,6 +121,7 @@ class RoomPlayer:
             number=self.number,
             is_host=self.is_host,
             is_ready=self.is_ready,
+            is_connected=self.is_connected,
             status=self.status,
             finish_rank=self.finish_rank,
             finish_time=self.finish_time,
@@ -134,6 +139,7 @@ class RoomPlayer:
             is_moving=self.is_moving,
             is_running=self.is_running,
             is_jumping=self.is_jumping,
+            is_connected=self.is_connected,
             status=self.status,
             finish_rank=self.finish_rank,
         )
@@ -221,6 +227,25 @@ class GameRoom:
 
         return new_host_id
 
+    def mark_player_disconnected(self, player_id: str):
+        """Marks player temporarily disconnected while preserving match status."""
+        player = self.players.get(player_id)
+        if player:
+            player.is_connected = False
+            player.disconnected_at = time.time()
+            logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) disconnected (status={player.status.value})")
+
+    def reconnect_player(self, player_id: str, new_websocket: WebSocket) -> Optional[RoomPlayer]:
+        """Rebinds reconnected player's websocket while preserving their exact match status."""
+        player = self.players.get(player_id)
+        if not player:
+            return None
+        player.websocket = new_websocket
+        player.is_connected = True
+        player.disconnected_at = None
+        logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) reconnected (status={player.status.value})")
+        return player
+
     def set_player_ready(self, player_id: str, is_ready: bool):
         if player_id in self.players and self.status == RoomStatus.LOBBY:
             self.players[player_id].is_ready = is_ready
@@ -230,6 +255,8 @@ class GameRoom:
         text = json.dumps(message)
         for pid, player in list(self.players.items()):
             if exclude_id and pid == exclude_id:
+                continue
+            if not player.is_connected:
                 continue
             try:
                 await player.websocket.send_text(text)
@@ -286,6 +313,17 @@ class GameRoom:
             return
 
         now = time.time()
+
+        # Sequence validation: drop out-of-order delayed packets
+        if payload.sequence and payload.sequence < player.last_sequence:
+            return
+        player.last_sequence = payload.sequence
+
+        # Rate-limiting: cap incoming transform processing at 40 Hz per player (dt >= 0.02s)
+        if now - player.last_transform_server_time < 0.02:
+            return
+        player.last_transform_server_time = now
+
         dt = max(0.001, now - player.last_update_server_time)
 
         # Ignore transforms if player is already eliminated or finished
@@ -507,6 +545,20 @@ class GameRoom:
 
                 # Phase transitions
                 now = time.time()
+
+                # Check for timed-out disconnected players (20s disconnect timeout)
+                for p in list(self.players.values()):
+                    if not p.is_connected and p.disconnected_at and (now - p.disconnected_at > 20.0):
+                        if p.status == PlayerStatus.ALIVE:
+                            await self._eliminate_player(p, "Disconnected from arena (timeout)")
+                        p.disconnected_at = None
+
+                # Check if all players have disconnected from room
+                if len(self.players) > 0 and all(not p.is_connected for p in self.players.values()):
+                    logger.info(f"[Room {self.room_code}] All contestants disconnected. Ending match.")
+                    self.cleanup()
+                    break
+
                 if self.game_phase == "GREEN_LIGHT":
                     if now >= self.phase_ends_at:
                         await self._transition_to_red_light()

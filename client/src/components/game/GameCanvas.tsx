@@ -9,7 +9,10 @@ export const GameCanvas: React.FC = () => {
   const graphicsQuality = useGameStore((state) => state.settings.graphicsQuality);
 
   return (
-    <div className="relative w-full h-full min-h-screen bg-slate-900 overflow-hidden cursor-crosshair">
+    <div
+      className="relative w-full h-full min-h-screen bg-slate-900 overflow-hidden cursor-crosshair touch-none select-none"
+      style={{ touchAction: 'none' }}
+    >
       <Canvas
         shadows={shadows}
         dpr={pixelRatio}

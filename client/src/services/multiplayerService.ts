@@ -19,6 +19,25 @@ export class MultiplayerService {
     this.unsubscribeSocket = socketClient.subscribe((data: any) => {
       this.handleSocketMessage(data);
     });
+
+    socketClient.onConnectionStateChange = (state, ping) => {
+      const store = useGameStore.getState();
+      store.setConnectionStatus(state);
+      store.setServerStatus({ connected: state === 'connected', pingMs: ping });
+
+      if (state === 'connected') {
+        // Auto-reconnect if previously in room
+        const roomCode = store.multiplayerRoom?.room_code;
+        const myPlayerId = store.myPlayerId;
+        if (roomCode && myPlayerId) {
+          console.log('[MultiplayerService] Attempting automatic reconnection to room', roomCode);
+          socketClient.send({
+            type: 'RECONNECT_ROOM',
+            payload: { room_code: roomCode, player_id: myPlayerId },
+          });
+        }
+      }
+    };
   }
 
   public cleanup() {
@@ -139,6 +158,28 @@ export class MultiplayerService {
         store.setMultiplayerRoom(payload.room_state);
         store.setScreen('lobby');
         store.setActiveModal('none');
+        break;
+      }
+
+      case 'RECONNECTED': {
+        store.setGameMode('multiplayer');
+        store.setMyPlayerId(payload.player_id);
+        store.setIsHost(payload.is_host);
+        store.setPlayerNumber(payload.player_number || 456);
+        store.setMultiplayerRoom(payload.room_state);
+        store.setGamePhase(payload.game_phase);
+        store.setMatchTimeRemaining(payload.match_time_remaining);
+        if (payload.status === 'eliminated') {
+          store.setIsSpectating(true);
+        } else if (payload.status === 'finished') {
+          store.setHasFinished(true);
+        }
+        if (payload.room_state.status === 'in_progress') {
+          store.setScreen('playing');
+        } else {
+          store.setScreen('lobby');
+        }
+        console.log('[MultiplayerService] Reconnected successfully to room', payload.room_state.room_code);
         break;
       }
 

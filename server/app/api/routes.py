@@ -225,6 +225,38 @@ async def websocket_endpoint(websocket: WebSocket):
                         websocket,
                     )
 
+            elif msg_type == "RECONNECT_ROOM" or msg_type == WebSocketAction.RECONNECT_ROOM:
+                room_code = payload.get("room_code", "").strip().upper()
+                player_id = payload.get("player_id", "").strip()
+
+                try:
+                    room, player = await room_manager.reconnect_player(room_code, player_id, websocket)
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.RECONNECTED,
+                            "payload": {
+                                "player_id": player.id,
+                                "player_name": player.name,
+                                "player_number": player.number,
+                                "is_host": player.is_host,
+                                "status": player.status.value,
+                                "game_phase": room.game_phase,
+                                "match_time_remaining": round(room.match_time_remaining, 1),
+                                "room_state": room.get_room_state_update().model_dump(),
+                            },
+                        },
+                        websocket,
+                    )
+                except Exception as e:
+                    logger.warning(f"Reconnection failed for {player_id} in {room_code}: {e}")
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ERROR,
+                            "payload": {"message": str(e), "code": "RECONNECT_FAILED"},
+                        },
+                        websocket,
+                    )
+
             elif msg_type == WebSocketAction.LEAVE_ROOM:
                 player_id = room_manager.get_player_id_by_ws(websocket)
                 if player_id:

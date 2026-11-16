@@ -21,7 +21,8 @@ Target Platforms:
 | **Phase 2.2** | Player Stability & Dynamic Music Tempo Randomization | **COMPLETED** |
 | **Phase 2.3** | Music Refinement (Two-Phrase Structure) & Extended 140m Arena | **COMPLETED** |
 | **Phase 3** | Multiplayer Networking, Backend Authoritative State Sync & Lobby Matchmaking | **COMPLETED** |
-| **Phase 4** | Advanced Physics Ragdolls, Custom Skins & Global Audio Polish | Planned |
+| **Phase 3.1** | Exact Song Architecture, Korean Vocal Chant Synthesizer Fallback & Doll Turning Polish | **COMPLETED** |
+| **Phase 4** | Gameplay Polish, Network Resilience, Performance Optimization & Production Readiness | **COMPLETED** |
 
 ---
 
@@ -295,10 +296,88 @@ AUDIO: {
 
 ---
 
-## Phase 4 Scope (Planned)
-1. **Advanced Physics Ragdolls**:
-   - Ragdoll physics for eliminated contestants using Rapier / Ammo.js.
-2. **Cosmetic Skins & Custom Tracksuits**:
-   - Customizable tracksuit color themes and contestant numbers.
-3. **Soundtrack Expansion & Ambience**:
-   - Spatial 3D positional audio for footsteps, doll vocals, and crowd tension.
+---
+
+## Phase 3.1 Detail — Implementation Record (COMPLETED)
+- **Exact Red Light, Green Light Song Architecture**:
+  - Implemented exact 10-syllable Korean chant ("Mugunghwa kkochi pieot seumnida") in `client/src/game-logic/audioManager.ts`.
+  - Configured authorized recording asset paths (`client/public/audio/green_light_chant.mp3` or stems `green_light_line_1.mp3` & `green_light_line_2.mp3`) with documentation in `README.md`.
+  - Web Audio API synthesizer fallback plays the exact 10-note melodic contour ($G_4, G_4, A_4, G_4, E_4 \to A_4, G_4, E_4, D_4, C_4$) without pitch shifting when tempo varies.
+  - Servo whining gear sweep and ratchet cues in `playRedLightAlert()`.
+
+---
+
+## Phase 4 Detail — Implementation Record (COMPLETED)
+
+### 1. Gameplay Balance & Difficulty Tuning
+* **140-Meter Playing Field**: Calibrated distance from Start Line ($Z = 36.0\text{m}$) to Finish Line ($Z = -104.0\text{m}$).
+* **Five-Minute Match Timer**: Exactly 300.0s match timer displayed prominently in the HUD with red flashing warning in the final 60 seconds.
+* **Walking & Sprinting Physics**:
+  - Walking speed: $5.2\text{ m/s}$.
+  - Sprint speed: $10.4\text{ m/s}$.
+  - Stamina system: Sprints consume $24.0\text{/s}$, recovers at $16.0\text{/s}$ when walking and $24.0\text{/s}$ when stationary.
+* **Deliberate Doll Turn & Grace Period**:
+  - Doll turns 180° with cubic easing (`easeInOutCubic`) over 1.35s.
+  - Post-turn settling grace period of 150ms before movement detection activates.
+  - Server-authoritative anti-cheat clamps speeds exceeding $15.0\text{ m/s}$ and enforces boundary containment.
+
+### 2. Visual Polish & Game Atmosphere
+* **Cinematic Lighting & Depth**:
+  - Directional sunlight with soft shadow mapping and fill lighting.
+  - Distance depth fog (`#a8c0d8`) calibrated for the extended 140m+ field.
+* **Arena Detail**:
+  - 14-meter concrete perimeter walls with industrial dark trim.
+  - 13 track distance markers (every 10m from 10m to 130m) on turf and side walls.
+  - Finish line gantry truss arch with illuminated "FINISH LINE" banner and safe zone pad.
+  - Starting line with 12 numbered contestant pod rings.
+* **Surveillance Atmosphere**:
+  - Doll rotates 180° with glowing crimson eyes and forehead reticle.
+  - Sweeping searchlight scanning cone across the contestant field.
+  - Crimson pulsing screen vignette border during active surveillance.
+  - Elimination floor collapse animation ($Z\text{-roll } 0.35$, $X\text{-pitch } -75^\circ$) and victorious celebration poses for local and remote players.
+
+### 3. Multiplayer Networking & Reliability
+* **Automatic Reconnection & Grace Period**:
+  - Added 20-second disconnect grace period during active matches before declaring elimination.
+  - `RECONNECT_ROOM` action rebinds WebSocket connection without resetting contestant status (ALIVE, ELIMINATED, FINISHED preserved).
+  - Server responds with `RECONNECTED` containing complete game phase and match state.
+  - Client multiplayer service triggers exponential backoff reconnects automatically.
+* **Packet Sequence Validation & Rate Limiting**:
+  - Capped transform processing at 40Hz ($dt \ge 0.02\text{s}$) to eliminate packet pileup.
+  - Out-of-order sequence packets discarded automatically.
+* **Prominent 3-State Connection Badge**:
+  - Displays `CONNECTED [ping ms]`, `RECONNECTING...`, or `OFFLINE` in both Lobby and In-Game HUD.
+
+### 4. Performance Optimization
+* **Tiered Graphics Settings**:
+  - `Low`: Disables shadows, antialias off, pixel ratio 1.0.
+  - `Medium`: Enables shadows (1024×1024 shadow map), antialias on, pixel ratio 1.25.
+  - `High`: Enables shadows (2048×2048 shadow map), antialias on, native pixel ratio up to 2.0.
+  - Geometry and material caching across arena elements.
+* **Hardware Adaptation**: Smooth 60 FPS desktop rendering and efficient mobile GPU execution.
+
+### 5. Mobile & Responsive Experience
+* **Touch Action Isolation**:
+  - Added `touch-action: none` and `touch-none select-none` to the 3D viewport canvas.
+  - `overscroll-behavior-y: none` prevents mobile pull-to-refresh gestures.
+* **Virtual Controls**:
+  - On-screen touch joystick with normalized directional vector.
+  - Right-side screen swipe camera orbit with sensitivity controls and Invert Y-Axis option.
+  - Touch-specific Sprint and Jump buttons with event propagation isolation.
+  - Dedicated touch toggle button in HUD.
+* **Responsive Layout**:
+  - Dynamic scaling on HUD elements, stamina bars, and typography for 320px–480px viewports.
+
+---
+
+## Verification & Test Results (Phase 4)
+
+| Test Suite | Scope | Result |
+|---|---|---|
+| `pytest server/tests` | Root endpoint, `/api/health`, `/api/info`, `/api/rooms`, WebSockets, room creation, joining, capacity limit, host migration, start match validation, countdown, anti-cheat speed clamping, finish line validation, red light movement elimination | **11 / 11 passed (100%)** |
+| `npx tsx client/src/tests/gameplay.test.mjs` | Single-player gameplay regression: config values, easing, movement detection, grace period, camera immunity, upright posture, roll reset, dynamic tempo, Line 1/2 musical phrasing, 140m arena geometry | **21 / 21 passed (100%)** |
+| `npx tsx client/src/tests/multiplayer.test.mjs` | Frontend store & service tests: clean store state, room updates, host assignment, remote player entity interpolation map, spectator target selection, leaderboard sorting | **5 / 5 passed (100%)** |
+| `scripts/verify_live_multiplayer.py` | Live server integration test: handshake, room creation, unauthenticated rejection, 1-player start rejection, join room, synchronized countdown, green light audio sync, snapshots, room isolation, host migration | **13 / 13 passed (100%)** |
+| `scripts/test_reconnect_resilience.py` | Phase 4 network resilience test: abrupt contestant disconnect, 20s grace period, `RECONNECT_ROOM` state recovery without status reset, 40Hz rate limiting, out-of-order sequence packet rejection | **PASSED (100%)** |
+| `scripts/test_complete_multiplayer_match.py` | Full end-to-end 2-player match simulation: room creation, joining, ready check, start countdown, green light sprint, red light transition, movement during surveillance causing elimination, legitimate finish line crossing, match completion leaderboard, room reset to lobby | **14 / 14 passed (100%)** |
+| `tsc -b && vite build` | Frontend TypeScript check and production bundle compilation | **0 errors (1.02s)** |

@@ -207,34 +207,37 @@ async def run_complete_match():
                 }
             }))
 
-            # Check if finished or phase change
-            try:
-                raw = await asyncio.wait_for(ws_p1.recv(), timeout=0.1)
-                m = json.loads(raw)
-                mtype = m.get("type")
-                if mtype == "PLAYER_FINISHED":
-                    finished_event = m
-                elif mtype == "MATCH_ENDED":
-                    match_ended_event = m
-                elif mtype == "MATCH_PHASE_CHANGE" and m.get("payload", {}).get("phase") == "RED_LIGHT":
-                    # Stop during Red Light if it occurs before finish
-                    await ws_p1.send(json.dumps({
-                        "type": "PLAYER_UPDATE",
-                        "payload": {
-                            "position": [0.0, 0.0, round(p1_z, 2)],
-                            "rotation": 3.14,
-                            "speed": 0.0,
-                            "is_moving": False,
-                            "is_running": False,
-                            "is_jumping": False,
-                            "is_grounded": True,
-                        }
-                    }))
-                    gl = await recv_event(ws_p1, "MATCH_PHASE_CHANGE", timeout=15.0)
-                    while gl.get("payload", {}).get("phase") != "GREEN_LIGHT":
+            # Drain pending messages from socket
+            while True:
+                try:
+                    raw = await asyncio.wait_for(ws_p1.recv(), timeout=0.02)
+                    m = json.loads(raw)
+                    mtype = m.get("type")
+                    if mtype == "PLAYER_FINISHED":
+                        finished_event = m
+                    elif mtype == "MATCH_ENDED":
+                        match_ended_event = m
+                    elif mtype == "PLAYER_ELIMINATED":
+                        print(f"DEBUG: Elimination event: {m}")
+                    elif mtype == "MATCH_PHASE_CHANGE" and m.get("payload", {}).get("phase") == "RED_LIGHT":
+                        # Stop during Red Light if it occurs before finish
+                        await ws_p1.send(json.dumps({
+                            "type": "PLAYER_UPDATE",
+                            "payload": {
+                                "position": [0.0, 0.0, round(p1_z, 2)],
+                                "rotation": 3.14,
+                                "speed": 0.0,
+                                "is_moving": False,
+                                "is_running": False,
+                                "is_jumping": False,
+                                "is_grounded": True,
+                            }
+                        }))
                         gl = await recv_event(ws_p1, "MATCH_PHASE_CHANGE", timeout=15.0)
-            except asyncio.TimeoutError:
-                pass
+                        while gl.get("payload", {}).get("phase") != "GREEN_LIGHT":
+                            gl = await recv_event(ws_p1, "MATCH_PHASE_CHANGE", timeout=15.0)
+                except asyncio.TimeoutError:
+                    break
 
         if not finished_event:
             finished_event = await recv_event(ws_p1, "PLAYER_FINISHED", timeout=5.0)

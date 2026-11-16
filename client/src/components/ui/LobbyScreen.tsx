@@ -9,7 +9,6 @@ import {
   Play,
   LogOut,
   Sparkles,
-  Wifi,
   Clock,
   CircleCheck,
   CircleAlert,
@@ -21,6 +20,7 @@ export const LobbyScreen: React.FC = () => {
   const myPlayerId = useGameStore((state) => state.myPlayerId);
   const isHost = useGameStore((state) => state.isHost);
   const serverStatus = useGameStore((state) => state.serverStatus);
+  const connectionStatus = useGameStore((state) => state.connectionStatus);
 
   const [copied, setCopied] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -97,9 +97,24 @@ export const LobbyScreen: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-neutral-400 bg-neutral-900/60 border border-neutral-800 px-3 py-2 rounded-xl">
-            <Wifi className={`w-3.5 h-3.5 ${serverStatus.connected ? 'text-emerald-500' : 'text-amber-500'}`} />
-            <span>{serverStatus.pingMs}ms</span>
+          <div className="flex items-center gap-2 text-xs font-mono bg-neutral-900/80 border border-neutral-800 px-3 py-2 rounded-xl">
+            {connectionStatus === 'connected' ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                <span className="text-emerald-400 font-bold hidden sm:inline">CONNECTED</span>
+                <span className="text-neutral-400">{serverStatus.pingMs}ms</span>
+              </>
+            ) : connectionStatus === 'reconnecting' ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                <span className="text-amber-400 font-bold">RECONNECTING...</span>
+              </>
+            ) : (
+              <>
+                <span className="w-2 h-2 rounded-full bg-red-500" />
+                <span className="text-red-400 font-bold">DISCONNECTED</span>
+              </>
+            )}
           </div>
         </div>
       </header>

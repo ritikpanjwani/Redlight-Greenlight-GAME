@@ -118,6 +118,19 @@ export const SettingsModal: React.FC = () => {
 
               <div className="flex items-center justify-between">
                 <div>
+                  <span className="text-xs text-neutral-200 font-medium block">Invert Vertical Look (Y-Axis)</span>
+                  <span className="text-[10px] text-neutral-500">Invert camera pitch movement</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.invertY}
+                  onChange={(e) => updateSettings({ invertY: e.target.checked })}
+                  className="w-4 h-4 accent-blue-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
                   <span className="text-xs text-neutral-200 font-medium block">Virtual Touch Controls</span>
                   <span className="text-[10px] text-neutral-500">Display mobile on-screen joystick and buttons</span>
                 </div>
@@ -150,6 +163,21 @@ export const SettingsModal: React.FC = () => {
                   max="100"
                   value={settings.masterVolume}
                   onChange={(e) => updateSettings({ masterVolume: Number(e.target.value) })}
+                  className="w-full accent-emerald-500 cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-neutral-300">Game Song / Chant Volume</span>
+                  <span className="font-mono text-emerald-400">{settings.musicVolume}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={settings.musicVolume}
+                  onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })}
                   className="w-full accent-emerald-500 cursor-pointer"
                 />
               </div>

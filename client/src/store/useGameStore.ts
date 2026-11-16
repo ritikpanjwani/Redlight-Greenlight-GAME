@@ -95,6 +95,8 @@ interface GameState {
   // Server & Network
   serverStatus: ServerStatus;
   setServerStatus: (status: Partial<ServerStatus>) => void;
+  connectionStatus: 'connected' | 'reconnecting' | 'disconnected';
+  setConnectionStatus: (status: 'connected' | 'reconnecting' | 'disconnected') => void;
 
   // Multiplayer (Phase 3)
   gameMode: GameMode;
@@ -263,6 +265,8 @@ export const useGameStore = create<GameState>((set) => ({
     set((state) => ({
       serverStatus: { ...state.serverStatus, ...status },
     })),
+  connectionStatus: 'disconnected',
+  setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
 
   // Multiplayer (Phase 3)
   gameMode: 'singleplayer',

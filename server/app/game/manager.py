@@ -103,8 +103,48 @@ class RoomManager:
 
     async def handle_disconnect(self, websocket: WebSocket):
         player_id = self.ws_to_player.pop(websocket, None)
-        if player_id:
+        if not player_id:
+            return
+
+        room_code = self.player_to_room.get(player_id)
+        if not room_code or room_code not in self.rooms:
+            return
+
+        room = self.rooms[room_code]
+        if room.status == "in_progress":
+            # Match in progress: allow 20-second grace period for player reconnection
+            room.mark_player_disconnected(player_id)
+            await room.broadcast({
+                "type": WebSocketAction.ROOM_STATE_UPDATE,
+                "payload": room.get_room_state_update().model_dump(),
+            })
+        else:
+            # Lobby or ended: clean up player immediately
             await self.leave_player(player_id)
+
+    async def reconnect_player(
+        self, room_code: str, player_id: str, websocket: WebSocket
+    ) -> Tuple[GameRoom, RoomPlayer]:
+        async with self._lock:
+            code = room_code.strip().upper()
+            room = self.rooms.get(code)
+            if not room:
+                raise ValueError(f"Room '{code}' does not exist or has expired")
+
+            player = room.reconnect_player(player_id, websocket)
+            if not player:
+                raise ValueError(f"Contestant ID '{player_id}' is not in room '{code}'")
+
+            self.ws_to_player[websocket] = player_id
+            self.player_to_room[player_id] = code
+
+            # Broadcast reconnection to other contestants
+            await room.broadcast({
+                "type": WebSocketAction.ROOM_STATE_UPDATE,
+                "payload": room.get_room_state_update().model_dump(),
+            })
+
+            return room, player
 
     def get_room(self, room_code: str) -> Optional[GameRoom]:
         return self.rooms.get(room_code.strip().upper())

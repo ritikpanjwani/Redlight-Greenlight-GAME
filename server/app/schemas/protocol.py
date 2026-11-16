@@ -13,6 +13,8 @@ class WebSocketAction(str, Enum):
     CREATE_ROOM = "CREATE_ROOM"
     JOIN_ROOM = "JOIN_ROOM"
     LEAVE_ROOM = "LEAVE_ROOM"
+    RECONNECT_ROOM = "RECONNECT_ROOM"
+    RECONNECTED = "RECONNECTED"
     SET_READY = "SET_READY"
     START_MATCH = "START_MATCH"
 
@@ -54,6 +56,7 @@ class PlayerSummary(BaseModel):
     number: int
     is_host: bool = False
     is_ready: bool = False
+    is_connected: bool = True
     status: PlayerStatus = PlayerStatus.WAITING
     finish_rank: Optional[int] = None
     finish_time: Optional[float] = None
@@ -92,6 +95,7 @@ class PlayerSnapshotItem(BaseModel):
     is_moving: bool
     is_running: bool
     is_jumping: bool
+    is_connected: bool = True
     status: PlayerStatus
     finish_rank: Optional[int] = None
 
