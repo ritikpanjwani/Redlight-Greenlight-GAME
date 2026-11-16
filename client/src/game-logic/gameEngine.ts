@@ -208,8 +208,8 @@ class GameEngine {
     store.setHasFinished(true);
     store.setSpeed(0);
 
+    // Stop all audio immediately upon winning (no separate musical fanfare per Phase 2.3)
     soundManager.stopAll();
-    soundManager.playVictoryFanfare();
 
     const elapsed = GAME_CONFIG.MATCH_DURATION_SECONDS - this.matchRemainingSeconds;
     store.setMatchStats({

@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react';
 
 export const EnvironmentalDetails: React.FC = () => {
-  // Watchtower corner coordinates
+  // Watchtower corner coordinates (Extended arena corners and mid-field towers)
   const watchtowerPositions = useMemo(() => [
-    { x: -19, z: -46 },
-    { x: 19, z: -46 },
-    { x: -19, z: 43 },
-    { x: 19, z: 43 },
+    { x: -19, z: -119 }, // North-West corner
+    { x: 19, z: -119 },  // North-East corner
+    { x: -19, z: -38 },  // Mid-field West tower
+    { x: 19, z: -38 },   // Mid-field East tower
+    { x: -19, z: 43 },   // South-West corner
+    { x: 19, z: 43 },    // South-East corner
   ], []);
 
   // Perimeter tree coordinates (outside the walls)
@@ -14,8 +16,8 @@ export const EnvironmentalDetails: React.FC = () => {
     const trees = [];
     // North outside
     for (let x = -28; x <= 28; x += 7) {
-      trees.push({ x, z: -52, scale: 0.9 + Math.random() * 0.4 });
-      trees.push({ x: x + 3.5, z: -58, scale: 1.1 + Math.random() * 0.4 });
+      trees.push({ x, z: -125, scale: 0.9 + Math.random() * 0.4 });
+      trees.push({ x: x + 3.5, z: -131, scale: 1.1 + Math.random() * 0.4 });
     }
     // South outside
     for (let x = -28; x <= 28; x += 7) {
@@ -23,12 +25,12 @@ export const EnvironmentalDetails: React.FC = () => {
       trees.push({ x: x + 3.5, z: 55, scale: 1.1 + Math.random() * 0.4 });
     }
     // West outside
-    for (let z = -40; z <= 40; z += 9) {
+    for (let z = -120; z <= 40; z += 9) {
       trees.push({ x: -26, z, scale: 1.0 + Math.random() * 0.3 });
       trees.push({ x: -32, z: z + 4, scale: 1.2 + Math.random() * 0.4 });
     }
     // East outside
-    for (let z = -40; z <= 40; z += 9) {
+    for (let z = -120; z <= 40; z += 9) {
       trees.push({ x: 26, z, scale: 1.0 + Math.random() * 0.3 });
       trees.push({ x: 32, z: z + 4, scale: 1.2 + Math.random() * 0.4 });
     }
@@ -80,8 +82,8 @@ export const EnvironmentalDetails: React.FC = () => {
         </group>
       ))}
 
-      {/* 2. Side Wall Surveillance Cameras with Blinking Indicator */}
-      {[-20, 0, 20].map((z) => (
+      {/* 2. Side Wall Surveillance Cameras with Blinking Indicator along 160m track */}
+      {[-95, -70, -45, -20, 5, 25].map((z) => (
         <React.Fragment key={z}>
           {/* West Wall Camera */}
           <group position={[-17.8, 11, z]}>

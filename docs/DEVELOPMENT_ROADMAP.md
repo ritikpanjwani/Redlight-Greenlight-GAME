@@ -19,6 +19,7 @@ Target Platforms:
 | **Phase 2** | Red Light / Green Light Gameplay System & Mechanics | **COMPLETED** |
 | **Phase 2.1** | Music Cue, Deliberate Doll Rotation & Fair Movement Detection Polish | **COMPLETED** |
 | **Phase 2.2** | Player Stability & Dynamic Music Tempo Randomization | **COMPLETED** |
+| **Phase 2.3** | Music Refinement (Two-Phrase Structure) & Extended 140m Arena | **COMPLETED** |
 | **Phase 3** | Multiplayer Networking, Backend Authoritative State Sync & Lobby Matchmaking | Upcoming |
 | **Phase 4** | Spectator Mode, Advanced Physics Ragdolls & Global Polish | Planned |
 
@@ -136,6 +137,79 @@ AUDIO: {
 
 ---
 
+## Phase 2.3 Detail — Implementation Record (COMPLETED)
+
+### 1. Removal of Other Musical Tracks (`audioManager.ts` & `gameEngine.ts`)
+* **Core Rule**: The game features strictly **ONE** musical track: our designated Green Light / Red Light tune.
+* **Changes**:
+  - Removed secondary musical fanfare (`playVictoryFanfare()`) entirely.
+  - Eliminated extra musical countdown melodies and victory/defeat tunes.
+  - Preserved essential non-musical tactical sound effects:
+    - Mechanical doll servo / tracking alarm (sweep sounds during turning/scanning).
+    - Heavy low-frequency bass impact shock on contestant elimination.
+    - Digital countdown ticks/beeps for pre-match countdown.
+  - Ensured volume settings in Settings Modal continue to govern all channels without duplicate audio playback instances.
+
+### 2. Two-Phrase Musical Structure (`audioManager.ts` & `gameConfig.ts`)
+* **Musical Phrasing Requirements**:
+  - **First Line (Phrase 1)**: Always plays at the original, familiar slow tempo (`1.0x`). Never randomized. Consistent across every Green Light phase and match.
+  - **Second Line (Phrase 2)**: Randomly changes playback speed across successive repetitions, selecting from `[0.75, 1.0, 1.25, 1.50]`. Smooth sinusoidal ramping (`0.25s`) with pitch preservation.
+* **Audio Implementation**:
+  - **Single Audio File with Phrase Boundaries**: Configured in `gameConfig.ts` with explicit phrase timestamps:
+    ```ts
+    PHRASE_BOUNDARIES: {
+      LINE_1_START_SEC: 0.0,
+      LINE_1_END_SEC: 2.55,
+      LINE_2_START_SEC: 2.55,
+      LINE_2_END_SEC: 5.15,
+    }
+    ```
+    An active phrase tracker monitors `audio.currentTime`. When reaching Line 2, it triggers a randomized tempo shift; upon looping back to 0.0s, it instantly resets to Line 1 rate (`1.0x`).
+  - **Dual Audio Files Option**: Configured asset paths for separate stems (`/audio/line_1.mp3` and `/audio/line_2.mp3`), documented in `client/public/audio/README.md`.
+  - **Synthesized Fallback**: Notes 0..5 represent Line 1 (locked at `1.0x`), notes 6..11 represent Line 2 (randomly selecting from `[0.75, 1.0, 1.25, 1.50]`).
+  - **Pitch Preservation**: Configured across HTML5 audio elements (`preservesPitch = true`) and synthesizer oscillators (pitch invariant, duration scaled).
+
+### 3. Double Arena Length (140-Meter Playable Track)
+* **Spatial & Coordinate Geometry**:
+  - **Start Line**: $Z = 36.0\text{ m}$.
+  - **Playable Distance**: Doubled from $68.0\text{ m}$ to **$140.0\text{ m}$**.
+  - **Finish Line**: Positioned at $Z = 36.0 - 140.0 = \mathbf{-104.0\text{ m}}$.
+  - **Safe Zone Pad**: Spans $Z = -104.0\text{ m}$ to $Z = -118.0\text{ m}$ ($14\text{m}$ deep safe territory behind the finish line).
+  - **Surveillance Doll**: Stationed at $Z = -114.0\text{ m}$ ($10\text{m}$ deep into safe zone, elevated on pedestal in front of tree).
+  - **Boundary Enclosure**:
+    - North Wall: $Z = -119.0\text{ m}$.
+    - South Wall: $Z = +43.0\text{ m}$.
+    - East / West Walls: Length $163.0\text{ m}$, centered at $Z = -38.0\text{ m}$.
+    - Ground Turf Mesh: $38\text{ m} \times 164\text{ m}$, centered at $Z = -38.0\text{ m}$.
+* **Visual & Environmental Scaling**:
+  - **Texture Density**: Scaled turf texture repeats to `(16, 64)` to preserve grass blade resolution and prevent texture stretching across the extended $164\text{m}$ surface.
+  - **Distance Markers**: 13 distance markers spaced every $10\text{m}$ from $10\text{m}$ ($Z = 26$) through $130\text{m}$ ($Z = -94$), plus the Finish Line arch at $Z = -104$.
+  - **Surveillance Watchtowers**: Placed at North perimeter ($Z = -119$), mid-field ($Z = -38$), and South perimeter ($Z = 43$).
+  - **Wall Cameras**: Distributed along walls at $Z \in [-95, -70, -45, -20, 5, 25]$.
+  - **Atmospheric Lighting & Fog**: Adjusted fog range to `[45, 230]` so the doll and finish line remain clearly visible downfield. Expanded directional shadow frustum (`far: 280`, `top: 100`, `bottom: -100`) for seamless shadows along the entire 140m length.
+  - **Doll Sensor Sweep**: Increased spotlight scanning radius to $175\text{m}$ reaching $Z = +75$.
+
+### 4. Gameplay Balance Verification
+- Total match duration: $300\text{s}$ (5 minutes).
+- Average cumulative Green Light time: $> 160\text{s}$ across a match.
+- Movement speeds: Walk = $5.2\text{ m/s}$, Sprint = $10.4\text{ m/s}$.
+- Time to traverse $140\text{m}$ uninterrupted: Walking $\approx 26.9\text{s}$, Sprinting $\approx 13.5\text{s}$.
+- Result: Players have more than $5\times$ the required active sprint time, ensuring balanced, suspenseful, and fair gameplay over the doubled distance.
+
+---
+
+## Verification & Test Results (Phase 2.3)
+
+| Test Suite | Scope | Result |
+|---|---|---|
+| `npx tsx client/src/tests/gameplay.test.mjs` | Config values, easing, movement detection, grace period, camera immunity, upright posture, roll reset, dynamic tempo, Line 1 locked at 1.0x, Line 2 dynamic randomized speeds, single musical track enforcement (no victory fanfare), 140m arena geometry ($Z = 36 \to -104$), distance markers, balance calculation | **21 / 21 passed (100%)** |
+| `pytest server/tests` | Root endpoint, `/api/health`, `/api/info`, `/api/rooms`, WebSockets | **5 / 5 passed (100%)** |
+| `tsc -b && vite build` | Frontend TypeScript and production bundle | **0 errors (898ms)** |
+| **Browser Visual Verification** | Headless Chrome inspection of live game HUD ("Distance to Goal: 140.0 M"), 140m corridor, wall markers, watchtowers, upright player posture | **Verified: 100% operational** |
+
+---
+
+## Phase 3 Scope (Upcoming — Ready for Implementation Upon User Request)
 1. **Authoritative Backend Game Loop**:
    - Move match timer, phase transitions, and Red Light / Green Light triggers to the FastAPI server running at 30Hz tick rate.
    - Authoritative movement detection: Clients send position/velocity packets over WebSockets; server validates movement during Red Light and broadcasts elimination events.

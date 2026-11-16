@@ -36,7 +36,8 @@ export function createGrassTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(16, 36);
+  // Scaled for extended 164m playing field to maintain natural blade density without stretching
+  texture.repeat.set(16, 64);
   return texture;
 }
 

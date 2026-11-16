@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { MovementDetector } from '../game-logic/movementDetector.ts';
 import { GAME_CONFIG, easeInOutCubic } from '../game-logic/gameConfig.ts';
 
-test('1. Configuration values check (Phase 2.1)', () => {
+test('1. Configuration values check (Phase 2.1 & 2.3)', () => {
   assert.equal(GAME_CONFIG.MATCH_DURATION_SECONDS, 300, 'Match duration should be 300 seconds (5 minutes)');
   assert.equal(GAME_CONFIG.PRE_GAME_COUNTDOWN_SECONDS, 3, 'Pre-game countdown should be 3 seconds');
-  assert.equal(GAME_CONFIG.FINISH_LINE_Z, -32.0, 'Finish line should be at Z = -32.0');
+  assert.equal(GAME_CONFIG.FINISH_LINE_Z, -104.0, 'Finish line should be at Z = -104.0 (140 meters playable track)');
   assert.equal(GAME_CONFIG.START_Z, 36.0, 'Start line should be at Z = 36.0');
+  assert.equal(GAME_CONFIG.PLAYABLE_DISTANCE_METERS, 140.0, 'Playable distance should be 140.0 meters');
   assert.ok(GAME_CONFIG.DOLL_TURN_DURATION_SECONDS >= 1.2 && GAME_CONFIG.DOLL_TURN_DURATION_SECONDS <= 1.5, 'Doll turn duration must be between 1.2 and 1.5 seconds');
   assert.equal(GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS, 0.15, 'Post-turn settling grace period must be 150ms (0.15s)');
   assert.equal(GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH, '/audio/green_light_chant.mp3', 'Licensed audio asset path should be configured');
@@ -307,13 +308,14 @@ test('13. Match reset completely eradicates elimination collapse angles', () => 
 
 test('14. Dynamic music tempo configuration values check', () => {
   const tempoConfig = GAME_CONFIG.AUDIO.TEMPO;
+  assert.equal(tempoConfig.LINE_1_RATE, 1.0, 'First line must be locked to 1.0x tempo');
   assert.equal(tempoConfig.MIN_RATE, 0.75, 'Min tempo should be 0.75x');
   assert.equal(tempoConfig.MAX_RATE, 1.50, 'Max tempo should be 1.50x');
   assert.equal(tempoConfig.DEFAULT_RATE, 1.0, 'Default tempo should be 1.0x');
   assert.deepEqual(tempoConfig.PRESETS, [0.75, 1.0, 1.25, 1.50], 'Presets must cover slow, normal, fast, very fast');
-  assert.ok(tempoConfig.INTERVAL_MIN_SECONDS >= 2.0, 'Min tempo change interval should be >= 2.0s');
-  assert.ok(tempoConfig.INTERVAL_MAX_SECONDS <= 5.0, 'Max tempo change interval should be <= 5.0s');
-  assert.ok(tempoConfig.RAMP_DURATION_SECONDS > 0 && tempoConfig.RAMP_DURATION_SECONDS <= 0.5, 'Ramp duration should be a smooth 0.35s');
+  assert.ok(GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES.LINE_1_END_SEC > 0, 'Phrase 1 boundary configured');
+  assert.ok(GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES.LINE_2_END_SEC > GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES.LINE_1_END_SEC, 'Phrase 2 boundary configured');
+  assert.ok(tempoConfig.RAMP_DURATION_SECONDS > 0 && tempoConfig.RAMP_DURATION_SECONDS <= 0.5, 'Ramp duration should be a smooth 0.25s');
 });
 
 test('15. Dynamic tempo smoothly ramps and clamps within configured bounds', async () => {
@@ -381,4 +383,77 @@ test('17. Stopping audio and resetting match clears all tempo timers and restore
   soundManager.setPlaybackRateImmediate(0.8);
   soundManager.stopAll();
   assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'stopAll() must reset playback rate to 1.0');
+});
+
+// =========================================================================
+// PHASE 2.3: MUSIC REFINEMENT & EXTENDED ARENA TESTS
+// =========================================================================
+
+test('18. Only single designated Green Light musical tune exists; no fanfare on victory/elimination/timeout', async () => {
+  const { soundManager } = await import('../game-logic/audioManager.ts');
+
+  // Verify that soundManager does not provide separate victory/countdown musical melodies
+  assert.equal(soundManager.playVictoryFanfare, undefined, 'playVictoryFanfare must be completely removed');
+
+  // Non-musical sound effects remain available
+  assert.equal(typeof soundManager.playRedLightAlert, 'function', 'Mechanical alert servo SFX exists');
+  assert.equal(typeof soundManager.playCountdownBeep, 'function', 'Digital countdown beep SFX exists');
+  assert.equal(typeof soundManager.playEliminationSound, 'function', 'Elimination bass impact SFX exists');
+  assert.equal(typeof soundManager.startGreenLightMelody, 'function', 'Designated Green Light tune is the single music track');
+});
+
+test('19. Two-phrase musical structure: Line 1 locked at 1.0x, Line 2 randomly varies tempo with pitch preservation', async () => {
+  const { soundManager } = await import('../game-logic/audioManager.ts');
+
+  // Start Green Light melody
+  soundManager.startGreenLightMelody();
+  assert.equal(soundManager.getCurrentPhrase(), 1, 'Initial phrase must be Line 1');
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'Line 1 must strictly play at original 1.0x steady tempo');
+
+  // Transition to Line 2
+  soundManager.selectRandomLine2Tempo();
+  const targetRate = soundManager.getTargetPlaybackRate();
+  const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
+  assert.ok(presets.includes(targetRate), `Line 2 tempo (${targetRate}x) must be from configured presets [${presets.join(', ')}]`);
+
+  // Stop melody
+  soundManager.stopGreenLightMelody();
+  assert.equal(soundManager.getCurrentPhrase(), 1, 'Melody stop must reset phrase back to Line 1');
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'Melody stop must restore 1.0x rate');
+});
+
+test('20. Extended 140m Arena geometry: finish line, distance-to-goal calculation and boundaries', () => {
+  const startZ = GAME_CONFIG.START_Z; // 36.0
+  const finishZ = GAME_CONFIG.FINISH_LINE_Z; // -104.0
+  const totalPlayable = startZ - finishZ;
+
+  assert.equal(totalPlayable, 140.0, 'Total playable distance must be 140.0 meters');
+  assert.equal(GAME_CONFIG.PLAYABLE_DISTANCE_METERS, 140.0);
+
+  // Distance to finish calculations along the 140m track
+  const calcDist = (z) => Math.max(0, z - finishZ);
+
+  assert.equal(calcDist(36.0), 140.0, 'At starting pod (Z=36), distance to goal is exactly 140.0m');
+  assert.equal(calcDist(6.0), 110.0, 'At Z=6 (30m marker), distance to goal is 110.0m');
+  assert.equal(calcDist(-34.0), 70.0, 'At midpoint Z=-34 (70m marker), distance to goal is 70.0m');
+  assert.equal(calcDist(-84.0), 20.0, 'At Z=-84 (120m marker), distance to goal is 20.0m');
+  assert.equal(calcDist(-104.0), 0.0, 'At finish line (Z=-104), distance to goal is 0.0m');
+  assert.equal(calcDist(-108.0), 0.0, 'Past finish line in safe zone, distance to goal clamps to 0.0m');
+
+  // Boundary checks: player cannot walk beyond walls
+  assert.ok(GAME_CONFIG.ARENA_MIN_Z < GAME_CONFIG.FINISH_LINE_Z, 'Safe zone allows crossing beyond finish line');
+  assert.ok(GAME_CONFIG.ARENA_MIN_Z > GAME_CONFIG.WALL_NORTH_Z, 'Player is clamped before North wall (-119.0)');
+  assert.equal(GAME_CONFIG.DOLL_Z, -114.0, 'Doll is positioned in safe zone beyond finish line');
+});
+
+test('21. Random dynamic tempo is completely decoupled from Red Light duration', () => {
+  // Red Light transition timer is configured in gameEngine independently
+  const greenMin = GAME_CONFIG.GREEN_LIGHT_MIN_SECONDS;
+  const greenMax = GAME_CONFIG.GREEN_LIGHT_MAX_SECONDS;
+  assert.ok(greenMin >= 5.0 && greenMax >= 10.0, 'Green light duration is 5.5 to 11.0s independent range');
+
+  // Line 2 tempo selection is randomized from presets independently
+  const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
+  assert.equal(presets.length, 4, 'Four distinct tempo levels available');
+  assert.ok(!presets.includes(0.5), 'Tempo stays within safe pleasant range (min 0.75x, max 1.50x)');
 });

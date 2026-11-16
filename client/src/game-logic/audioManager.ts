@@ -1,4 +1,4 @@
-import { GAME_CONFIG, getRandomRange } from './gameConfig';
+import { GAME_CONFIG } from './gameConfig';
 
 /**
  * Audio System for LAST STEP
@@ -29,10 +29,12 @@ class SoundManager {
   private isMelodyPlaying: boolean = false;
   private melodyNoteIndex: number = 0;
 
-  // Dynamic tempo randomization state
-  private currentPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.DEFAULT_RATE;
-  private targetPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.DEFAULT_RATE;
-  private tempoTimerId: number | null = null;
+  // Dynamic two-phrase tempo state
+  // 1 = First Line (always 1.0x steady tempo), 2 = Second Line (randomized tempo)
+  private currentPhrase: 1 | 2 = 1;
+  private phraseCheckIntervalId: number | null = null;
+  private currentPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+  private targetPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
   private tempoRampIntervalId: number | null = null;
 
   // Fallback original haunting music box melody frequencies (Hz)
@@ -93,6 +95,7 @@ class SoundManager {
   }
 
   private initContext() {
+    if (typeof window === 'undefined') return;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
@@ -145,16 +148,19 @@ class SoundManager {
 
   /**
    * Starts playing the Green Light tune (either licensed recording or synthesized fallback)
-   * and starts dynamic tempo randomization with pitch preservation.
+   * with two distinct musical sections:
+   * - First Line: ALWAYS plays at original, steady 1.0x tempo.
+   * - Second Line: dynamically and unpredictably changes playback speed.
    */
   public startGreenLightMelody() {
     this.initContext();
     this.stopGreenLightMelody();
 
-    // Reset tempo to default initial speed
-    this.currentPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.DEFAULT_RATE;
-    this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.DEFAULT_RATE;
-    this.applyPlaybackRate(this.currentPlaybackRate);
+    // Line 1 always starts at the original steady 1.0x tempo
+    this.currentPhrase = 1;
+    this.currentPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.applyPlaybackRate(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
 
     // Priority 1: Play external licensed audio recording if available
     if (this.externalAudioLoaded && this.externalAudio) {
@@ -162,7 +168,7 @@ class SoundManager {
       this.applyPitchPreservation();
       this.updateAudioElementVolume();
       this.externalAudio.play().then(() => {
-        this.startDynamicTempoScheduler();
+        this.startExternalPhraseTracking();
       }).catch((err) => {
         console.warn('[AudioManager] External audio autoplay blocked or failed. Falling back to synth:', err);
         this.startSynthesizedFallback();
@@ -177,52 +183,63 @@ class SoundManager {
   private startSynthesizedFallback() {
     this.isMelodyPlaying = true;
     this.melodyNoteIndex = 0;
-    this.startDynamicTempoScheduler();
+    this.currentPhrase = 1;
     this.playNextMelodyNote();
   }
 
   /**
-   * Initializes and starts the dynamic tempo randomizer for Green Light
+   * Tracks playback progress of external recording across configured phrase boundaries:
+   * - Line 1: [0.0 to LINE_1_END_SEC] at 1.0x
+   * - Line 2: [LINE_1_END_SEC to LINE_2_END_SEC] at randomized tempo
    */
-  private startDynamicTempoScheduler() {
-    this.clearTempoTimers();
-    this.scheduleNextTempoChange();
+  private startExternalPhraseTracking() {
+    this.stopExternalPhraseTracking();
+    const setInt = typeof window !== 'undefined' ? window.setInterval : setInterval;
+    const boundaries = GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES;
+
+    this.phraseCheckIntervalId = setInt(() => {
+      if (!this.externalAudio || this.externalAudio.paused) return;
+
+      const curTime = this.externalAudio.currentTime;
+
+      // Transition from Line 1 to Line 2
+      if (this.currentPhrase === 1 && curTime >= boundaries.LINE_1_END_SEC) {
+        this.currentPhrase = 2;
+        this.selectRandomLine2Tempo();
+      }
+      // Line 2 completed: loop back to Line 1
+      else if (this.currentPhrase === 2) {
+        if (curTime >= boundaries.LINE_2_END_SEC || curTime < boundaries.LINE_1_END_SEC) {
+          this.currentPhrase = 1;
+          this.rampTempoTo(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
+          if (curTime >= boundaries.LINE_2_END_SEC) {
+            this.externalAudio.currentTime = boundaries.LINE_1_START_SEC;
+          }
+        }
+      }
+    }, 35) as unknown as number;
+  }
+
+  private stopExternalPhraseTracking() {
+    const clearInt = typeof window !== 'undefined' ? window.clearInterval : clearInterval;
+    if (this.phraseCheckIntervalId) {
+      clearInt(this.phraseCheckIntervalId);
+      this.phraseCheckIntervalId = null;
+    }
   }
 
   /**
-   * Schedules the next tempo change after a randomized interval (2.0 - 5.0 seconds)
+   * Selects a random tempo preset for Line 2 and initiates smooth ramp
    */
-  private scheduleNextTempoChange() {
-    if (!this.isMelodyPlaying && !this.isExternalAudioPlaying()) return;
-
-    const intervalSec = getRandomRange(
-      GAME_CONFIG.AUDIO.TEMPO.INTERVAL_MIN_SECONDS,
-      GAME_CONFIG.AUDIO.TEMPO.INTERVAL_MAX_SECONDS
-    );
-
-    const setTimer = typeof window !== 'undefined' ? window.setTimeout : setTimeout;
-    this.tempoTimerId = setTimer(() => {
-      if (!this.isMelodyPlaying && !this.isExternalAudioPlaying()) return;
-      this.triggerRandomTempoChange();
-      this.scheduleNextTempoChange();
-    }, intervalSec * 1000) as unknown as number;
-  }
-
-  /**
-   * Selects a new tempo from configured presets and initiates smooth ramp
-   */
-  private triggerRandomTempoChange() {
-    if (!this.isMelodyPlaying && !this.isExternalAudioPlaying()) return;
-
+  public selectRandomLine2Tempo() {
     const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
-    // 80% probability to transition to a different tempo, 20% to hold current tempo
+    // Prefer selecting a different tempo from current to keep rhythm unpredictable
     const otherPresets = presets.filter((r) => Math.abs(r - this.targetPlaybackRate) > 0.05);
-    const shouldChange = Math.random() < 0.8;
-    const nextRate = (shouldChange && otherPresets.length > 0)
+    const chosen = otherPresets.length > 0
       ? otherPresets[Math.floor(Math.random() * otherPresets.length)]
-      : this.targetPlaybackRate;
+      : presets[Math.floor(Math.random() * presets.length)];
 
-    this.rampTempoTo(nextRate);
+    this.rampTempoTo(chosen);
   }
 
   /**
@@ -290,18 +307,14 @@ class SoundManager {
     }
   }
 
-  private isExternalAudioPlaying(): boolean {
-    return !!(this.externalAudio && !this.externalAudio.paused && !this.externalAudio.ended);
+  public getCurrentPhrase(): 1 | 2 {
+    return this.currentPhrase;
   }
 
   private clearTempoTimers() {
-    const clearTimer = typeof window !== 'undefined' ? window.clearTimeout : clearTimeout;
+    this.stopExternalPhraseTracking();
     const clearInt = typeof window !== 'undefined' ? window.clearInterval : clearInterval;
 
-    if (this.tempoTimerId) {
-      clearTimer(this.tempoTimerId);
-      this.tempoTimerId = null;
-    }
     if (this.tempoRampIntervalId) {
       clearInt(this.tempoRampIntervalId);
       this.tempoRampIntervalId = null;
@@ -311,8 +324,21 @@ class SoundManager {
   private playNextMelodyNote() {
     if (!this.isMelodyPlaying || !this.ctx || !this.musicGain) return;
 
-    const freq = this.melodyNotes[this.melodyNoteIndex % this.melodyNotes.length];
-    const dur = this.melodyDurations[this.melodyNoteIndex % this.melodyDurations.length];
+    const noteIdx = this.melodyNoteIndex % this.melodyNotes.length;
+
+    // Two-phrase boundary control in synthesized melody:
+    // Notes 0..5 = Line 1 (ALWAYS 1.0x steady tempo)
+    // Notes 6..11 = Line 2 (Dynamic random tempo)
+    if (noteIdx === 0) {
+      this.currentPhrase = 1;
+      this.rampTempoTo(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
+    } else if (noteIdx === 6) {
+      this.currentPhrase = 2;
+      this.selectRandomLine2Tempo();
+    }
+
+    const freq = this.melodyNotes[noteIdx];
+    const dur = this.melodyDurations[noteIdx];
     this.melodyNoteIndex++;
 
     // Scale note duration inversely by current playback rate to accelerate/decelerate melody
@@ -343,23 +369,25 @@ class SoundManager {
     osc1.stop(now + effectiveDur * 1.2);
     osc2.stop(now + effectiveDur * 1.2);
 
-    this.melodyTimeout = window.setTimeout(() => {
+    const setTimer = typeof window !== 'undefined' ? window.setTimeout : setTimeout;
+    this.melodyTimeout = setTimer(() => {
       if (this.isMelodyPlaying) {
         this.playNextMelodyNote();
       }
-    }, effectiveDur * 1000);
+    }, effectiveDur * 1000) as unknown as number;
   }
 
   /**
    * Immediately stops Green Light audio (pauses external audio or cuts off synthesized melody)
-   * and clears all tempo timers, resetting speed back to default 1.0x
+   * and clears phrase tracking, resetting rate back to 1.0x
    */
   public stopGreenLightMelody() {
     // 1. Clear dynamic tempo timers
     this.clearTempoTimers();
-    this.currentPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.DEFAULT_RATE;
-    this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.DEFAULT_RATE;
-    this.applyPlaybackRate(GAME_CONFIG.AUDIO.TEMPO.DEFAULT_RATE);
+    this.currentPhrase = 1;
+    this.currentPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.applyPlaybackRate(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
 
     // 2. Stop external audio
     if (this.externalAudio) {
@@ -372,7 +400,8 @@ class SoundManager {
     // 3. Stop synthesized fallback
     this.isMelodyPlaying = false;
     if (this.melodyTimeout) {
-      clearTimeout(this.melodyTimeout);
+      const clearTimer = typeof window !== 'undefined' ? window.clearTimeout : clearTimeout;
+      clearTimer(this.melodyTimeout);
       this.melodyTimeout = null;
     }
   }
@@ -482,33 +511,6 @@ class SoundManager {
 
     bass.start(now);
     bass.stop(now + 0.75);
-  }
-
-  /**
-   * Uplifting harmonic victory fanfare
-   */
-  public playVictoryFanfare() {
-    this.initContext();
-    if (!this.ctx || !this.sfxGain) return;
-
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, idx) => {
-      const noteTime = (this.ctx?.currentTime || 0) + idx * 0.14;
-      const osc = this.ctx!.createOscillator();
-      const gain = this.ctx!.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, noteTime);
-
-      gain.gain.setValueAtTime(0.25, noteTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.6);
-
-      osc.connect(gain);
-      gain.connect(this.sfxGain!);
-
-      osc.start(noteTime);
-      osc.stop(noteTime + 0.65);
-    });
   }
 
   /**

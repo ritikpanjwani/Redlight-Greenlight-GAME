@@ -27,7 +27,7 @@ export const HowToPlayModal: React.FC = () => {
             How to Survive the Arena
           </h3>
           <p className="text-xs text-neutral-400 mt-1">
-            Master movement, momentum, and timing across the 70-meter danger zone.
+            Master movement, momentum, and timing across the 140-meter danger zone.
           </p>
         </div>
 

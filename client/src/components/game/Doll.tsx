@@ -133,7 +133,7 @@ export const Doll: React.FC = () => {
   });
 
   return (
-    <group position={[0, 0, -42]}>
+    <group position={[0, 0, GAME_CONFIG.DOLL_Z]}>
       {/* 1. Large Stylized Dead Ancient Tree Behind Doll */}
       <group position={[0, 0, -3]}>
         <mesh position={[0, 7, 0]} castShadow receiveShadow>
@@ -298,15 +298,15 @@ export const Doll: React.FC = () => {
       </group>
 
       {/* 5. Overhead Scanning Spotlight */}
-      <object3D ref={spotlightTargetRef} position={[0, 0, 30]} />
+      <object3D ref={spotlightTargetRef} position={[0, 0, 75]} />
       <spotLight
         ref={spotlightRef}
-        position={[0, 11, -38]}
-        intensity={2.0}
+        position={[0, 11, 4]}
+        intensity={2.2}
         color="#fef08a"
-        angle={0.34}
+        angle={0.36}
         penumbra={0.65}
-        distance={95}
+        distance={175}
         castShadow
         shadow-bias={-0.001}
       />

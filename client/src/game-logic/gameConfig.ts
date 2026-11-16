@@ -25,28 +25,41 @@ export const GAME_CONFIG = {
   MOVEMENT_VELOCITY_THRESHOLD: 0.14, // Minimum velocity (m/s) considered active movement
   MOVEMENT_DISPLACEMENT_THRESHOLD: 0.038, // Minimum distance change per frame (m) to eliminate
 
-  // Audio Configuration
+  // Audio Configuration (Phase 2.3 - Refined Two-Phrase Structure)
   AUDIO: {
     LICENSED_CHANT_PATH: '/audio/green_light_chant.mp3',
     FALLBACK_SYNTHESIZER_ENABLED: true,
+    // Separate audio paths for Line 1 and Line 2 if supplied as distinct recordings
+    LINE_1_AUDIO_PATH: '/audio/green_light_line_1.mp3',
+    LINE_2_AUDIO_PATH: '/audio/green_light_line_2.mp3',
+    // Configurable phrase boundaries (seconds) if using a single continuous recording
+    PHRASE_BOUNDARIES: {
+      LINE_1_START_SEC: 0.0,
+      LINE_1_END_SEC: 2.55, // End of phrase 1 / start of phrase 2
+      LINE_2_START_SEC: 2.55,
+      LINE_2_END_SEC: 5.15, // End of phrase 2 / loop point
+    },
     TEMPO: {
+      LINE_1_RATE: 1.0, // First line ALWAYS plays at original, steady 1.0x tempo
       MIN_RATE: 0.75, // Slow playback speed
       MAX_RATE: 1.50, // Very fast playback speed
       DEFAULT_RATE: 1.0, // Normal playback speed
-      PRESETS: [0.75, 1.0, 1.25, 1.50] as const, // Configurable speed levels: slow, normal, fast, very fast
-      INTERVAL_MIN_SECONDS: 2.0, // Minimum tempo change interval
-      INTERVAL_MAX_SECONDS: 5.0, // Maximum tempo change interval
-      RAMP_DURATION_SECONDS: 0.35, // Smooth playback-rate transition time
+      PRESETS: [0.75, 1.0, 1.25, 1.50] as const, // Configurable speed levels for Line 2
+      RAMP_DURATION_SECONDS: 0.25, // Smooth playback-rate transition time between phrases
     },
   },
 
-  // Track Dimensions
+  // Track Dimensions (Phase 2.3 - Doubled Arena: 140 meters playable distance)
   START_Z: 36.0,
-  FINISH_LINE_Z: -32.0, // Crossing <= -32.0 wins the trial
+  FINISH_LINE_Z: -104.0, // Crossing <= -104.0 wins the trial (36 - (-104) = 140.0m total track)
+  PLAYABLE_DISTANCE_METERS: 140.0,
   ARENA_MIN_X: -17.2,
   ARENA_MAX_X: 17.2,
-  ARENA_MIN_Z: -43.2,
-  ARENA_MAX_Z: 40.5,
+  ARENA_MIN_Z: -116.5, // Before North wall at -119
+  ARENA_MAX_Z: 40.5, // Before South wall at +43
+  WALL_NORTH_Z: -119.0,
+  WALL_SOUTH_Z: 43.0,
+  DOLL_Z: -114.0,
 
   // Player Physics
   WALK_SPEED: 5.2,

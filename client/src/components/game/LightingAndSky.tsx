@@ -15,8 +15,8 @@ export const LightingAndSky: React.FC = () => {
 
   return (
     <>
-      {/* Cinematic Atmosphere Fog */}
-      <fog attach="fog" args={['#a8c0d8', 25, 130]} />
+      {/* Cinematic Atmosphere Fog calibrated for extended 140m+ field */}
+      <fog attach="fog" args={['#a8c0d8', 45, 230]} />
 
       {/* Atmospheric Sky Dome */}
       <Sky
@@ -46,16 +46,16 @@ export const LightingAndSky: React.FC = () => {
         shadow-mapSize-height={shadowMapSize}
         shadow-bias={-0.0005}
         shadow-camera-near={0.5}
-        shadow-camera-far={180}
+        shadow-camera-far={280}
         shadow-camera-left={-28}
         shadow-camera-right={28}
-        shadow-camera-top={55}
-        shadow-camera-bottom={-55}
+        shadow-camera-top={100}
+        shadow-camera-bottom={-100}
       />
 
-      {/* Secondary Fill Light from Doll's side */}
+      {/* Secondary Fill Light from Doll's side at far North */}
       <directionalLight
-        position={[-30, 20, -50]}
+        position={[-30, 20, -115]}
         intensity={0.4}
         color="#c8ddff"
       />
