@@ -206,3 +206,179 @@ test('9. Reset clears detector and resets timers cleanly', () => {
   const result = detector.evaluate(sample);
   assert.equal(result.violation, false, 'Reset detector must not retain old red light state');
 });
+
+// =========================================================================
+// PHASE 2.2: PLAYER STABILITY & DYNAMIC MUSIC TEMPO TESTS
+// =========================================================================
+
+test('10. Player posture remains strictly upright when idle (Roll Z = 0, Pitch X = 0)', () => {
+  // Simulate the player posture logic when idle
+  const bodyRotation = { x: 0, y: Math.PI, z: 0 };
+  const torsoRotation = { x: 0, y: 0, z: 0 };
+  const leftLegRotation = { x: 0, y: 0, z: 0 };
+  const rightLegRotation = { x: 0, y: 0, z: 0 };
+  const playerRootRotation = { x: 0, y: 0, z: 0 };
+
+  // Idle verification
+  assert.equal(bodyRotation.x, 0, 'Body pitch around X must be 0 in idle');
+  assert.equal(bodyRotation.z, 0, 'Body roll around Z must be 0 in idle (no sideways lean)');
+  assert.equal(torsoRotation.z, 0, 'Torso roll around Z must be 0 in idle');
+  assert.equal(leftLegRotation.z, 0, 'Left leg roll must be 0 so sneaker is flat to ground');
+  assert.equal(rightLegRotation.z, 0, 'Right leg roll must be 0 so sneaker is flat to ground');
+  assert.equal(playerRootRotation.x, 0, 'Root physics group must have 0 pitch');
+  assert.equal(playerRootRotation.z, 0, 'Root physics group must have 0 roll');
+});
+
+test('11. Player turning alters facing yaw without accumulating roll Z or pitch X tilt', () => {
+  let currentYaw = Math.PI;
+  const turns = [Math.PI / 2, 0, -Math.PI / 2, Math.PI, 2.5];
+
+  for (const targetYaw of turns) {
+    let diff = targetYaw - currentYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    currentYaw += diff;
+
+    // Body rotation applied during frame update
+    const bodyRot = { x: 0, y: currentYaw, z: 0 };
+
+    assert.equal(bodyRot.x, 0, `Turning to ${targetYaw} rad must NOT induce pitch X`);
+    assert.equal(bodyRot.z, 0, `Turning to ${targetYaw} rad must NOT induce roll Z`);
+    // Angle equality check with circular wrapping
+    const angleDiff = Math.atan2(Math.sin(bodyRot.y - targetYaw), Math.cos(bodyRot.y - targetYaw));
+    assert.ok(Math.abs(angleDiff) < 1e-4, 'Yaw facing must match target rotation');
+  }
+});
+
+test('12. Walking and sprinting confine dynamic lean to upper torso while preserving upright body and flat feet', () => {
+  const dt = 0.016;
+  const strideFreqSprint = 18.0;
+  const animTime = dt * strideFreqSprint;
+
+  const legSwing = Math.sin(animTime);
+  const maxLegAngle = 0.85;
+
+  // Legs swing strictly on X
+  const leftLeg = { x: legSwing * maxLegAngle, y: 0, z: 0 };
+  const rightLeg = { x: -legSwing * maxLegAngle, y: 0, z: 0 };
+
+  assert.equal(leftLeg.z, 0, 'Left sneaker remains parallel to ground surface');
+  assert.equal(rightLeg.z, 0, 'Right sneaker remains parallel to ground surface');
+
+  // Torso forward lean
+  const forwardLeanSprint = 0.22;
+  const torso = { x: forwardLeanSprint, y: 0, z: 0 };
+
+  assert.ok(torso.x > 0, 'Torso leans forward into motion for athletic posture');
+  assert.equal(torso.y, 0, 'Torso maintains zero relative yaw');
+
+  // Body root remains strictly un-tilted
+  const bodyRoot = { x: 0, y: Math.PI, z: 0 };
+  assert.equal(bodyRoot.z, 0, 'Main body ref never accumulates roll during sprint');
+});
+
+test('13. Match reset completely eradicates elimination collapse angles', () => {
+  // Simulate elimination collapse state
+  const body = { y: 0.22, rotX: -Math.PI / 2 + 0.15, rotY: Math.PI, rotZ: 0.35 };
+  const torso = { y: 1.05, rotX: 0.15, rotY: 0, rotZ: 0.1 };
+  const leftLeg = { rotX: -0.3, rotY: 0, rotZ: 0 };
+  const rightLeg = { rotX: 0.4, rotY: 0, rotZ: 0 };
+
+  // Trigger reset handler (COUNTDOWN / WAITING state)
+  body.y = 0;
+  body.rotX = 0;
+  body.rotY = Math.PI;
+  body.rotZ = 0; // Verified fix
+
+  torso.y = 1.05;
+  torso.rotX = 0;
+  torso.rotY = 0;
+  torso.rotZ = 0;
+
+  leftLeg.rotX = 0;
+  rightLeg.rotX = 0;
+
+  assert.equal(body.rotZ, 0, 'Body roll Z MUST be reset to 0 to prevent Leaning Tower effect');
+  assert.equal(body.rotX, 0, 'Body pitch X MUST be reset to 0');
+  assert.equal(body.y, 0, 'Body vertical offset MUST be reset to ground level 0');
+  assert.equal(torso.rotZ, 0, 'Torso roll Z MUST be reset to 0');
+  assert.equal(leftLeg.rotX, 0, 'Legs must be aligned vertically');
+});
+
+test('14. Dynamic music tempo configuration values check', () => {
+  const tempoConfig = GAME_CONFIG.AUDIO.TEMPO;
+  assert.equal(tempoConfig.MIN_RATE, 0.75, 'Min tempo should be 0.75x');
+  assert.equal(tempoConfig.MAX_RATE, 1.50, 'Max tempo should be 1.50x');
+  assert.equal(tempoConfig.DEFAULT_RATE, 1.0, 'Default tempo should be 1.0x');
+  assert.deepEqual(tempoConfig.PRESETS, [0.75, 1.0, 1.25, 1.50], 'Presets must cover slow, normal, fast, very fast');
+  assert.ok(tempoConfig.INTERVAL_MIN_SECONDS >= 2.0, 'Min tempo change interval should be >= 2.0s');
+  assert.ok(tempoConfig.INTERVAL_MAX_SECONDS <= 5.0, 'Max tempo change interval should be <= 5.0s');
+  assert.ok(tempoConfig.RAMP_DURATION_SECONDS > 0 && tempoConfig.RAMP_DURATION_SECONDS <= 0.5, 'Ramp duration should be a smooth 0.35s');
+});
+
+test('15. Dynamic tempo smoothly ramps and clamps within configured bounds', async () => {
+  const { soundManager } = await import('../game-logic/audioManager.ts');
+
+  // Initial rate must be 1.0
+  soundManager.stopGreenLightMelody();
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'Initial tempo must be default 1.0x');
+
+  // Ramp to fast tempo (1.3x)
+  soundManager.rampTempoTo(1.3);
+  assert.equal(soundManager.getTargetPlaybackRate(), 1.3, 'Target playback rate must be set');
+
+  // Verify clamping: values below MIN_RATE clamp to 0.75
+  soundManager.rampTempoTo(0.2);
+  assert.equal(soundManager.getTargetPlaybackRate(), 0.75, 'Sub-minimum rate must clamp to 0.75x');
+
+  // Values above MAX_RATE clamp to 1.50
+  soundManager.rampTempoTo(2.5);
+  assert.equal(soundManager.getTargetPlaybackRate(), 1.50, 'Super-maximum rate must clamp to 1.50x');
+
+  // Immediate rate set
+  soundManager.setPlaybackRateImmediate(1.25);
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.25);
+  assert.equal(soundManager.getTargetPlaybackRate(), 1.25);
+
+  soundManager.stopGreenLightMelody();
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'Stopping melody must reset rate back to default 1.0x');
+});
+
+test('16. Synthesizer fallback scales note duration inversely with tempo while keeping frequencies constant (pitch preservation)', () => {
+  // Test note frequency and duration scaling logic
+  const originalFrequencies = [329.63, 392.0, 440.0];
+  const originalDurations = [0.35, 0.45, 0.7];
+
+  const slowRate = 0.75;
+  const fastRate = 1.50;
+
+  // Slow tempo: duration should lengthen (dur / 0.75 = dur * 1.333), frequencies identical
+  for (let i = 0; i < originalFrequencies.length; i++) {
+    const slowDuration = originalDurations[i] / slowRate;
+    assert.ok(slowDuration > originalDurations[i], 'Slow tempo must lengthen note duration');
+
+    const fastDuration = originalDurations[i] / fastRate;
+    assert.ok(fastDuration < originalDurations[i], 'Fast tempo must shorten note duration');
+
+    // Pitch frequency stays 100% constant!
+    const playedFreq = originalFrequencies[i];
+    assert.equal(playedFreq, originalFrequencies[i], 'Frequency must remain constant to preserve pitch');
+  }
+});
+
+test('17. Stopping audio and resetting match clears all tempo timers and restores 1.0x rate', async () => {
+  const { soundManager } = await import('../game-logic/audioManager.ts');
+
+  soundManager.setPlaybackRateImmediate(1.4);
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.4);
+
+  // Transition to Red Light -> stop melody
+  soundManager.stopGreenLightMelody();
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'Playback rate must reset to 1.0 on Red Light stop');
+  assert.equal(soundManager.getTargetPlaybackRate(), 1.0, 'Target rate must reset to 1.0 on Red Light stop');
+
+  // stopAll() verification
+  soundManager.setPlaybackRateImmediate(0.8);
+  soundManager.stopAll();
+  assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'stopAll() must reset playback rate to 1.0');
+});

@@ -18,6 +18,7 @@ Target Platforms:
 | **Phase 1** | Foundation, 3D Arena, Player Controller & Mobile Controls | **COMPLETED** |
 | **Phase 2** | Red Light / Green Light Gameplay System & Mechanics | **COMPLETED** |
 | **Phase 2.1** | Music Cue, Deliberate Doll Rotation & Fair Movement Detection Polish | **COMPLETED** |
+| **Phase 2.2** | Player Stability & Dynamic Music Tempo Randomization | **COMPLETED** |
 | **Phase 3** | Multiplayer Networking, Backend Authoritative State Sync & Lobby Matchmaking | Upcoming |
 | **Phase 4** | Spectator Mode, Advanced Physics Ragdolls & Global Polish | Planned |
 
@@ -77,7 +78,63 @@ Target Platforms:
 
 ---
 
-## Phase 3 Objectives — Multiplayer Networking & Backend Authority (Upcoming)
+## Phase 2.2 Detail — Implementation Record (COMPLETED)
+
+### 1. Player Body Tilting Investigation & Resolution (`Player.tsx`)
+* **Root Cause Identified**:
+  1. **Elimination Roll Angle Retention**: In `Player.tsx`, when a player was eliminated, `bodyRef.current.rotation.z` was lerped to `0.35` (approx 20° roll) and `position.y` was lerped to `0.22` for the floor collapse animation.
+  2. **Incomplete Reset Handler**: When the user restarted via "Retry Trial" (`useEffect` on `COUNTDOWN`/`WAITING`), `bodyRef.current.rotation.x` and `rotation.y` were set, but `rotation.z` was completely omitted! Consequently, `rotation.z` remained frozen at `0.35` across all subsequent matches.
+  3. **Euler Angle Compounding**: In the per-frame `useFrame` loop, only `rotation.y` was assigned. Because Three.js uses `'XYZ'` Euler order, rotating `y` (yaw) while `z` (roll) was non-zero resulted in compound rotation, causing the character to lean severely to one side and wobble when turning.
+* **Fix Implemented**:
+  1. **Explicit Full Reset**: In `useEffect` on reset, `bodyRef.current.position.set(0, 0, 0)` and `bodyRef.current.rotation.set(0, Math.PI, 0)` are explicitly called, along with full resets for `torsoRef`, legs, arms, and head.
+  2. **Frame-Level Lock**: During active gameplay (`gamePhase !== 'PLAYER_ELIMINATED'`), `bodyRef.current.rotation.set(0, currentRotation.current, 0)` and `bodyRef.current.position.set(0, 0, 0)` are strictly enforced, locking roll (Z) and pitch (X) to 0.
+  3. **Visual Lean Isolation**: Movement lean is applied strictly to upper torso (`torsoRef.current.rotation.x = 0.10–0.22`) and subtle turning banking is confined to torso Z (`torsoRef.current.rotation.z = clamp(-diff * 0.12, -0.08, 0.08)`). The base body, pelvis, and legs remain strictly upright and perpendicular to the ground.
+  4. **Ground Foot Alignment**: Leg swinging is constrained strictly to the X axis (`rotation.set(angle, 0, 0)`), ensuring sneakers stay completely flat against the turf with zero lateral roll.
+
+### 2. Random Dynamic Music Tempo (`gameConfig.ts` & `audioManager.ts`)
+* **Objective**: Prevent players from timing or predicting Red Light transitions based on a static tune duration.
+* **Implementation**:
+  1. **Decoupled Randomization**: Green Light melody playback speed varies dynamically at randomized intervals between 2.0s and 5.0s, completely independent of the Red Light countdown.
+  2. **Configurable Tempo Presets**:
+     - Slow: `0.75x`
+     - Normal: `1.00x` (default)
+     - Fast: `1.25x`
+     - Very fast: `1.50x`
+  3. **Smooth Sinusoidal Ramping**: Avoids jarring instantaneous speed steps by interpolating playback rate over `0.35s` (`RAMP_DURATION_SECONDS`).
+  4. **Pitch Preservation**:
+     - `HTMLAudioElement`: Configured with `preservesPitch = true`, `mozPreservesPitch = true`, and `webkitPreservesPitch = true`.
+     - Synthesized Fallback: Scales note duration inversely (`effectiveDur = dur / playbackRate`), leaving note frequencies (`freq`) untouched so pitch remains 100% constant.
+  5. **Immediate Stop & Reset on Red Light**: When Red Light triggers or match resets, all tempo timers and ramp intervals are cleared instantly, and speed returns cleanly to `1.0x`.
+
+### 3. Centralized Configuration Values (`gameConfig.ts`)
+```ts
+AUDIO: {
+  LICENSED_CHANT_PATH: '/audio/green_light_chant.mp3',
+  FALLBACK_SYNTHESIZER_ENABLED: true,
+  TEMPO: {
+    MIN_RATE: 0.75, // Slow playback speed
+    MAX_RATE: 1.50, // Very fast playback speed
+    DEFAULT_RATE: 1.0, // Normal playback speed
+    PRESETS: [0.75, 1.0, 1.25, 1.50], // Configurable speed levels
+    INTERVAL_MIN_SECONDS: 2.0, // Minimum tempo change interval
+    INTERVAL_MAX_SECONDS: 5.0, // Maximum tempo change interval
+    RAMP_DURATION_SECONDS: 0.35, // Smooth playback-rate transition time
+  },
+}
+```
+
+---
+
+## Verification & Test Results (Phase 2.2)
+
+| Test Suite | Scope | Result |
+|---|---|---|
+| `npx tsx client/src/tests/gameplay.test.mjs` | Config values, easing, movement detection, grace period, camera orbit immunity, reset, player idle upright posture, turning yaw stability, sprint lean isolation, match reset roll eradication, dynamic tempo config, smooth tempo ramping & clamping, synth duration scaling with pitch preservation, timer cleanup | **17 / 17 passed (100%)** |
+| `pytest server/tests` | Root endpoint, `/api/health`, `/api/info`, `/api/rooms`, WebSockets | **5 / 5 passed (100%)** |
+| `tsc -b && vite build` | Frontend TypeScript and production bundle | **0 errors (886ms)** |
+| **Browser Visual Verification** | Subagent inspection: before move, during move, post-elimination restart screenshot comparison | **Verified: 100% upright player** |
+
+---
 
 1. **Authoritative Backend Game Loop**:
    - Move match timer, phase transitions, and Red Light / Green Light triggers to the FastAPI server running at 30Hz tick rate.

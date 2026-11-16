@@ -53,11 +53,21 @@ export const Player: React.FC = () => {
       currentSpeed.current = 0;
       currentRotation.current = Math.PI;
       targetRotation.current = Math.PI;
+
+      // Complete reset of body and visual limb hierarchy to eradicate residual tilt
       if (bodyRef.current) {
-        bodyRef.current.position.y = 0;
-        bodyRef.current.rotation.x = 0;
-        bodyRef.current.rotation.y = Math.PI;
+        bodyRef.current.position.set(0, 0, 0);
+        bodyRef.current.rotation.set(0, Math.PI, 0);
       }
+      if (torsoRef.current) {
+        torsoRef.current.position.set(0, 1.05, 0);
+        torsoRef.current.rotation.set(0, 0, 0);
+      }
+      if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
+      if (leftArmRef.current) leftArmRef.current.rotation.set(0, 0, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(0, 0, 0);
+      if (headRef.current) headRef.current.rotation.set(0, 0, 0);
     }
   }, [gamePhase, storePlayerPosition]);
 
@@ -210,9 +220,13 @@ export const Player: React.FC = () => {
     // 9. Update Transform & Sync to Store
     if (playerRootRef.current) {
       playerRootRef.current.position.copy(position.current);
+      // Strictly prevent root physics group from acquiring any X or Z tilt
+      playerRootRef.current.rotation.set(0, 0, 0);
     }
     if (bodyRef.current && gamePhase !== 'PLAYER_ELIMINATED') {
-      bodyRef.current.rotation.y = currentRotation.current;
+      // Body stays upright on X and Z; turns strictly on Y (yaw)
+      bodyRef.current.position.set(0, 0, 0);
+      bodyRef.current.rotation.set(0, currentRotation.current, 0);
     }
 
     setPlayerPosition([position.current.x, position.current.y, position.current.z]);
@@ -234,11 +248,12 @@ export const Player: React.FC = () => {
       // Victorious celebration posture
       if (torsoRef.current) {
         torsoRef.current.position.y = 1.05 + Math.sin(clock.getElapsedTime() * 4) * 0.05;
+        torsoRef.current.rotation.set(0, 0, 0);
       }
-      if (leftArmRef.current) leftArmRef.current.rotation.x = 2.4;
-      if (rightArmRef.current) rightArmRef.current.rotation.x = 2.4;
-      if (leftLegRef.current) leftLegRef.current.rotation.x = 0;
-      if (rightLegRef.current) rightLegRef.current.rotation.x = 0;
+      if (leftArmRef.current) leftArmRef.current.rotation.set(2.4, 0, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(2.4, 0, 0);
+      if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
     } else if (isGrounded.current) {
       if (currentSpeed.current > 0.2) {
         // Moving animation cycle (Walk / Sprint)
@@ -249,18 +264,35 @@ export const Player: React.FC = () => {
         const maxLegAngle = canSprint ? 0.85 : 0.55;
         const maxArmAngle = canSprint ? 0.9 : 0.55;
 
-        // Alternating leg swing
-        if (leftLegRef.current) leftLegRef.current.rotation.x = legSwing * maxLegAngle;
-        if (rightLegRef.current) rightLegRef.current.rotation.x = -legSwing * maxLegAngle;
+        // Alternating leg swing: ONLY on X axis, Y/Z remain 0 so feet stay flat and ground-aligned
+        if (leftLegRef.current) {
+          leftLegRef.current.rotation.set(legSwing * maxLegAngle, 0, 0);
+        }
+        if (rightLegRef.current) {
+          rightLegRef.current.rotation.set(-legSwing * maxLegAngle, 0, 0);
+        }
 
-        // Opposing arm swing
-        if (leftArmRef.current) leftArmRef.current.rotation.x = -legSwing * maxArmAngle;
-        if (rightArmRef.current) rightArmRef.current.rotation.x = legSwing * maxArmAngle;
+        // Opposing arm swing: ONLY on X axis
+        if (leftArmRef.current) {
+          leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, 0);
+        }
+        if (rightArmRef.current) {
+          rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, 0);
+        }
 
-        // Forward torso lean into sprint
+        // Forward torso lean into motion, with subtle turn banking on torso ONLY (not root/body/legs)
         if (torsoRef.current) {
-          const forwardLean = canSprint ? 0.25 : 0.12;
-          torsoRef.current.rotation.x = forwardLean;
+          const targetForwardLean = canSprint ? 0.22 : 0.10;
+          torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 10 * dt);
+          torsoRef.current.rotation.y = 0;
+
+          // Subtle upper-body banking into sharp turns
+          let turnDiff = targetRotation.current - currentRotation.current;
+          while (turnDiff > Math.PI) turnDiff -= Math.PI * 2;
+          while (turnDiff < -Math.PI) turnDiff += Math.PI * 2;
+          const targetBank = THREE.MathUtils.clamp(-turnDiff * 0.12, -0.08, 0.08);
+          torsoRef.current.rotation.z = THREE.MathUtils.lerp(torsoRef.current.rotation.z, targetBank, 10 * dt);
+
           torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * 0.08;
         }
       } else {
@@ -268,24 +300,34 @@ export const Player: React.FC = () => {
         animTime.current += dt * 3.0;
         const breathBob = Math.sin(animTime.current) * 0.03;
 
-        if (leftLegRef.current) leftLegRef.current.rotation.x = 0;
-        if (rightLegRef.current) rightLegRef.current.rotation.x = 0;
-        if (leftArmRef.current) leftArmRef.current.rotation.x = Math.sin(animTime.current * 0.5) * 0.08;
-        if (rightArmRef.current) rightArmRef.current.rotation.x = -Math.sin(animTime.current * 0.5) * 0.08;
+        // Feet strictly aligned flat to ground
+        if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
+        if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
 
+        // Subtle gentle idle arm swaying
+        if (leftArmRef.current) {
+          leftArmRef.current.rotation.set(Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
+        }
+        if (rightArmRef.current) {
+          rightArmRef.current.rotation.set(-Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
+        }
+
+        // Fully upright torso with breathing bob; X and Z lean decay cleanly to 0
         if (torsoRef.current) {
-          torsoRef.current.rotation.x = 0;
+          torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0, 14 * dt);
+          torsoRef.current.rotation.y = 0;
+          torsoRef.current.rotation.z = THREE.MathUtils.lerp(torsoRef.current.rotation.z, 0, 14 * dt);
           torsoRef.current.position.y = 1.05 + breathBob;
         }
       }
     } else {
       // In-air jump pose (tucked legs, flared arms)
-      if (leftLegRef.current) leftLegRef.current.rotation.x = -0.45;
-      if (rightLegRef.current) rightLegRef.current.rotation.x = -0.55;
-      if (leftArmRef.current) leftArmRef.current.rotation.x = -0.7;
-      if (rightArmRef.current) rightArmRef.current.rotation.x = -0.7;
+      if (leftLegRef.current) leftLegRef.current.rotation.set(-0.45, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(-0.55, 0, 0);
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-0.7, 0, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(-0.7, 0, 0);
       if (torsoRef.current) {
-        torsoRef.current.rotation.x = -0.15;
+        torsoRef.current.rotation.set(-0.15, 0, 0);
         torsoRef.current.position.y = 1.05;
       }
     }
