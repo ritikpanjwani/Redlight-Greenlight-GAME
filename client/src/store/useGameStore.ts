@@ -1,5 +1,14 @@
 import { create } from 'zustand';
-import type { GameScreen, ActiveModal, GraphicsQuality, GameSettings, ServerStatus } from '../types';
+import type {
+  GameScreen,
+  GamePhase,
+  ActiveModal,
+  GraphicsQuality,
+  GameSettings,
+  ServerStatus,
+  MatchStats,
+} from '../types';
+import { soundManager } from '../game-logic/audioManager';
 
 interface MoveInput {
   forward: boolean;
@@ -23,6 +32,20 @@ interface GameState {
   activeModal: ActiveModal;
   setActiveModal: (modal: ActiveModal) => void;
 
+  // Phase & Match Loop (Phase 2)
+  gamePhase: GamePhase;
+  setGamePhase: (phase: GamePhase) => void;
+  matchTimeRemaining: number;
+  setMatchTimeRemaining: (time: number) => void;
+  countdownSeconds: number;
+  setCountdownSeconds: (sec: number) => void;
+  eliminationReason: string | null;
+  setEliminationReason: (reason: string | null) => void;
+  matchStats: MatchStats | null;
+  setMatchStats: (stats: MatchStats | null) => void;
+  playerMovingAlert: boolean;
+  setPlayerMovingAlert: (isMoving: boolean) => void;
+
   // Player & Game Logic
   playerName: string;
   setPlayerName: (name: string) => void;
@@ -42,6 +65,7 @@ interface GameState {
   setStamina: (val: number | ((prev: number) => number)) => void;
   speed: number;
   setSpeed: (val: number) => void;
+  peakSpeed: number;
   distanceToFinish: number;
   setDistanceToFinish: (d: number) => void;
   hasFinished: boolean;
@@ -86,11 +110,25 @@ export const useGameStore = create<GameState>((set) => ({
   activeModal: 'none',
   setActiveModal: (activeModal) => set({ activeModal }),
 
+  // Phase 2 Game Loop State
+  gamePhase: 'WAITING',
+  setGamePhase: (gamePhase) => set({ gamePhase }),
+  matchTimeRemaining: 300,
+  setMatchTimeRemaining: (matchTimeRemaining) => set({ matchTimeRemaining }),
+  countdownSeconds: 3,
+  setCountdownSeconds: (countdownSeconds) => set({ countdownSeconds }),
+  eliminationReason: null,
+  setEliminationReason: (eliminationReason) => set({ eliminationReason }),
+  matchStats: null,
+  setMatchStats: (matchStats) => set({ matchStats }),
+  playerMovingAlert: false,
+  setPlayerMovingAlert: (playerMovingAlert) => set({ playerMovingAlert }),
+
   playerName: 'Contestant 456',
   setPlayerName: (playerName) => set({ playerName }),
   playerNumber: 456,
   setPlayerNumber: (playerNumber) => set({ playerNumber }),
-  playerPosition: [0, 0, 36], // Near start line (Z = 38 is boundary)
+  playerPosition: [0, 0, 36], // Near start line (Z = 36 is starting pod)
   setPlayerPosition: (playerPosition) => set({ playerPosition }),
   playerRotation: Math.PI, // Facing forward toward doll (-Z)
   setPlayerRotation: (playerRotation) => set({ playerRotation }),
@@ -106,7 +144,12 @@ export const useGameStore = create<GameState>((set) => ({
       stamina: typeof val === 'function' ? val(state.stamina) : val,
     })),
   speed: 0,
-  setSpeed: (speed) => set({ speed }),
+  setSpeed: (speed) =>
+    set((state) => ({
+      speed,
+      peakSpeed: Math.max(state.peakSpeed, speed),
+    })),
+  peakSpeed: 0,
   distanceToFinish: 68,
   setDistanceToFinish: (distanceToFinish) => set({ distanceToFinish }),
   hasFinished: false,
@@ -150,9 +193,11 @@ export const useGameStore = create<GameState>((set) => ({
 
   settings: defaultSettings,
   updateSettings: (newSettings) =>
-    set((state) => ({
-      settings: { ...state.settings, ...newSettings },
-    })),
+    set((state) => {
+      const merged = { ...state.settings, ...newSettings };
+      soundManager.updateVolumes(merged.masterVolume, merged.musicVolume, merged.sfxVolume);
+      return { settings: merged };
+    }),
   setGraphicsQuality: (quality) =>
     set((state) => {
       let shadows = true;

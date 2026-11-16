@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { requestCreateRoom, requestJoinRoom, fetchAvailableRooms } from '../../services/api';
+import { gameEngine } from '../../game-logic/gameEngine';
 import type { RoomPreview } from '../../types';
 import { X, Copy, Check, Users, Shield, ArrowRight, RefreshCw, KeyRound, AlertTriangle } from 'lucide-react';
 
@@ -74,6 +75,7 @@ export const RoomModals: React.FC = () => {
       setTimeout(() => {
         setActiveModal('none');
         setScreen('playing');
+        gameEngine.startNewMatch();
       }, 1200);
     } catch (e: any) {
       setJoinError(e.message || 'Unable to join room. Check the code and try again.');
@@ -190,6 +192,7 @@ export const RoomModals: React.FC = () => {
                     onClick={() => {
                       setActiveModal('none');
                       setScreen('playing');
+                      gameEngine.startNewMatch();
                     }}
                     className="flex-1 py-3 rounded-xl font-bold text-sm uppercase tracking-wider bg-red-600 hover:bg-red-500 text-white transition-all"
                   >

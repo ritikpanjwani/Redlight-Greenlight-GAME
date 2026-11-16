@@ -16,91 +16,82 @@ Target Platforms:
 | Phase | Description | Status |
 |---|---|---|
 | **Phase 1** | Foundation, 3D Arena, Player Controller & Mobile Controls | **COMPLETED** |
-| **Phase 2** | Red Light / Green Light Mechanics & Multi-Client State Sync | Upcoming |
-| **Phase 3** | Elimination FX, Audio Ambiance & Surveillance Doll Logic | Planned |
-| **Phase 4** | Match Orchestration, Spectator Mode & Polish | Planned |
+| **Phase 2** | Complete Red Light / Green Light Gameplay System & Mechanics | **COMPLETED** |
+| **Phase 3** | Multiplayer Networking, Backend Authoritative State Sync & Lobby Matchmaking | Upcoming |
+| **Phase 4** | Spectator Mode, Advanced Physics Ragdolls & Global Polish | Planned |
 
 ---
 
 ## Phase 1 Detail — Implementation Record (COMPLETED)
-
-### Objectives Achieved:
-1. **Monorepo & Foundation**:
-   - Clean decoupled structure: `client/` (React 19 + TypeScript + Vite + Tailwind CSS + Three.js + R3F + Drei) and `server/` (FastAPI + Pydantic + Uvicorn + WebSockets).
-   - Root project configuration (`package.json`, `.gitignore`).
-   - Environment configurations (`.env.example` in client and server).
-   - Automated testing suite with pytest covering health, room preview, and WebSocket gateways.
-
-2. **Main Game Landing Interface**:
-   - Original Game Title: **LAST STEP**.
-   - Cinematic survival-game aesthetics with high-contrast hazard styling, dark slate themes, and scanlines.
-   - Live backend health & latency monitor (HTTP + WebSocket ping/pong).
-   - Interactive modals:
-     - **Create Room** modal: Player nickname, 2–12 contestant capacity selector, dynamic room code generation, clipboard copy.
-     - **Join Room** modal: 6-character room access input, validation, and real-time active lobby browser.
-     - **How to Play** manual: Full survival rules, stamina dynamics, and keyboard/touch reference.
-     - **Settings** modal: Quality presets (Low, Medium, High), dynamic shadow toggle, mouse sensitivity slider, volume sliders, FPS counter toggle, and virtual touch controls toggle.
-
-3. **3D Playable Arena**:
-   - 38m wide by 92m long outdoor arena enclosed with 14m high textured concrete walls.
-   - High-contrast starting line (Z = 38) with hazard stripes and 12 contestant starting positions (#001 to #012).
-   - Checkered neon green finish line (Z = -32) with overhead finish gantry and safe zone detection.
-   - Six intermediate track distance markers (10m, 20m, 30m, 40m, 50m, 60m).
-   - Realistic sky dome with atmospheric Rayleigh scattering, warm directional sunlight, and cinematic depth fog (`#a8c0d8`).
-   - Environmental details: 4 corner observation watchtowers with searchlights, side-wall surveillance cameras with blinking red LEDs, and dense perimeter pine trees.
-
-4. **Surveillance Doll & Tree**:
-   - Positioned at Z = -42 on an elevated octagonal stone and brass pedestal.
-   - Massive stylized dead ancient tree behind the pedestal with spreading branches.
-   - Articulated surveillance automaton: Porcelain/metallic head with dual glowing crimson sensor eyes and oscillating head scan rotation.
-   - Overhead scanning spotlight sweeping down the arena.
-
-5. **Third-Person Player Controller**:
-   - Contestant character in teal-green jumpsuit with front and back number tags (#456).
-   - Smooth WASD movement mapped to horizontal camera yaw.
-   - Procedural animation state machine:
-     - *Idle*: Breathing bob and gentle arm sway.
-     - *Walk*: Sinusoidal leg swings and counter-balancing arm movement.
-     - *Sprint*: 15–20° forward lean, accelerated limb pumping, FOV dynamics.
-     - *Jump*: Airborne tucked posture and landing impact absorption.
-   - Ground collision (`Y = 0`) and arena wall boundary clamping.
-   - Stamina system: Sprinting drains stamina; walking or idling recharges it.
-   - Smooth spherical follow camera with mouse orbit, drag look, and pitch clamping.
-
-6. **Mobile Touch Controls**:
-   - On-screen virtual joystick with normalized 2D direction vectors.
-   - Touch drag camera look on upper-right screen quadrant.
-   - Dedicated Sprint and Jump action buttons with haptic visual feedback.
-   - Fully responsive, preventing unwanted browser gestures or zooming on mobile Safari and Chrome.
-
-7. **Telemetry & HUD**:
-   - Live distance to finish countdown meter (e.g. 68.0m to 0.0m).
-   - Speedometer (m/s).
-   - Dynamic stamina bar.
-   - FPS & latency ping pill.
-   - Safe zone arrival celebration alert upon crossing the finish line.
+- Monorepo foundation: `client/` (React 19 + TypeScript + Vite + Tailwind CSS + Three.js + R3F + Drei) and `server/` (FastAPI + Pydantic + Uvicorn + WebSockets).
+- Cinematic landing screen with server health/ping badge, room creation/joining preview modals, tactical guide, and settings.
+- Enclosed 38m × 92m 3D arena with textured concrete walls, procedural PBR grass, starting line (Z = 36), finish line (Z = -32), corner watchtowers, and outer pine trees.
+- Third-person player controller with procedural animations (idle, walk, sprint, jump), ground collision, and mobile virtual joystick controls.
 
 ---
 
-## Phase 2 Objectives — Mechanics & Multi-Client State Sync
+## Phase 2 Detail — Implementation Record (COMPLETED)
 
-1. **Red Light / Green Light State Machine**:
-   - Backend authoritative game loop running at 30Hz tick rate.
-   - Phases: `LOBBY_WAITING` -> `COUNTDOWN` -> `GREEN_LIGHT` -> `TURNING` -> `RED_LIGHT` -> `ROUND_END`.
-   - Audio vocal cues ("Mugunghwa kkochi pieot seumnida" variant or original mechanical chime countdown).
-   - Variable rotation speed (quick turns, deceptive pacing).
+### Objectives Achieved:
+1. **Centralized Game State Machine (`gameEngine.ts`)**:
+   - Explicit, predictable game phases:
+     - `WAITING` -> Initial state before starting.
+     - `COUNTDOWN` -> Pre-game 3, 2, 1 countdown overlay with audio cues.
+     - `GREEN_LIGHT` -> Safe to advance; doll turns away; original eerie music box melody plays; duration randomized (5.0s to 10.5s).
+     - `RED_LIGHT` -> Danger phase; doll rapidly turns 180° towards contestants with glowing red eyes; singing stops immediately; alarm cue sounds; movement detection active; duration randomized (2.8s to 5.5s).
+     - `PLAYER_ELIMINATED` -> Immediate transition upon movement detection during Red Light. Movement controls disabled, collapse animation, elimination modal with detailed violation telemetry.
+     - `PLAYER_WON` -> Reached finish line (Z <= -32.0m) alive before time expired. Safe zone celebration modal with run statistics.
+     - `TIME_UP` -> Five-minute match timer reached 0:00 without crossing finish line. Timeout modal.
+   - Clean lifecycle management: completely eliminates race conditions, duplicate timeouts, and stale animation callbacks on restart.
 
-2. **Movement Detection & Elimination**:
-   - Client velocity and position delta verification during `RED_LIGHT`.
-   - Server-side elimination validation.
-   - Client elimination state: ragdoll / collapse animation and camera lock.
+2. **Surveillance Automaton Doll Upgrades (`Doll.tsx`)**:
+   - *Green Light*: Doll rotates 180° away towards the ancient tree (Math.PI). Performs gentle singing/humming head bobs and shoulder tilts; eye sensors dim to calm amber; spotlight dimmed.
+   - *Red Light*: Rapid, menacing turn (5.5 rad/s) towards the contestants. Head locks facing the arena with scanning micro-oscillations; eye sensors blaze glaring crimson (`#ef4444`, emissive intensity 3.0); forehead reticle locks on; overhead spotlight focuses high-intensity beam down the track.
 
-3. **Multiplayer Lobby & Room System**:
-   - Room state synchronization over WebSockets for up to 12 contestants.
-   - Broadcast of opponent positions, rotations, and animation states.
-   - Interpolated remote player avatars.
+3. **High-Precision Movement Detection System (`movementDetector.ts`)**:
+   - Tracks actual horizontal velocity and displacement per frame.
+   - Ignores camera rotation, mouse look, and floating-point physics jitter (`MOVEMENT_VELOCITY_THRESHOLD = 0.14 m/s`, `MOVEMENT_DISPLACEMENT_THRESHOLD = 0.038 m`).
+   - Configurable 220ms post-transition grace period allows physical momentum settling without allowing meaningful travel.
+   - Clean modular architecture decoupled from rendering, enabling seamless transition to backend-authoritative validation in Phase 3.
 
-4. **Timer & Match Flow**:
-   - Round timer (e.g. 60–90 seconds).
-   - Contestants remaining counter.
-   - Elimination feed / kill log.
+4. **Five-Minute Match Timer**:
+   - Authoritative 300.0s countdown timer running at 200ms tick interval using real timestamps.
+   - Displayed prominently in HUD formatted as `MM:SS` (e.g. `04:58`).
+   - Urgent crimson pulsing when remaining time < 60 seconds.
+   - Automatically halts upon victory, elimination, or match restart.
+
+5. **Original Synthesized Audio System (`audioManager.ts`)**:
+   - Zero external audio assets, zero copyright risk, using Web Audio API synthesis:
+     - *Green Light Melody*: Original haunting music-box lullaby (dual sine/triangle oscillators with detuned chime harmonic).
+     - *Red Light Alarm*: Sharp descending sawtooth siren and mechanical servo click.
+     - *Countdown Beeps*: 440 Hz low beeps for 3, 2, 1 and 880 Hz high chime for START.
+     - *Elimination Shock*: Resonant sub-bass drop (180 Hz -> 30 Hz).
+     - *Victory Fanfare*: Harmonic major chord arpeggio (C5 - E5 - G5 - C6).
+   - Volume sliders in Settings (Master, Music, SFX) dynamically adjust gain nodes.
+
+6. **Enhanced Game HUD & Feedback (`GameHUD.tsx`)**:
+   - Prominent Green Light / Red Light banner at top center.
+   - Pre-game countdown overlay with animated numbers.
+   - Real-time movement sensor badge (`STATIONARY` vs `MOVING`).
+   - Elimination modal with violation reason and run statistics (time survived, distance remaining, peak velocity).
+   - Victory modal with completion time, average speed, and sprint metrics.
+   - Time Up modal.
+
+7. **Clean Restart & Match Cleanup**:
+   - Resetting places contestant cleanly at start pod (`[0, 0, 36]`), restores 100% stamina, cancels all audio and timers, and starts fresh countdown without reload.
+
+---
+
+## Phase 3 Objectives — Multiplayer Networking & Backend Authority (Upcoming)
+
+1. **Authoritative Backend Game Loop**:
+   - Move match timer, phase transitions, and Red Light / Green Light triggers to the FastAPI server running at 30Hz tick rate.
+   - Authoritative movement detection: Clients send position/velocity packets over WebSockets; server validates movement during Red Light and broadcasts elimination events.
+
+2. **Multiplayer Room State Synchronization**:
+   - Room management: Up to 12 contestants per room with room codes.
+   - Position & rotation broadcast: Broadcast remote contestant positions with entity interpolation / dead reckoning.
+   - Remote player avatars: Render up to 11 remote contestant 3D avatars with synchronized animation states (walk, sprint, jump, eliminated collapse).
+
+3. **Spectator Mode for Eliminated Players**:
+   - Eliminated players transition to free-cam or follow-cam observing remaining survivors.

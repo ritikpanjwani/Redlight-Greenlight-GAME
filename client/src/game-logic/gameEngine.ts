@@ -1,0 +1,277 @@
+import { GAME_CONFIG, getRandomRange } from './gameConfig';
+import { soundManager } from './audioManager';
+import { movementDetector } from './movementDetector';
+import { useGameStore } from '../store/useGameStore';
+
+class GameEngine {
+  private phaseTimerId: number | null = null;
+  private countdownIntervalId: number | null = null;
+  private matchTimerIntervalId: number | null = null;
+
+  private matchRemainingSeconds: number = GAME_CONFIG.MATCH_DURATION_SECONDS;
+  private isEngineRunning: boolean = false;
+  private greenPhasesSurvived: number = 0;
+
+  /**
+   * Initializes and starts a new match
+   */
+  public startNewMatch() {
+    this.cleanup();
+    this.isEngineRunning = true;
+    this.greenPhasesSurvived = 0;
+    this.matchRemainingSeconds = GAME_CONFIG.MATCH_DURATION_SECONDS;
+
+    // Reset store state
+    const store = useGameStore.getState();
+    store.setGamePhase('COUNTDOWN');
+    store.setMatchTimeRemaining(this.matchRemainingSeconds);
+    store.setCountdownSeconds(GAME_CONFIG.PRE_GAME_COUNTDOWN_SECONDS);
+    store.setPlayerPosition([0, 0, GAME_CONFIG.START_Z]);
+    store.setStamina(100);
+    store.setSpeed(0);
+    store.setDistanceToFinish(GAME_CONFIG.START_Z - GAME_CONFIG.FINISH_LINE_Z);
+    store.setHasFinished(false);
+    store.setEliminationReason(null);
+
+    movementDetector.reset();
+    soundManager.stopAll();
+
+    // Begin 3, 2, 1 Countdown
+    this.runCountdown(GAME_CONFIG.PRE_GAME_COUNTDOWN_SECONDS);
+  }
+
+  /**
+   * Pre-game countdown handler
+   */
+  private runCountdown(secondsLeft: number) {
+    const store = useGameStore.getState();
+    store.setCountdownSeconds(secondsLeft);
+    soundManager.playCountdownBeep(secondsLeft === 0);
+
+    if (secondsLeft <= 0) {
+      // Countdown finished -> Start First Green Light and Match Timer!
+      this.beginActiveMatch();
+      return;
+    }
+
+    this.countdownIntervalId = window.setTimeout(() => {
+      if (!this.isEngineRunning) return;
+      this.runCountdown(secondsLeft - 1);
+    }, 1000);
+  }
+
+  /**
+   * Starts the 5-minute match timer and kicks off GREEN LIGHT
+   */
+  private beginActiveMatch() {
+    this.startMatchTimer();
+    this.transitionToGreenLight();
+  }
+
+  /**
+   * Match countdown timer ticker (5:00 countdown)
+   */
+  private startMatchTimer() {
+    if (this.matchTimerIntervalId) clearInterval(this.matchTimerIntervalId);
+
+    this.matchTimerIntervalId = window.setInterval(() => {
+      if (!this.isEngineRunning) return;
+
+      const store = useGameStore.getState();
+      const currentPhase = store.gamePhase;
+
+      // Only tick if match is actively in progress
+      if (currentPhase !== 'GREEN_LIGHT' && currentPhase !== 'RED_LIGHT') {
+        return;
+      }
+
+      this.matchRemainingSeconds = Math.max(0, this.matchRemainingSeconds - 0.2);
+      store.setMatchTimeRemaining(this.matchRemainingSeconds);
+
+      if (this.matchRemainingSeconds <= 0) {
+        this.triggerTimeUp();
+      }
+    }, 200);
+  }
+
+  /**
+   * Transitions to GREEN LIGHT phase
+   */
+  public transitionToGreenLight() {
+    if (!this.isEngineRunning) return;
+
+    this.clearPhaseTimer();
+    const store = useGameStore.getState();
+    store.setGamePhase('GREEN_LIGHT');
+    movementDetector.exitRedLight();
+
+    // Start singing audio
+    soundManager.startGreenLightMelody();
+
+    // Calculate randomized duration (5 - 10.5 seconds)
+    const duration = getRandomRange(
+      GAME_CONFIG.GREEN_LIGHT_MIN_SECONDS,
+      GAME_CONFIG.GREEN_LIGHT_MAX_SECONDS
+    );
+
+    this.phaseTimerId = window.setTimeout(() => {
+      if (!this.isEngineRunning) return;
+      this.greenPhasesSurvived++;
+      this.transitionToRedLight();
+    }, duration * 1000);
+  }
+
+  /**
+   * Transitions to RED LIGHT phase
+   */
+  public transitionToRedLight() {
+    if (!this.isEngineRunning) return;
+
+    this.clearPhaseTimer();
+    const store = useGameStore.getState();
+    store.setGamePhase('RED_LIGHT');
+
+    // Immediately stop singing and sound alarm
+    soundManager.stopGreenLightMelody();
+    soundManager.playRedLightAlert();
+
+    // Arm movement detector
+    movementDetector.enterRedLight(performance.now());
+
+    // Calculate randomized duration (2.8 - 5.5 seconds)
+    const duration = getRandomRange(
+      GAME_CONFIG.RED_LIGHT_MIN_SECONDS,
+      GAME_CONFIG.RED_LIGHT_MAX_SECONDS
+    );
+
+    this.phaseTimerId = window.setTimeout(() => {
+      if (!this.isEngineRunning) return;
+      this.transitionToGreenLight();
+    }, duration * 1000);
+  }
+
+  /**
+   * Eliminates player due to movement detection violation
+   */
+  public eliminatePlayer(reason: string) {
+    if (!this.isEngineRunning) return;
+
+    const store = useGameStore.getState();
+    if (store.gamePhase === 'PLAYER_ELIMINATED' || store.gamePhase === 'PLAYER_WON') {
+      return; // Already resolved
+    }
+
+    this.clearPhaseTimer();
+    this.stopMatchTimer();
+
+    store.setGamePhase('PLAYER_ELIMINATED');
+    store.setEliminationReason(reason);
+    store.setSpeed(0);
+
+    soundManager.stopAll();
+    soundManager.playEliminationSound();
+
+    // Record stats
+    const elapsed = GAME_CONFIG.MATCH_DURATION_SECONDS - this.matchRemainingSeconds;
+    store.setMatchStats({
+      elapsedSeconds: elapsed,
+      distanceRemaining: store.distanceToFinish,
+      peakSpeed: store.peakSpeed,
+      averageSpeed: Math.max(0.1, (GAME_CONFIG.START_Z - store.playerPosition[2]) / Math.max(1, elapsed)),
+      eliminationReason: reason,
+      greenPhasesSurvived: this.greenPhasesSurvived,
+    });
+  }
+
+  /**
+   * Handles player reaching finish line safely
+   */
+  public winMatch() {
+    if (!this.isEngineRunning) return;
+
+    const store = useGameStore.getState();
+    if (store.gamePhase === 'PLAYER_WON' || store.gamePhase === 'PLAYER_ELIMINATED') {
+      return;
+    }
+
+    this.clearPhaseTimer();
+    this.stopMatchTimer();
+
+    store.setGamePhase('PLAYER_WON');
+    store.setHasFinished(true);
+    store.setSpeed(0);
+
+    soundManager.stopAll();
+    soundManager.playVictoryFanfare();
+
+    const elapsed = GAME_CONFIG.MATCH_DURATION_SECONDS - this.matchRemainingSeconds;
+    store.setMatchStats({
+      elapsedSeconds: elapsed,
+      distanceRemaining: 0,
+      peakSpeed: store.peakSpeed,
+      averageSpeed: Math.max(0.1, (GAME_CONFIG.START_Z - GAME_CONFIG.FINISH_LINE_Z) / Math.max(1, elapsed)),
+      greenPhasesSurvived: this.greenPhasesSurvived,
+    });
+  }
+
+  /**
+   * Handles match timer expiring (5 minutes elapsed)
+   */
+  public triggerTimeUp() {
+    if (!this.isEngineRunning) return;
+
+    const store = useGameStore.getState();
+    if (store.gamePhase === 'PLAYER_WON' || store.gamePhase === 'PLAYER_ELIMINATED') {
+      return;
+    }
+
+    this.clearPhaseTimer();
+    this.stopMatchTimer();
+
+    store.setGamePhase('TIME_UP');
+    store.setSpeed(0);
+
+    soundManager.stopAll();
+    soundManager.playEliminationSound();
+
+    store.setMatchStats({
+      elapsedSeconds: GAME_CONFIG.MATCH_DURATION_SECONDS,
+      distanceRemaining: store.distanceToFinish,
+      peakSpeed: store.peakSpeed,
+      averageSpeed: Math.max(0.1, (GAME_CONFIG.START_Z - store.playerPosition[2]) / GAME_CONFIG.MATCH_DURATION_SECONDS),
+      eliminationReason: 'Five-minute match time expired before reaching safe zone.',
+      greenPhasesSurvived: this.greenPhasesSurvived,
+    });
+  }
+
+  private clearPhaseTimer() {
+    if (this.phaseTimerId) {
+      clearTimeout(this.phaseTimerId);
+      this.phaseTimerId = null;
+    }
+  }
+
+  private stopMatchTimer() {
+    if (this.matchTimerIntervalId) {
+      clearInterval(this.matchTimerIntervalId);
+      this.matchTimerIntervalId = null;
+    }
+  }
+
+  /**
+   * Completely resets engine, stopping all audio, timers, and callbacks
+   */
+  public cleanup() {
+    this.isEngineRunning = false;
+    this.clearPhaseTimer();
+    this.stopMatchTimer();
+    if (this.countdownIntervalId) {
+      clearTimeout(this.countdownIntervalId);
+      this.countdownIntervalId = null;
+    }
+    soundManager.stopAll();
+    movementDetector.reset();
+  }
+}
+
+export const gameEngine = new GameEngine();

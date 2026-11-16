@@ -9,8 +9,9 @@
     "dev:server": "powershell -Command \"server\\.venv\\Scripts\\python.exe -m uvicorn server.app.main:app --host 0.0.0.0 --port 8001 --reload\"",
     "build": "npm run build --prefix client",
     "test:client": "npm run build --prefix client",
+    "test:gameplay": "npx tsx client/src/tests/gameplay.test.mjs",
     "test:server": "powershell -Command \"server\\.venv\\Scripts\\python.exe -m pytest server/tests\"",
-    "test": "npm run test:client && npm run test:server"
+    "test": "npm run test:client && npm run test:gameplay && npm run test:server"
   },
   "keywords": [
     "threejs",

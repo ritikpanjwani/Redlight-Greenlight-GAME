@@ -1,7 +1,10 @@
-import React, { useRef } from 'react';
+import React, { useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
+import { GAME_CONFIG } from '../../game-logic/gameConfig';
+import { movementDetector } from '../../game-logic/movementDetector';
+import { gameEngine } from '../../game-logic/gameEngine';
 import { Text } from '@react-three/drei';
 
 export const Player: React.FC = () => {
@@ -10,6 +13,8 @@ export const Player: React.FC = () => {
   const cameraYaw = useGameStore((state) => state.cameraYaw);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const screen = useGameStore((state) => state.screen);
+  const gamePhase = useGameStore((state) => state.gamePhase);
+  const storePlayerPosition = useGameStore((state) => state.playerPosition);
   const setPlayerPosition = useGameStore((state) => state.setPlayerPosition);
   const setPlayerRotation = useGameStore((state) => state.setPlayerRotation);
   const setIsMoving = useGameStore((state) => state.setIsMoving);
@@ -18,7 +23,7 @@ export const Player: React.FC = () => {
   const setStamina = useGameStore((state) => state.setStamina);
   const setSpeed = useGameStore((state) => state.setSpeed);
   const setDistanceToFinish = useGameStore((state) => state.setDistanceToFinish);
-  const setHasFinished = useGameStore((state) => state.setHasFinished);
+  const setPlayerMovingAlert = useGameStore((state) => state.setPlayerMovingAlert);
 
   // Character hierarchy refs for procedural animations
   const playerRootRef = useRef<THREE.Group>(null);
@@ -31,7 +36,7 @@ export const Player: React.FC = () => {
   const headRef = useRef<THREE.Group>(null);
 
   // Physics simulation variables
-  const position = useRef(new THREE.Vector3(0, 0, 36));
+  const position = useRef(new THREE.Vector3(0, 0, GAME_CONFIG.START_Z));
   const velocityY = useRef(0);
   const isGrounded = useRef(true);
   const currentRotation = useRef(Math.PI);
@@ -39,46 +44,70 @@ export const Player: React.FC = () => {
   const animTime = useRef(0);
   const currentSpeed = useRef(0);
 
-  useFrame((_, delta) => {
+  // Sync internal ref when store player position resets (e.g. restart)
+  useEffect(() => {
+    if (gamePhase === 'COUNTDOWN' || gamePhase === 'WAITING') {
+      position.current.set(storePlayerPosition[0], storePlayerPosition[1], storePlayerPosition[2]);
+      velocityY.current = 0;
+      isGrounded.current = true;
+      currentSpeed.current = 0;
+      currentRotation.current = Math.PI;
+      targetRotation.current = Math.PI;
+      if (bodyRef.current) {
+        bodyRef.current.position.y = 0;
+        bodyRef.current.rotation.x = 0;
+        bodyRef.current.rotation.y = Math.PI;
+      }
+    }
+  }, [gamePhase, storePlayerPosition]);
+
+  useFrame(({ clock }, delta) => {
     if (screen !== 'playing') return;
 
-    // Cap delta to prevent tunneling during lag spikes
     const dt = Math.min(delta, 0.05);
 
-    // 1. Calculate direction vector from Keyboard and Mobile inputs
+    // 1. Check if movement controls are allowed
+    const canAcceptMovementInput =
+      gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT';
+
+    // 2. Calculate direction vector from Keyboard and Mobile inputs
     let moveForward = 0;
     let moveRight = 0;
 
-    if (input.forward) moveForward += 1;
-    if (input.backward) moveForward -= 1;
-    if (input.right) moveRight += 1;
-    if (input.left) moveRight -= 1;
+    if (canAcceptMovementInput) {
+      if (input.forward) moveForward += 1;
+      if (input.backward) moveForward -= 1;
+      if (input.right) moveRight += 1;
+      if (input.left) moveRight -= 1;
 
-    // Add mobile virtual joystick input
-    if (input.joystickY !== 0 || input.joystickX !== 0) {
-      moveForward += input.joystickY;
-      moveRight += input.joystickX;
+      // Add mobile virtual joystick input
+      if (input.joystickY !== 0 || input.joystickX !== 0) {
+        moveForward += input.joystickY;
+        moveRight += input.joystickX;
+      }
     }
 
     const inputLength = Math.hypot(moveForward, moveRight);
     const hasMoveInput = inputLength > 0.1;
 
-    // 2. Sprint and Stamina System
+    // 3. Sprint and Stamina System
     const currentStamina = useGameStore.getState().stamina;
-    const canSprint = input.sprint && currentStamina > 5 && hasMoveInput;
+    const canSprint = input.sprint && currentStamina > 5 && hasMoveInput && canAcceptMovementInput;
     let targetMoveSpeed = 0;
 
-    if (hasMoveInput) {
+    if (hasMoveInput && canAcceptMovementInput) {
       if (canSprint) {
-        targetMoveSpeed = 10.5; // Sprint speed
-        setStamina((prev) => Math.max(0, prev - 24 * dt));
+        targetMoveSpeed = GAME_CONFIG.SPRINT_SPEED;
+        setStamina((prev) => Math.max(0, prev - GAME_CONFIG.STAMINA_DRAIN_PER_SEC * dt));
       } else {
-        targetMoveSpeed = 5.2; // Jog/walk speed
-        setStamina((prev) => Math.min(100, prev + 12 * dt));
+        targetMoveSpeed = GAME_CONFIG.WALK_SPEED;
+        setStamina((prev) => Math.min(100, prev + GAME_CONFIG.STAMINA_RECOVER_PER_SEC * dt));
       }
     } else {
-      // Regenerate stamina when standing still
-      setStamina((prev) => Math.min(100, prev + 18 * dt));
+      // Regenerate stamina when standing still (only if not eliminated)
+      if (gamePhase !== 'PLAYER_ELIMINATED' && gamePhase !== 'TIME_UP') {
+        setStamina((prev) => Math.min(100, prev + (GAME_CONFIG.STAMINA_RECOVER_PER_SEC * 1.5) * dt));
+      }
     }
 
     // Smooth speed acceleration / deceleration
@@ -87,8 +116,8 @@ export const Player: React.FC = () => {
     setIsMoving(currentSpeed.current > 0.2);
     setIsRunning(canSprint && currentSpeed.current > 6.0);
 
-    // 3. World Movement Vector Calculation relative to Camera Yaw
-    if (hasMoveInput) {
+    // 4. World Movement Vector Calculation relative to Camera Yaw
+    if (hasMoveInput && canAcceptMovementInput) {
       const normForward = moveForward / inputLength;
       const normRight = moveRight / inputLength;
 
@@ -110,20 +139,22 @@ export const Player: React.FC = () => {
     }
 
     // Smooth character rotation slerp
-    let diff = targetRotation.current - currentRotation.current;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    currentRotation.current += diff * Math.min(1, 14 * dt);
+    if (gamePhase !== 'PLAYER_ELIMINATED') {
+      let diff = targetRotation.current - currentRotation.current;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      currentRotation.current += diff * Math.min(1, 14 * dt);
+    }
 
-    // 4. Jump & Gravity Simulation
-    if (input.jump && isGrounded.current) {
-      velocityY.current = 7.8; // Vertical impulse
+    // 5. Jump & Gravity Simulation
+    if (input.jump && isGrounded.current && canAcceptMovementInput) {
+      velocityY.current = GAME_CONFIG.JUMP_IMPULSE;
       isGrounded.current = false;
       setIsJumping(true);
     }
 
     if (!isGrounded.current) {
-      velocityY.current -= 22.0 * dt; // Gravity
+      velocityY.current -= GAME_CONFIG.GRAVITY * dt;
       position.current.y += velocityY.current * dt;
 
       if (position.current.y <= 0) {
@@ -134,36 +165,83 @@ export const Player: React.FC = () => {
       }
     }
 
-    // 5. Arena Boundary Collisions (Keep within arena walls)
-    // Arena field: X in [-17.5, 17.5], Z in [-43.5, 41.0]
-    position.current.x = THREE.MathUtils.clamp(position.current.x, -17.2, 17.2);
-    position.current.z = THREE.MathUtils.clamp(position.current.z, -43.2, 40.5);
+    // 6. Arena Boundary Collisions (Keep within arena walls)
+    position.current.x = THREE.MathUtils.clamp(
+      position.current.x,
+      GAME_CONFIG.ARENA_MIN_X,
+      GAME_CONFIG.ARENA_MAX_X
+    );
+    position.current.z = THREE.MathUtils.clamp(
+      position.current.z,
+      GAME_CONFIG.ARENA_MIN_Z,
+      GAME_CONFIG.ARENA_MAX_Z
+    );
 
-    // 6. Update Transform
+    // 7. Movement Detection during RED LIGHT
+    const detectionSample = {
+      x: position.current.x,
+      y: position.current.y,
+      z: position.current.z,
+      speed: currentSpeed.current,
+      hasInput: hasMoveInput || !isGrounded.current,
+      timestamp: performance.now(),
+    };
+
+    const detectionResult = movementDetector.evaluate(detectionSample);
+    setPlayerMovingAlert(detectionResult.isMoving);
+
+    if (detectionResult.violation) {
+      gameEngine.eliminatePlayer(
+        detectionResult.reason || 'Movement detected during active surveillance phase'
+      );
+    }
+
+    // 8. Finish Line Check (Z <= FINISH_LINE_Z)
+    if (position.current.z <= GAME_CONFIG.FINISH_LINE_Z) {
+      if (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT') {
+        gameEngine.winMatch();
+      }
+    }
+
+    // Distance to finish line
+    const dist = Math.max(0, position.current.z - GAME_CONFIG.FINISH_LINE_Z);
+    setDistanceToFinish(dist);
+
+    // 9. Update Transform & Sync to Store
     if (playerRootRef.current) {
       playerRootRef.current.position.copy(position.current);
     }
-    if (bodyRef.current) {
+    if (bodyRef.current && gamePhase !== 'PLAYER_ELIMINATED') {
       bodyRef.current.rotation.y = currentRotation.current;
     }
 
-    // Sync to store
     setPlayerPosition([position.current.x, position.current.y, position.current.z]);
     setPlayerRotation(currentRotation.current);
 
-    // Distance to finish line (Finish line is at Z = -32)
-    const dist = Math.max(0, position.current.z - (-32));
-    setDistanceToFinish(dist);
-
-    // Check if player reached the safe finish zone
-    if (position.current.z <= -32) {
-      setHasFinished(true);
-    }
-
-    // 7. Procedural Animations (Idle, Walk, Sprint, Jump)
-    if (isGrounded.current) {
+    // 10. Procedural Animations based on Game State
+    if (gamePhase === 'PLAYER_ELIMINATED') {
+      // Elimination collapse to the floor
+      if (bodyRef.current) {
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.22, 12 * dt);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.15, 12 * dt);
+        bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.35, 10 * dt);
+      }
+      if (leftArmRef.current) leftArmRef.current.rotation.x = 1.2;
+      if (rightArmRef.current) rightArmRef.current.rotation.x = 0.9;
+      if (leftLegRef.current) leftLegRef.current.rotation.x = -0.3;
+      if (rightLegRef.current) rightLegRef.current.rotation.x = 0.4;
+    } else if (gamePhase === 'PLAYER_WON') {
+      // Victorious celebration posture
+      if (torsoRef.current) {
+        torsoRef.current.position.y = 1.05 + Math.sin(clock.getElapsedTime() * 4) * 0.05;
+      }
+      if (leftArmRef.current) leftArmRef.current.rotation.x = 2.4;
+      if (rightArmRef.current) rightArmRef.current.rotation.x = 2.4;
+      if (leftLegRef.current) leftLegRef.current.rotation.x = 0;
+      if (rightLegRef.current) rightLegRef.current.rotation.x = 0;
+    } else if (isGrounded.current) {
       if (currentSpeed.current > 0.2) {
-        // Moving animation cycle
+        // Moving animation cycle (Walk / Sprint)
         const strideFrequency = canSprint ? 18.0 : 10.0;
         animTime.current += dt * strideFrequency;
 
@@ -214,8 +292,8 @@ export const Player: React.FC = () => {
   });
 
   return (
-    <group ref={playerRootRef} position={[0, 0, 36]}>
-      {/* Dynamic Player Shadow Disk on Ground for Crisp Visual Grounding */}
+    <group ref={playerRootRef} position={[0, 0, GAME_CONFIG.START_Z]}>
+      {/* Dynamic Player Shadow Disk on Ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <circleGeometry args={[0.55, 24]} />
         <meshBasicMaterial color="#000000" opacity={0.45} transparent />
@@ -286,12 +364,10 @@ export const Player: React.FC = () => {
 
           {/* Head & Hair */}
           <group ref={headRef} position={[0, 0.54, 0]}>
-            {/* Face */}
             <mesh castShadow>
               <sphereGeometry args={[0.22, 16, 16]} />
               <meshStandardMaterial color="#e0a97c" roughness={0.6} />
             </mesh>
-            {/* Hair */}
             <mesh position={[0, 0.08, -0.04]} castShadow>
               <sphereGeometry args={[0.23, 16, 16]} />
               <meshStandardMaterial color="#171717" roughness={0.8} />
@@ -300,12 +376,10 @@ export const Player: React.FC = () => {
 
           {/* Left Arm Hierarchy */}
           <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
-            {/* Upper Sleeve */}
             <mesh position={[0, -0.22, 0]} castShadow>
               <capsuleGeometry args={[0.1, 0.35, 8, 8]} />
               <meshStandardMaterial color="#0d5c48" roughness={0.7} />
             </mesh>
-            {/* Hand */}
             <mesh position={[0, -0.46, 0]} castShadow>
               <sphereGeometry args={[0.08, 8, 8]} />
               <meshStandardMaterial color="#e0a97c" roughness={0.6} />
@@ -314,12 +388,10 @@ export const Player: React.FC = () => {
 
           {/* Right Arm Hierarchy */}
           <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
-            {/* Upper Sleeve */}
             <mesh position={[0, -0.22, 0]} castShadow>
               <capsuleGeometry args={[0.1, 0.35, 8, 8]} />
               <meshStandardMaterial color="#0d5c48" roughness={0.7} />
             </mesh>
-            {/* Hand */}
             <mesh position={[0, -0.46, 0]} castShadow>
               <sphereGeometry args={[0.08, 8, 8]} />
               <meshStandardMaterial color="#e0a97c" roughness={0.6} />
@@ -335,12 +407,10 @@ export const Player: React.FC = () => {
 
         {/* 3. Left Leg Hierarchy */}
         <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
-          {/* Tracksuit Leg */}
           <mesh position={[0, -0.3, 0]} castShadow>
             <cylinderGeometry args={[0.11, 0.09, 0.58, 10]} />
             <meshStandardMaterial color="#0d5c48" roughness={0.7} />
           </mesh>
-          {/* White Sneaker */}
           <mesh position={[0, -0.6, 0.06]} castShadow>
             <boxGeometry args={[0.14, 0.12, 0.3]} />
             <meshStandardMaterial color="#ffffff" roughness={0.4} />
@@ -349,12 +419,10 @@ export const Player: React.FC = () => {
 
         {/* 4. Right Leg Hierarchy */}
         <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
-          {/* Tracksuit Leg */}
           <mesh position={[0, -0.3, 0]} castShadow>
             <cylinderGeometry args={[0.11, 0.09, 0.58, 10]} />
             <meshStandardMaterial color="#0d5c48" roughness={0.7} />
           </mesh>
-          {/* White Sneaker */}
           <mesh position={[0, -0.6, 0.06]} castShadow>
             <boxGeometry args={[0.14, 0.12, 0.3]} />
             <meshStandardMaterial color="#ffffff" roughness={0.4} />

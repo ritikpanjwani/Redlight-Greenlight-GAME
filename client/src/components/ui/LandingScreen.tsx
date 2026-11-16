@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { checkServerHealth } from '../../services/api';
 import { socketClient } from '../../services/socket';
+import { gameEngine } from '../../game-logic/gameEngine';
 import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, ShieldAlert, Users, Award } from 'lucide-react';
 
 export const LandingScreen: React.FC = () => {
@@ -52,6 +53,7 @@ export const LandingScreen: React.FC = () => {
 
   const handleStartGame = () => {
     setScreen('playing');
+    gameEngine.startNewMatch();
   };
 
   return (

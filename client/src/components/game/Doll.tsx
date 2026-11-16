@@ -1,26 +1,104 @@
 import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { useGameStore } from '../../store/useGameStore';
+import { GAME_CONFIG } from '../../game-logic/gameConfig';
 
 export const Doll: React.FC = () => {
+  const gamePhase = useGameStore((state) => state.gamePhase);
+
+  // Scene node refs
+  const dollRotatorRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
   const spotlightRef = useRef<THREE.SpotLight>(null);
   const spotlightTargetRef = useRef<THREE.Object3D>(null);
+  const leftEyeMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
+  const rightEyeMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
+  const reticleMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
 
-  useFrame(({ clock }) => {
+  // Rotation animation state
+  // 0 = Facing South (towards contestants)
+  // Math.PI = Facing North (away towards the tree)
+  const currentDollRotation = useRef(Math.PI);
+
+  useFrame(({ clock }, delta) => {
     const elapsed = clock.getElapsedTime();
+    const dt = Math.min(delta, 0.05);
 
-    // Ominous rhythmic head scan rotation (oscillating ±65 degrees or slow panoramic sweep)
-    if (headRef.current) {
-      const scanAngle = Math.sin(elapsed * 0.7) * 0.85;
-      headRef.current.rotation.y = scanAngle;
+    // Determine target rotation based on game phase
+    const isRedPhase =
+      gamePhase === 'RED_LIGHT' ||
+      gamePhase === 'PLAYER_ELIMINATED' ||
+      gamePhase === 'TIME_UP';
+
+    const targetRotation = isRedPhase ? 0 : Math.PI;
+
+    // Smooth, rapid rotation towards target
+    const turnSpeed = isRedPhase
+      ? GAME_CONFIG.DOLL_TURN_SPEED_TO_RED
+      : GAME_CONFIG.DOLL_TURN_SPEED_TO_GREEN;
+
+    currentDollRotation.current = THREE.MathUtils.damp(
+      currentDollRotation.current,
+      targetRotation,
+      turnSpeed,
+      dt
+    );
+
+    if (dollRotatorRef.current) {
+      dollRotatorRef.current.rotation.y = currentDollRotation.current;
     }
 
-    // Spot target follows scan sweep
-    if (spotlightTargetRef.current && spotlightRef.current) {
-      const targetX = Math.sin(elapsed * 0.7) * 12;
-      spotlightTargetRef.current.position.set(targetX, 0, 0);
-      spotlightRef.current.target = spotlightTargetRef.current;
+    // Dynamic animations based on light state
+    if (isRedPhase) {
+      // Menacing micro-scan when looking at players
+      if (headRef.current) {
+        headRef.current.rotation.y = Math.sin(elapsed * 1.8) * 0.12;
+        headRef.current.rotation.z = 0;
+      }
+
+      // Spotlight tracking scan across player field
+      if (spotlightTargetRef.current && spotlightRef.current) {
+        const targetX = Math.sin(elapsed * 1.8) * 14;
+        spotlightTargetRef.current.position.set(targetX, 0, 32);
+        spotlightRef.current.target = spotlightTargetRef.current;
+        spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 4.5, 8 * dt);
+        spotlightRef.current.color.set('#fef08a');
+      }
+
+      // Eye sensors glow glaring crimson
+      if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
+        leftEyeMaterialRef.current.emissiveIntensity = 3.0;
+        rightEyeMaterialRef.current.emissiveIntensity = 3.0;
+        leftEyeMaterialRef.current.color.set('#ef4444');
+        rightEyeMaterialRef.current.color.set('#ef4444');
+      }
+      if (reticleMaterialRef.current) {
+        reticleMaterialRef.current.emissiveIntensity = 2.0;
+      }
+    } else {
+      // Singing / Humming animation when turned away (Green Light)
+      if (headRef.current) {
+        // Natural singing head tilt and slight bobbing
+        headRef.current.rotation.y = Math.sin(elapsed * 2.2) * 0.08;
+        headRef.current.rotation.z = Math.sin(elapsed * 3.5) * 0.06;
+      }
+
+      // Dimmed spotlight
+      if (spotlightRef.current) {
+        spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 0.4, 4 * dt);
+      }
+
+      // Eye sensors dim to calm amber
+      if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
+        leftEyeMaterialRef.current.emissiveIntensity = 0.3;
+        rightEyeMaterialRef.current.emissiveIntensity = 0.3;
+        leftEyeMaterialRef.current.color.set('#d97706');
+        rightEyeMaterialRef.current.color.set('#d97706');
+      }
+      if (reticleMaterialRef.current) {
+        reticleMaterialRef.current.emissiveIntensity = 0.2;
+      }
     }
   });
 
@@ -28,22 +106,18 @@ export const Doll: React.FC = () => {
     <group position={[0, 0, -42]}>
       {/* 1. Large Stylized Dead Ancient Tree Behind Doll */}
       <group position={[0, 0, -3]}>
-        {/* Main Trunk */}
         <mesh position={[0, 7, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[1.6, 2.8, 14, 10]} />
           <meshStandardMaterial color="#2d251e" roughness={0.95} />
         </mesh>
-        {/* Major Branch Left */}
         <mesh position={[-3.5, 12, 0.5]} rotation={[0, 0, 0.7]} castShadow>
           <cylinderGeometry args={[0.7, 1.2, 8, 8]} />
           <meshStandardMaterial color="#241d18" roughness={0.95} />
         </mesh>
-        {/* Major Branch Right */}
         <mesh position={[3.5, 12.5, 0]} rotation={[0, 0, -0.65]} castShadow>
           <cylinderGeometry args={[0.7, 1.2, 9, 8]} />
           <meshStandardMaterial color="#241d18" roughness={0.95} />
         </mesh>
-        {/* High Canopy Branches */}
         <mesh position={[0, 16, -1]} rotation={[0.4, 0, 0]} castShadow>
           <cylinderGeometry args={[0.5, 0.9, 7, 8]} />
           <meshStandardMaterial color="#1e1814" roughness={0.95} />
@@ -63,14 +137,13 @@ export const Doll: React.FC = () => {
         <cylinderGeometry args={[3.2, 3.6, 1.2, 8]} />
         <meshStandardMaterial color="#334155" roughness={0.8} metalness={0.2} />
       </mesh>
-      {/* Brass Pedestal Rim */}
       <mesh position={[0, 1.25, 0]} receiveShadow>
         <cylinderGeometry args={[2.9, 2.9, 0.1, 8]} />
         <meshStandardMaterial color="#b45309" roughness={0.4} metalness={0.7} />
       </mesh>
 
-      {/* 3. The Surveillance Automaton Doll (Total Height ~6.5m) */}
-      <group position={[0, 1.3, 0]}>
+      {/* 3. The Surveillance Automaton Doll (Smoothly Rotates around Y) */}
+      <group ref={dollRotatorRef} position={[0, 1.3, 0]} rotation={[0, Math.PI, 0]}>
         {/* Doll Base / Lower Boots */}
         <mesh position={[-0.55, 0.6, 0]} castShadow>
           <cylinderGeometry args={[0.3, 0.35, 1.2, 12]} />
@@ -145,24 +218,25 @@ export const Doll: React.FC = () => {
           <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
         </mesh>
 
-        {/* 4. Rotating Articulated Head */}
+        {/* 4. Articulated Surveillance Head */}
         <group ref={headRef} position={[0, 5.2, 0]}>
-          {/* Porcelain / Metallic Mask Face */}
+          {/* Face */}
           <mesh castShadow>
             <sphereGeometry args={[0.7, 24, 24]} />
             <meshStandardMaterial color="#f8fafc" roughness={0.25} metalness={0.1} />
           </mesh>
 
-          {/* Stylized Sleek Hair / Helmet */}
+          {/* Hair / Helmet */}
           <mesh position={[0, 0.25, -0.1]} castShadow>
             <sphereGeometry args={[0.74, 20, 20]} />
             <meshStandardMaterial color="#0f172a" roughness={0.4} metalness={0.2} />
           </mesh>
 
-          {/* Left Surveillance Sensor Eye (Glowing Crimson/Amber) */}
+          {/* Left Surveillance Sensor Eye */}
           <mesh position={[-0.24, 0.08, 0.62]}>
             <sphereGeometry args={[0.12, 16, 16]} />
             <meshStandardMaterial
+              ref={leftEyeMaterialRef}
               color="#dc2626"
               emissive="#ef4444"
               emissiveIntensity={1.5}
@@ -174,6 +248,7 @@ export const Doll: React.FC = () => {
           <mesh position={[0.24, 0.08, 0.62]}>
             <sphereGeometry args={[0.12, 16, 16]} />
             <meshStandardMaterial
+              ref={rightEyeMaterialRef}
               color="#dc2626"
               emissive="#ef4444"
               emissiveIntensity={1.5}
@@ -184,7 +259,12 @@ export const Doll: React.FC = () => {
           {/* Forehead Targeting Reticle */}
           <mesh position={[0, 0.42, 0.63]}>
             <circleGeometry args={[0.07, 16]} />
-            <meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={1.0} />
+            <meshStandardMaterial
+              ref={reticleMaterialRef}
+              color="#fbbf24"
+              emissive="#fbbf24"
+              emissiveIntensity={1.0}
+            />
           </mesh>
         </group>
       </group>
@@ -194,10 +274,10 @@ export const Doll: React.FC = () => {
       <spotLight
         ref={spotlightRef}
         position={[0, 11, -38]}
-        intensity={3.5}
+        intensity={2.0}
         color="#fef08a"
-        angle={0.32}
-        penumbra={0.6}
+        angle={0.34}
+        penumbra={0.65}
         distance={95}
         castShadow
         shadow-bias={-0.001}

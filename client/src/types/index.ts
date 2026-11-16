@@ -1,5 +1,14 @@
 export type GameScreen = 'landing' | 'playing' | 'paused' | 'gameover' | 'victory';
 
+export type GamePhase =
+  | 'WAITING'
+  | 'COUNTDOWN'
+  | 'GREEN_LIGHT'
+  | 'RED_LIGHT'
+  | 'PLAYER_ELIMINATED'
+  | 'PLAYER_WON'
+  | 'TIME_UP';
+
 export type ActiveModal = 'none' | 'createRoom' | 'joinRoom' | 'settings' | 'howToPlay';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
@@ -29,6 +38,15 @@ export interface PlayerState {
   stamina: number;
   maxStamina: number;
   speed: number;
+}
+
+export interface MatchStats {
+  elapsedSeconds: number;
+  distanceRemaining: number;
+  peakSpeed: number;
+  averageSpeed: number;
+  eliminationReason?: string;
+  greenPhasesSurvived: number;
 }
 
 export interface ServerStatus {

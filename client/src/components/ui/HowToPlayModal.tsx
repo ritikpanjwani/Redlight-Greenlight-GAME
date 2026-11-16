@@ -40,7 +40,7 @@ export const HowToPlayModal: React.FC = () => {
             <div>
               <h4 className="font-bold text-white text-sm">1. Surveillance Automaton</h4>
               <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
-                A massive scanning automaton guards the far end. In the full game, contestants may only move while its head turns away. Moving during active surveillance will trigger immediate elimination.
+                A massive scanning automaton guards the far end. Move only when its head turns away during GREEN LIGHT. Any physical movement detected during RED LIGHT triggers instant elimination.
               </p>
             </div>
           </div>
