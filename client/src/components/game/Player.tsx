@@ -5,6 +5,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { GAME_CONFIG } from '../../game-logic/gameConfig';
 import { movementDetector } from '../../game-logic/movementDetector';
 import { gameEngine } from '../../game-logic/gameEngine';
+import { multiplayerService } from '../../services/multiplayerService';
 import { Text } from '@react-three/drei';
 
 export const Player: React.FC = () => {
@@ -14,6 +15,8 @@ export const Player: React.FC = () => {
   const playerNumber = useGameStore((state) => state.playerNumber);
   const screen = useGameStore((state) => state.screen);
   const gamePhase = useGameStore((state) => state.gamePhase);
+  const gameMode = useGameStore((state) => state.gameMode);
+  const playerName = useGameStore((state) => state.playerName);
   const storePlayerPosition = useGameStore((state) => state.playerPosition);
   const setPlayerPosition = useGameStore((state) => state.setPlayerPosition);
   const setPlayerRotation = useGameStore((state) => state.setPlayerRotation);
@@ -200,16 +203,18 @@ export const Player: React.FC = () => {
     const detectionResult = movementDetector.evaluate(detectionSample);
     setPlayerMovingAlert(detectionResult.isMoving);
 
-    if (detectionResult.violation) {
-      gameEngine.eliminatePlayer(
-        detectionResult.reason || 'Movement detected during active surveillance phase'
-      );
-    }
+    if (gameMode === 'singleplayer') {
+      if (detectionResult.violation) {
+        gameEngine.eliminatePlayer(
+          detectionResult.reason || 'Movement detected during active surveillance phase'
+        );
+      }
 
-    // 8. Finish Line Check (Z <= FINISH_LINE_Z)
-    if (position.current.z <= GAME_CONFIG.FINISH_LINE_Z) {
-      if (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT') {
-        gameEngine.winMatch();
+      // 8. Finish Line Check (Z <= FINISH_LINE_Z)
+      if (position.current.z <= GAME_CONFIG.FINISH_LINE_Z) {
+        if (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT') {
+          gameEngine.winMatch();
+        }
       }
     }
 
@@ -231,6 +236,19 @@ export const Player: React.FC = () => {
 
     setPlayerPosition([position.current.x, position.current.y, position.current.z]);
     setPlayerRotation(currentRotation.current);
+
+    // In multiplayer mode, broadcast player transform to server
+    if (gameMode === 'multiplayer' && (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT' || gamePhase === 'COUNTDOWN')) {
+      multiplayerService.sendTransform(
+        [position.current.x, position.current.y, position.current.z],
+        currentRotation.current,
+        currentSpeed.current,
+        currentSpeed.current > 0.2,
+        canSprint && currentSpeed.current > 6.0,
+        !isGrounded.current,
+        isGrounded.current
+      );
+    }
 
     // 10. Procedural Animations based on Game State
     if (gamePhase === 'PLAYER_ELIMINATED') {
@@ -335,6 +353,22 @@ export const Player: React.FC = () => {
 
   return (
     <group ref={playerRootRef} position={[0, 0, GAME_CONFIG.START_Z]}>
+      {/* Overhead Floating Nametag in Multiplayer */}
+      {gameMode === 'multiplayer' && (
+        <group position={[0, 2.15, 0]}>
+          <Text
+            fontSize={0.2}
+            color={gamePhase === 'PLAYER_ELIMINATED' ? '#ef4444' : gamePhase === 'PLAYER_WON' ? '#10b981' : '#38bdf8'}
+            anchorX="center"
+            anchorY="middle"
+            outlineWidth={0.02}
+            outlineColor="#000000"
+          >
+            {`${playerName} [#${String(playerNumber).padStart(3, '0')}] (YOU)`}
+          </Text>
+        </group>
+      )}
+
       {/* Dynamic Player Shadow Disk on Ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <circleGeometry args={[0.55, 24]} />

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { gameEngine } from '../../game-logic/gameEngine';
+import { multiplayerService } from '../../services/multiplayerService';
 import {
   Menu,
   Play,
@@ -16,12 +17,19 @@ import {
   Skull,
   Timer,
   Activity,
+  Users,
+  Eye,
+  ChevronLeft,
+  ChevronRight,
+  Trophy,
 } from 'lucide-react';
 
 export const GameHUD: React.FC = () => {
   const screen = useGameStore((state) => state.screen);
   const setScreen = useGameStore((state) => state.setScreen);
+  const activeModal = useGameStore((state) => state.activeModal);
   const setActiveModal = useGameStore((state) => state.setActiveModal);
+  const gameMode = useGameStore((state) => state.gameMode);
   const gamePhase = useGameStore((state) => state.gamePhase);
   const matchTimeRemaining = useGameStore((state) => state.matchTimeRemaining);
   const countdownSeconds = useGameStore((state) => state.countdownSeconds);
@@ -37,6 +45,15 @@ export const GameHUD: React.FC = () => {
   const serverStatus = useGameStore((state) => state.serverStatus);
   const settings = useGameStore((state) => state.settings);
   const updateSettings = useGameStore((state) => state.updateSettings);
+
+  // Multiplayer store selectors
+  const multiplayerRoom = useGameStore((state) => state.multiplayerRoom);
+  const remotePlayers = useGameStore((state) => state.remotePlayers);
+  const isSpectating = useGameStore((state) => state.isSpectating);
+  const spectateTargetId = useGameStore((state) => state.spectateTargetId);
+  const setSpectateTargetId = useGameStore((state) => state.setSpectateTargetId);
+  const isHost = useGameStore((state) => state.isHost);
+  const multiplayerResults = useGameStore((state) => state.multiplayerResults);
 
   // FPS Counter
   const [fps, setFps] = useState(60);
@@ -70,16 +87,44 @@ export const GameHUD: React.FC = () => {
   };
 
   const handleRestart = () => {
-    gameEngine.startNewMatch();
-    setScreen('playing');
+    if (gameMode === 'multiplayer') {
+      multiplayerService.requestRematch();
+    } else {
+      gameEngine.startNewMatch();
+      setScreen('playing');
+    }
   };
 
   const handleExitToMenu = () => {
-    gameEngine.cleanup();
-    setScreen('landing');
+    if (gameMode === 'multiplayer') {
+      multiplayerService.leaveRoom();
+    } else {
+      gameEngine.cleanup();
+      setScreen('landing');
+    }
   };
 
-  if (screen === 'landing') return null;
+  // Spectator alive targets
+  const aliveContestants = Object.values(remotePlayers).filter((p) => p.status === 'alive');
+  const currentSpectateTarget = aliveContestants.find((p) => p.id === spectateTargetId) || aliveContestants[0];
+
+  const handleCycleSpectate = (direction: 'next' | 'prev') => {
+    if (aliveContestants.length === 0) return;
+    const currentIndex = aliveContestants.findIndex((p) => p.id === currentSpectateTarget?.id);
+    let nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
+    if (nextIndex >= aliveContestants.length) nextIndex = 0;
+    if (nextIndex < 0) nextIndex = aliveContestants.length - 1;
+    setSpectateTargetId(aliveContestants[nextIndex].id);
+  };
+
+  // Alive & eliminated counts for multiplayer
+  const isMeAlive = gamePhase !== 'PLAYER_ELIMINATED';
+  const remoteAlive = Object.values(remotePlayers).filter((p) => p.status === 'alive').length;
+  const totalAlive = (isMeAlive ? 1 : 0) + remoteAlive;
+  const remoteElim = Object.values(remotePlayers).filter((p) => p.status === 'eliminated').length;
+  const totalElim = (isMeAlive ? 0 : 1) + remoteElim;
+
+  if (screen === 'landing' || screen === 'lobby') return null;
 
   return (
     <>
@@ -100,7 +145,7 @@ export const GameHUD: React.FC = () => {
 
       {/* 2. Top HUD Bar */}
       <div className="absolute top-0 left-0 right-0 p-4 pointer-events-none select-none z-30 flex items-start justify-between">
-        {/* Left: Player Profile & Stamina Bar */}
+        {/* Left: Player Profile, Stamina Bar, and Multiplayer Roster */}
         <div className="flex flex-col gap-2 pointer-events-auto">
           <div className="flex items-center gap-2.5 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3.5 py-1.5 rounded-xl shadow-lg">
             <div className="w-7 h-7 rounded-lg bg-red-600 font-mono font-black text-xs text-black flex items-center justify-center">
@@ -110,10 +155,20 @@ export const GameHUD: React.FC = () => {
               <span className="text-xs font-bold text-white leading-tight font-mono">{playerName}</span>
               <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                TRIAL ACTIVE
+                {gameMode === 'multiplayer' ? `MATCH • ROOM #${multiplayerRoom?.room_code || ''}` : 'SINGLE PLAYER TRIAL'}
               </span>
             </div>
           </div>
+
+          {/* Multiplayer Alive / Eliminated Counter Badge */}
+          {gameMode === 'multiplayer' && (
+            <div className="flex items-center gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg w-max text-xs font-mono">
+              <Users className="w-3.5 h-3.5 text-neutral-400" />
+              <span className="text-emerald-400 font-bold">{totalAlive} ALIVE</span>
+              <span className="text-neutral-600">•</span>
+              <span className="text-red-400 font-bold">{totalElim} ELIMINATED</span>
+            </div>
+          )}
 
           {/* Stamina Bar */}
           <div className="w-48 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md p-2 rounded-xl shadow-lg">
@@ -182,15 +237,27 @@ export const GameHUD: React.FC = () => {
               </>
             ) : gamePhase === 'RED_LIGHT' ? (
               (() => {
-                const isTurning = (performance.now() - redLightTurnStartTime) < 1350;
+                const isTurning = performance.now() - redLightTurnStartTime < 1350;
                 return (
                   <>
-                    <AlertTriangle className={`w-6 h-6 ${isTurning ? 'text-amber-400 animate-spin' : 'text-red-400 animate-bounce'}`} />
+                    <AlertTriangle
+                      className={`w-6 h-6 ${
+                        isTurning ? 'text-amber-400 animate-spin' : 'text-red-400 animate-bounce'
+                      }`}
+                    />
                     <div className="flex flex-col items-center">
-                      <span className={`text-xl sm:text-2xl font-black font-mono tracking-wider ${isTurning ? 'text-amber-300' : 'text-red-300'}`}>
+                      <span
+                        className={`text-xl sm:text-2xl font-black font-mono tracking-wider ${
+                          isTurning ? 'text-amber-300' : 'text-red-300'
+                        }`}
+                      >
                         {isTurning ? 'DOLL TURNING... FREEZE!' : 'RED LIGHT'}
                       </span>
-                      <span className={`text-[10px] tracking-widest font-mono uppercase font-bold ${isTurning ? 'text-amber-400' : 'text-red-400'}`}>
+                      <span
+                        className={`text-[10px] tracking-widest font-mono uppercase font-bold ${
+                          isTurning ? 'text-amber-400' : 'text-red-400'
+                        }`}
+                      >
                         {isTurning ? 'ROTATING 180° • STOP ALL MOTION' : 'DOLL EYES LOCKED • SURVEILLANCE ACTIVE'}
                       </span>
                     </div>
@@ -248,9 +315,7 @@ export const GameHUD: React.FC = () => {
                 <Gauge className="w-3 h-3 text-blue-400" /> Speed
               </span>
               <div className="flex items-baseline gap-1">
-                <span className="text-lg font-black font-mono text-neutral-200">
-                  {speed.toFixed(1)}
-                </span>
+                <span className="text-lg font-black font-mono text-neutral-200">{speed.toFixed(1)}</span>
                 <span className="text-[10px] font-mono text-neutral-500">m/s</span>
               </div>
             </div>
@@ -291,8 +356,54 @@ export const GameHUD: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. PLAYER ELIMINATED MODAL OVERLAY */}
-      {gamePhase === 'PLAYER_ELIMINATED' && (
+      {/* 3. MULTIPLAYER SPECTATOR BAR OVERLAY (Non-blocking) */}
+      {gameMode === 'multiplayer' && isSpectating && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-neutral-950/90 border border-red-500/60 rounded-2xl p-4 shadow-2xl backdrop-blur-md flex flex-wrap items-center justify-between gap-4 max-w-lg w-[90%] text-neutral-100">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/50 text-red-400 flex items-center justify-center">
+              <Eye className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-widest text-red-400 font-bold block">
+                YOU WERE ELIMINATED • SPECTATING
+              </span>
+              <span className="text-sm font-bold text-white flex items-center gap-2">
+                {currentSpectateTarget ? `${currentSpectateTarget.name} (#${currentSpectateTarget.number})` : 'All Survivors Finished'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {aliveContestants.length > 1 && (
+              <>
+                <button
+                  onClick={() => handleCycleSpectate('prev')}
+                  className="p-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-neutral-300"
+                  title="Previous Survivor"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => handleCycleSpectate('next')}
+                  className="p-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-neutral-300"
+                  title="Next Survivor"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
+            <button
+              onClick={handleExitToMenu}
+              className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold rounded-lg text-neutral-300"
+            >
+              Exit
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 4. SINGLEPLAYER PLAYER ELIMINATED MODAL */}
+      {gameMode === 'singleplayer' && gamePhase === 'PLAYER_ELIMINATED' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
           <div className="relative w-full max-w-md bg-neutral-900 border-2 border-red-600 rounded-3xl p-6 text-center shadow-[0_0_70px_rgba(239,68,68,0.5)]">
             <div className="w-16 h-16 rounded-2xl bg-red-600/20 border border-red-500/50 text-red-500 flex items-center justify-center mx-auto mb-3 animate-pulse">
@@ -302,14 +413,11 @@ export const GameHUD: React.FC = () => {
             <span className="text-xs font-mono uppercase tracking-widest text-red-500 font-black">
               SURVEILLANCE VIOLATION
             </span>
-            <h2 className="text-3xl font-black uppercase text-white mt-0.5 tracking-tight">
-              ELIMINATED
-            </h2>
+            <h2 className="text-3xl font-black uppercase text-white mt-0.5 tracking-tight">ELIMINATED</h2>
             <p className="text-xs text-red-300 mt-1.5 px-2 font-mono">
               {eliminationReason || 'Movement was detected during the active Red Light phase.'}
             </p>
 
-            {/* Match Statistics Card */}
             {matchStats && (
               <div className="mt-4 p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-2xl text-left grid grid-cols-2 gap-2 text-xs font-mono">
                 <div className="p-2 bg-neutral-900 rounded-lg">
@@ -351,8 +459,8 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* 4. PLAYER WON / SAFE ZONE MODAL OVERLAY */}
-      {gamePhase === 'PLAYER_WON' && (
+      {/* 5. SINGLEPLAYER PLAYER WON MODAL */}
+      {gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
           <div className="relative w-full max-w-md bg-neutral-900 border-2 border-emerald-500 rounded-3xl p-6 text-center shadow-[0_0_70px_rgba(16,185,129,0.5)]">
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-400 flex items-center justify-center mx-auto mb-3 animate-bounce">
@@ -362,34 +470,10 @@ export const GameHUD: React.FC = () => {
             <span className="text-xs font-mono uppercase tracking-widest text-emerald-400 font-black">
               SAFE ZONE SECURED
             </span>
-            <h2 className="text-3xl font-black uppercase text-white mt-0.5 tracking-tight">
-              TRIAL 1 SURVIVED!
-            </h2>
+            <h2 className="text-3xl font-black uppercase text-white mt-0.5 tracking-tight">TRIAL 1 SURVIVED!</h2>
             <p className="text-xs text-neutral-300 mt-1 px-2 font-mono">
-              Contestant #{String(playerNumber).padStart(3, '0')} has crossed the finish line safely before time expired.
+              Contestant #{String(playerNumber).padStart(3, '0')} crossed the finish line safely before time expired.
             </p>
-
-            {/* Victory Match Statistics Card */}
-            {matchStats && (
-              <div className="mt-4 p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-2xl text-left grid grid-cols-2 gap-2 text-xs font-mono">
-                <div className="p-2 bg-neutral-900 rounded-lg">
-                  <span className="text-[10px] text-neutral-500 block uppercase">Completion Time</span>
-                  <span className="font-bold text-emerald-400 text-sm">{formatTime(matchStats.elapsedSeconds)}</span>
-                </div>
-                <div className="p-2 bg-neutral-900 rounded-lg">
-                  <span className="text-[10px] text-neutral-500 block uppercase">Average Velocity</span>
-                  <span className="font-bold text-white text-sm">{matchStats.averageSpeed.toFixed(1)} m/s</span>
-                </div>
-                <div className="p-2 bg-neutral-900 rounded-lg">
-                  <span className="text-[10px] text-neutral-500 block uppercase">Peak Sprint</span>
-                  <span className="font-bold text-blue-400 text-sm">{matchStats.peakSpeed.toFixed(1)} m/s</span>
-                </div>
-                <div className="p-2 bg-neutral-900 rounded-lg">
-                  <span className="text-[10px] text-neutral-500 block uppercase">Phases Conquered</span>
-                  <span className="font-bold text-amber-400 text-sm">{matchStats.greenPhasesSurvived}</span>
-                </div>
-              </div>
-            )}
 
             <div className="mt-5 flex flex-col gap-2.5">
               <button
@@ -411,51 +495,93 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* 5. TIME UP MODAL OVERLAY */}
-      {gamePhase === 'TIME_UP' && (
+      {/* 6. MULTIPLAYER FINAL RESULTS & LEADERBOARD MODAL */}
+      {(gamePhase === 'MATCH_OVER' || activeModal === 'multiplayerResults') && multiplayerResults && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
-          <div className="relative w-full max-w-md bg-neutral-900 border-2 border-amber-600 rounded-3xl p-6 text-center shadow-[0_0_70px_rgba(245,158,11,0.5)]">
-            <div className="w-16 h-16 rounded-2xl bg-amber-600/20 border border-amber-500/50 text-amber-500 flex items-center justify-center mx-auto mb-3 animate-pulse">
-              <Timer className="w-9 h-9" />
+          <div className="relative w-full max-w-lg bg-neutral-900 border-2 border-neutral-700 rounded-3xl p-6 shadow-2xl text-neutral-100 flex flex-col max-h-[85vh]">
+            <div className="text-center mb-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto mb-2">
+                <Trophy className="w-6 h-6" />
+              </div>
+              <span className="text-xs font-mono uppercase tracking-widest text-amber-400 font-bold">
+                TRIAL COMPLETED
+              </span>
+              <h2 className="text-2xl font-black uppercase text-white mt-0.5 tracking-tight">MATCH RESULTS</h2>
+              <p className="text-xs text-neutral-400 font-mono">
+                {multiplayerResults.winners_count} Survivors &bull; {multiplayerResults.eliminated_count} Eliminated
+              </p>
             </div>
 
-            <span className="text-xs font-mono uppercase tracking-widest text-amber-500 font-black">
-              MATCH TERMINATED
-            </span>
-            <h2 className="text-3xl font-black uppercase text-white mt-0.5 tracking-tight">
-              TIME EXPIRED
-            </h2>
-            <p className="text-xs text-neutral-300 mt-1.5 px-2 font-mono">
-              The five-minute match window expired before you crossed the safe zone finish line.
-            </p>
+            {/* Leaderboard Roster */}
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1 mb-4">
+              {multiplayerResults.leaderboard.map((entry, index) => {
+                const isFinisher = entry.status === 'finished';
+                return (
+                  <div
+                    key={entry.player_id || index}
+                    className={`flex items-center justify-between p-3 rounded-xl border ${
+                      isFinisher
+                        ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
+                        : 'bg-neutral-950/50 border-neutral-800 text-neutral-400'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-bold text-xs ${
+                          isFinisher ? 'bg-emerald-500 text-black' : 'bg-neutral-800 text-neutral-400'
+                        }`}
+                      >
+                        {isFinisher ? `#${entry.rank}` : '✕'}
+                      </div>
+                      <div>
+                        <span className="text-sm font-semibold text-white block">
+                          {entry.name} <span className="text-xs text-neutral-400 font-mono">#{entry.number}</span>
+                        </span>
+                        <span className="text-[10px] text-neutral-400 block font-mono capitalize">
+                          {isFinisher ? `Finished in ${entry.finish_time}s` : entry.elimination_reason || 'Eliminated'}
+                        </span>
+                      </div>
+                    </div>
 
-            <div className="mt-5 flex flex-col gap-2.5">
-              <button
-                onClick={handleRestart}
-                className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Retry Match</span>
-              </button>
+                    <span
+                      className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
+                        isFinisher ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+                      }`}
+                    >
+                      {isFinisher ? 'SURVIVED' : 'ELIMINATED'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
 
+            {/* Rematch / Lobby Controls */}
+            <div className="flex flex-col gap-2 pt-2 border-t border-neutral-800">
+              {isHost && (
+                <button
+                  onClick={handleRestart}
+                  className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-red-950/40"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Start Rematch / Return Room to Lobby</span>
+                </button>
+              )}
               <button
                 onClick={handleExitToMenu}
-                className="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all"
+                className="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-300 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer"
               >
-                Return to Lobby
+                Leave Room & Return to Menu
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 6. Pause Menu Overlay */}
+      {/* 7. Pause Menu Overlay */}
       {screen === 'paused' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
           <div className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl p-6 text-neutral-100 shadow-2xl text-center">
-            <span className="text-xs font-mono text-red-500 uppercase tracking-widest font-bold">
-              MATCH PAUSED
-            </span>
+            <span className="text-xs font-mono text-red-500 uppercase tracking-widest font-bold">MATCH PAUSED</span>
             <h3 className="text-2xl font-black uppercase text-white mt-1 mb-6">Game Options</h3>
 
             <div className="space-y-3">
@@ -467,13 +593,15 @@ export const GameHUD: React.FC = () => {
                 <span>Resume Game</span>
               </button>
 
-              <button
-                onClick={handleRestart}
-                className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-all flex items-center justify-center gap-2"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Restart Trial</span>
-              </button>
+              {gameMode === 'singleplayer' && (
+                <button
+                  onClick={handleRestart}
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-all flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Restart Trial</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setActiveModal('settings')}

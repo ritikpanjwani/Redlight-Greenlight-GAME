@@ -1,0 +1,142 @@
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any, Tuple
+from enum import Enum
+
+
+class WebSocketAction(str, Enum):
+    # Core Heartbeat
+    PING = "PING"
+    PONG = "PONG"
+    ERROR = "ERROR"
+
+    # Lobby & Room Management
+    CREATE_ROOM = "CREATE_ROOM"
+    JOIN_ROOM = "JOIN_ROOM"
+    LEAVE_ROOM = "LEAVE_ROOM"
+    SET_READY = "SET_READY"
+    START_MATCH = "START_MATCH"
+
+    # Room Events (Server -> Client)
+    ROOM_JOINED = "ROOM_JOINED"
+    ROOM_STATE_UPDATE = "ROOM_STATE_UPDATE"
+    PLAYER_JOINED = "PLAYER_JOINED"
+    PLAYER_LEFT = "PLAYER_LEFT"
+    HOST_CHANGED = "HOST_CHANGED"
+
+    # Match Events
+    MATCH_STARTING = "MATCH_STARTING"
+    MATCH_PHASE_CHANGE = "MATCH_PHASE_CHANGE"
+    PLAYER_UPDATE = "PLAYER_UPDATE"
+    PLAYER_SNAPSHOTS = "PLAYER_SNAPSHOTS"
+    PLAYER_ELIMINATED = "PLAYER_ELIMINATED"
+    PLAYER_FINISHED = "PLAYER_FINISHED"
+    MATCH_ENDED = "MATCH_ENDED"
+    ROOM_RESET = "ROOM_RESET"
+
+
+class PlayerStatus(str, Enum):
+    WAITING = "waiting"
+    ALIVE = "alive"
+    ELIMINATED = "eliminated"
+    FINISHED = "finished"
+
+
+class RoomStatus(str, Enum):
+    LOBBY = "lobby"
+    COUNTDOWN = "countdown"
+    IN_PROGRESS = "in_progress"
+    FINISHED = "finished"
+
+
+class PlayerSummary(BaseModel):
+    id: str
+    name: str
+    number: int
+    is_host: bool = False
+    is_ready: bool = False
+    status: PlayerStatus = PlayerStatus.WAITING
+    finish_rank: Optional[int] = None
+    finish_time: Optional[float] = None
+    elimination_reason: Optional[str] = None
+
+
+class RoomStateUpdate(BaseModel):
+    room_code: str
+    host_id: str
+    status: RoomStatus
+    players: List[PlayerSummary]
+    max_players: int = 12
+    match_time_remaining: float = 300.0
+    game_phase: str = "WAITING"
+
+
+class PlayerTransformPayload(BaseModel):
+    position: Tuple[float, float, float]
+    rotation: float
+    speed: float = 0.0
+    is_moving: bool = False
+    is_running: bool = False
+    is_jumping: bool = False
+    is_grounded: bool = True
+    timestamp: float = 0.0
+    sequence: int = 0
+
+
+class PlayerSnapshotItem(BaseModel):
+    id: str
+    name: str
+    number: int
+    position: Tuple[float, float, float]
+    rotation: float
+    speed: float
+    is_moving: bool
+    is_running: bool
+    is_jumping: bool
+    status: PlayerStatus
+    finish_rank: Optional[int] = None
+
+
+class MatchPhaseChangePayload(BaseModel):
+    phase: str  # "GREEN_LIGHT" | "RED_LIGHT"
+    duration: float
+    phrase_index: int = 1  # 1 (Line 1 tempo locked) | 2 (Line 2 randomized)
+    playback_rate: float = 1.0
+    turn_duration: float = 1.35
+    grace_period: float = 0.15
+    server_time: float
+
+
+class PlayerEliminatedPayload(BaseModel):
+    player_id: str
+    player_name: str
+    player_number: int
+    reason: str
+    alive_count: int
+    eliminated_count: int
+
+
+class PlayerFinishedPayload(BaseModel):
+    player_id: str
+    player_name: str
+    player_number: int
+    rank: int
+    finish_time: float
+    alive_count: int
+    eliminated_count: int
+
+
+class LeaderboardEntry(BaseModel):
+    rank: Optional[int] = None
+    player_id: str
+    name: str
+    number: int
+    status: PlayerStatus
+    finish_time: Optional[float] = None
+    elimination_reason: Optional[str] = None
+
+
+class MatchEndedPayload(BaseModel):
+    reason: str  # "ALL_RESOLVED" | "TIME_EXPIRED"
+    leaderboard: List[LeaderboardEntry]
+    winners_count: int
+    eliminated_count: int

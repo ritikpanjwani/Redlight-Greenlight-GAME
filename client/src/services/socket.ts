@@ -88,6 +88,30 @@ class GameSocketClient {
     }
   }
 
+  public async ensureConnected(): Promise<void> {
+    if (this._connected && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      return;
+    }
+    this.connect();
+    return new Promise((resolve) => {
+      if (this._connected && this.ws?.readyState === WebSocket.OPEN) {
+        resolve();
+        return;
+      }
+      const check = window.setInterval(() => {
+        if (this._connected && this.ws?.readyState === WebSocket.OPEN) {
+          clearInterval(check);
+          resolve();
+        }
+      }, 50);
+      // Timeout after 3s
+      window.setTimeout(() => {
+        clearInterval(check);
+        resolve();
+      }, 3000);
+    });
+  }
+
   public subscribe(handler: MessageHandler): () => void {
     this.messageHandlers.add(handler);
     return () => {

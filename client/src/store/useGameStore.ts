@@ -1,12 +1,16 @@
 import { create } from 'zustand';
 import type {
   GameScreen,
+  GameMode,
   GamePhase,
   ActiveModal,
   GraphicsQuality,
   GameSettings,
   ServerStatus,
   MatchStats,
+  MultiplayerRoomState,
+  RemotePlayerState,
+  MultiplayerMatchResults,
 } from '../types';
 import { soundManager } from '../game-logic/audioManager';
 
@@ -91,19 +95,41 @@ interface GameState {
   // Server & Network
   serverStatus: ServerStatus;
   setServerStatus: (status: Partial<ServerStatus>) => void;
+
+  // Multiplayer (Phase 3)
+  gameMode: GameMode;
+  setGameMode: (mode: GameMode) => void;
+  myPlayerId: string | null;
+  setMyPlayerId: (id: string | null) => void;
+  isHost: boolean;
+  setIsHost: (isHost: boolean) => void;
+  multiplayerRoom: MultiplayerRoomState | null;
+  setMultiplayerRoom: (room: MultiplayerRoomState | null) => void;
+  remotePlayers: Record<string, RemotePlayerState>;
+  setRemotePlayers: (
+    players:
+      | Record<string, RemotePlayerState>
+      | ((prev: Record<string, RemotePlayerState>) => Record<string, RemotePlayerState>)
+  ) => void;
+  isSpectating: boolean;
+  setIsSpectating: (spectating: boolean) => void;
+  spectateTargetId: string | null;
+  setSpectateTargetId: (id: string | null) => void;
+  multiplayerResults: MultiplayerMatchResults | null;
+  setMultiplayerResults: (results: MultiplayerMatchResults | null) => void;
 }
 
 const defaultSettings: GameSettings = {
   graphicsQuality: 'high',
   shadows: true,
-  pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  pixelRatio: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1,
   mouseSensitivity: 1.0,
   invertY: false,
   masterVolume: 80,
   sfxVolume: 85,
   musicVolume: 60,
   showFps: true,
-  touchControls: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
+  touchControls: typeof window !== 'undefined' ? ('ontouchstart' in window || navigator.maxTouchPoints > 0) : false,
 };
 
 export const useGameStore = create<GameState>((set) => ({
@@ -237,4 +263,25 @@ export const useGameStore = create<GameState>((set) => ({
     set((state) => ({
       serverStatus: { ...state.serverStatus, ...status },
     })),
+
+  // Multiplayer (Phase 3)
+  gameMode: 'singleplayer',
+  setGameMode: (gameMode) => set({ gameMode }),
+  myPlayerId: null,
+  setMyPlayerId: (myPlayerId) => set({ myPlayerId }),
+  isHost: false,
+  setIsHost: (isHost) => set({ isHost }),
+  multiplayerRoom: null,
+  setMultiplayerRoom: (multiplayerRoom) => set({ multiplayerRoom }),
+  remotePlayers: {},
+  setRemotePlayers: (val) =>
+    set((state) => ({
+      remotePlayers: typeof val === 'function' ? val(state.remotePlayers) : val,
+    })),
+  isSpectating: false,
+  setIsSpectating: (isSpectating) => set({ isSpectating }),
+  spectateTargetId: null,
+  setSpectateTargetId: (spectateTargetId) => set({ spectateTargetId }),
+  multiplayerResults: null,
+  setMultiplayerResults: (multiplayerResults) => set({ multiplayerResults }),
 }));

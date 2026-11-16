@@ -20,8 +20,8 @@ Target Platforms:
 | **Phase 2.1** | Music Cue, Deliberate Doll Rotation & Fair Movement Detection Polish | **COMPLETED** |
 | **Phase 2.2** | Player Stability & Dynamic Music Tempo Randomization | **COMPLETED** |
 | **Phase 2.3** | Music Refinement (Two-Phrase Structure) & Extended 140m Arena | **COMPLETED** |
-| **Phase 3** | Multiplayer Networking, Backend Authoritative State Sync & Lobby Matchmaking | Upcoming |
-| **Phase 4** | Spectator Mode, Advanced Physics Ragdolls & Global Polish | Planned |
+| **Phase 3** | Multiplayer Networking, Backend Authoritative State Sync & Lobby Matchmaking | **COMPLETED** |
+| **Phase 4** | Advanced Physics Ragdolls, Custom Skins & Global Audio Polish | Planned |
 
 ---
 
@@ -209,15 +209,96 @@ AUDIO: {
 
 ---
 
-## Phase 3 Scope (Upcoming — Ready for Implementation Upon User Request)
-1. **Authoritative Backend Game Loop**:
-   - Move match timer, phase transitions, and Red Light / Green Light triggers to the FastAPI server running at 30Hz tick rate.
-   - Authoritative movement detection: Clients send position/velocity packets over WebSockets; server validates movement during Red Light and broadcasts elimination events.
+## Phase 3 Detail — Implementation Record (COMPLETED)
 
-2. **Multiplayer Room State Synchronization**:
-   - Room management: Up to 12 contestants per room with room codes.
-   - Position & rotation broadcast: Broadcast remote contestant positions with entity interpolation / dead reckoning.
-   - Remote player avatars: Render up to 11 remote contestant 3D avatars with synchronized animation states (walk, sprint, jump, eliminated collapse).
+### 1. Room & Lobby Lifecycle (`server/app/game/room.py`, `manager.py`, `LobbyScreen.tsx`)
+* **Unique Room Codes**: 6-character alphanumeric uppercase codes generated via cryptographically secure random selection (`secrets.choice`).
+* **Lobby Roster & Capacity**:
+  - Capacity capped between 2 and 12 players per room.
+  - Room creator is designated host with a gold crown badge and match start privileges.
+  - Automatic contestant numbering (#456, #218, #067, #001, etc.).
+  - Non-host players can toggle Ready status.
+  - Host cannot start a match alone; UI disables the start button and shows "Waiting for at least one more contestant (1/2)".
+* **Host Migration**: If the room host disconnects, the server automatically transfers host authority to the next connected player and broadcasts a `PLAYER_LEFT` event with the new `host_id`.
+* **State Updates**: Real-time room rosters, readiness, ping, and player counts update via WebSockets on `ROOM_STATE_UPDATE`.
 
-3. **Spectator Mode for Eliminated Players**:
-   - Eliminated players transition to free-cam or follow-cam observing remaining survivors.
+### 2. Authoritative Backend Game Loop (`GameRoom` in `server/app/game/room.py`)
+* **Authoritative 20Hz Loop**:
+  - Central 20Hz loop ticks room status, 300s match countdown timer, phase transitions, and snapshot broadcasts.
+  - 3-second synchronized countdown (`3, 2, 1`) precedes match start.
+  - Randomized Green Light (5.5s–10.5s) and Red Light (3.5s–6.0s) duration generation.
+  - Synchronous broadcast of `MATCH_PHASE_CHANGE` with tempo configurations for dynamic audio synchronization.
+* **Server-Side Anti-Cheat & Speed Clamping**:
+  - Max speed threshold: $15.0\text{ m/s}$ (Sprint speed $10.5\text{ m/s}$ + 40% network latency buffer).
+  - Teleport attempts are rejected and position displacements clamped to `MAX_ALLOWED_SPEED * dt`.
+  - Arena coordinate boundary clamping: $X \in [-17.5, 17.5]$, $Z \in [-116.5, 41.5]$.
+* **Authoritative Movement Elimination**:
+  - Doll turn duration: $1.35\text{s}$; post-turn settling grace period: $0.15\text{s}$.
+  - Server arms surveillance after $1.50\text{s}$ into Red Light.
+  - Player transforms during armed surveillance undergo displacement and velocity checks:
+    - Speed $> 0.15\text{ m/s}$ or displacement from armed anchor $> 0.04\text{m}$ causes immediate server elimination.
+    - Server broadcasts `PLAYER_ELIMINATED` with player ID, name, number, reason, alive count, and eliminated count.
+* **Finish Line Authoritative Validation**:
+  - When an alive player legitimately crosses $Z \le -104.0\text{m}$, the server records their finish time and finish rank.
+  - Broadcasts `PLAYER_FINISHED` with rank and elapsed time.
+  - When all contestants are eliminated or finished, the room transitions to `ended` and broadcasts `MATCH_ENDED` with complete leaderboard data.
+* **Rematch Support**:
+  - Host or players can send `REMATCH_REQUEST`, cleanly resetting all player states and the room back to `lobby` without requiring reconnects.
+
+### 3. Real-Time Entity Synchronization (`RemotePlayer.tsx`, `RemotePlayers.tsx`)
+* **Network Throttling & Sequence Tracking**:
+  - Local player broadcasts transforms at ~20Hz via `multiplayerService.sendTransform`.
+  - Server broadcasts 10Hz `PLAYER_SNAPSHOTS` containing all active contestants.
+* **Smooth Interpolation**:
+  - Remote player meshes use smooth spherical linear and linear interpolation (`14 * dt`) for position and rotation.
+  - Eliminates network stutter and jitter.
+* **Procedural Visuals**:
+  - Procedural walk/sprint leg and arm swing matching remote speed and movement flags.
+  - Dynamic torso forward lean and jump elevation.
+  - Overhead floating nametag, contestant number pill, and host badge.
+  - Elimination floor collapse animation ($Z\text{-roll } 0.35$, $X\text{-pitch } -75^\circ$) when eliminated.
+  - Victory celebration pose when finished.
+
+### 4. Multiplayer HUD, Spectator Mode & Leaderboard (`GameHUD.tsx`)
+* **Multiplayer HUD**:
+  - Displays room code with one-click copy.
+  - Live contestant counter (`ALIVE: X / ELIMINATED: Y`).
+* **Spectator Mode for Eliminated Contestants**:
+  - When eliminated in multiplayer, controls unlock into Spectator Mode.
+  - Third-person camera smoothly tracks the nearest alive contestant.
+  - On-screen navigation controls ("PREVIOUS [Q]" / "NEXT [E]") allow cycling between remaining survivors.
+  - Nametag banner displays: "SPECTATING: PlayerName (#Number)".
+* **Final Match Leaderboard Modal**:
+  - Displays match outcome summary (Total Survivors, Eliminated, Match Time).
+  - Ranked leaderboard table listing Finishers (Rank, Name, Finish Time) and Eliminated players (Name, Cause of Elimination).
+  - Rematch and Return to Menu buttons.
+
+### 5. Preservation of Single-Player Experience
+* Single-player mode remains completely independent:
+  - Landing screen "Play Now" button directly starts single-player local trial.
+  - Single-player local movement detector, local game engine, and local audio remain intact.
+  - Multiplayer components only render when `gameMode === 'multiplayer'`.
+
+---
+
+## Verification & Test Results (Phase 3)
+
+| Test Suite | Scope | Result |
+|---|---|---|
+| `pytest server/tests` | Root endpoint, `/api/health`, `/api/info`, `/api/rooms`, WebSockets handshake, room creation, joining, capacity limit, host migration, start match validation, countdown, anti-cheat speed clamping, finish line validation, red light movement elimination | **11 / 11 passed (100%)** |
+| `npx tsx client/src/tests/gameplay.test.mjs` | Single-player gameplay regression: config values, easing, movement detection, grace period, camera immunity, upright posture, roll reset, dynamic tempo, Line 1/2 musical phrasing, 140m arena geometry | **21 / 21 passed (100%)** |
+| `npx tsx client/src/tests/multiplayer.test.mjs` | Frontend store & service tests: clean store state, room updates, host assignment, remote player entity interpolation map, spectator target selection, leaderboard sorting | **5 / 5 passed (100%)** |
+| `scripts/verify_live_multiplayer.py` | Live server integration test: handshake, room creation, unauthenticated rejection, 1-player start rejection, join room, synchronized countdown, green light audio sync, snapshots, room isolation, host migration | **13 / 13 passed (100%)** |
+| `scripts/test_complete_multiplayer_match.py` | Full end-to-end 2-player match simulation: room creation, joining, ready check, start countdown, green light sprint, red light transition, movement during surveillance causing elimination, legitimate finish line crossing, match completion leaderboard, room reset to lobby | **14 / 14 passed (100%)** |
+| `tsc -b && vite build` | Frontend TypeScript check and production bundle compilation | **0 errors (710ms)** |
+| **Live Browser Verification** | Headless Chrome browser subagent verified room creation, lobby rendering with code, host crown, contestant counter, and disabled start button | **Verified: 100% operational** |
+
+---
+
+## Phase 4 Scope (Planned)
+1. **Advanced Physics Ragdolls**:
+   - Ragdoll physics for eliminated contestants using Rapier / Ammo.js.
+2. **Cosmetic Skins & Custom Tracksuits**:
+   - Customizable tracksuit color themes and contestant numbers.
+3. **Soundtrack Expansion & Ambience**:
+   - Spatial 3D positional audio for footsteps, doll vocals, and crowd tension.

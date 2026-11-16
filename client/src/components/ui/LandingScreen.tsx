@@ -52,6 +52,7 @@ export const LandingScreen: React.FC = () => {
   }, [setServerStatus]);
 
   const handleStartGame = () => {
+    useGameStore.getState().setGameMode('singleplayer');
     setScreen('playing');
     gameEngine.startNewMatch();
   };

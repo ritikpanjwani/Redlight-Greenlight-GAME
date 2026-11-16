@@ -1,0 +1,272 @@
+import React, { useState } from 'react';
+import { useGameStore } from '../../store/useGameStore';
+import { multiplayerService } from '../../services/multiplayerService';
+import {
+  Users,
+  Copy,
+  Check,
+  Shield,
+  Play,
+  LogOut,
+  Sparkles,
+  Wifi,
+  Clock,
+  CircleCheck,
+  CircleAlert,
+  Loader2,
+} from 'lucide-react';
+
+export const LobbyScreen: React.FC = () => {
+  const multiplayerRoom = useGameStore((state) => state.multiplayerRoom);
+  const myPlayerId = useGameStore((state) => state.myPlayerId);
+  const isHost = useGameStore((state) => state.isHost);
+  const serverStatus = useGameStore((state) => state.serverStatus);
+
+  const [copied, setCopied] = useState(false);
+  const [starting, setStarting] = useState(false);
+
+  if (!multiplayerRoom) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-neutral-950 text-neutral-300">
+        <Loader2 className="w-10 h-10 animate-spin text-red-500 mb-4" />
+        <p className="text-lg">Synchronizing room state...</p>
+      </div>
+    );
+  }
+
+  const roomCode = multiplayerRoom.room_code;
+  const players = multiplayerRoom.players || [];
+  const myPlayer = players.find((p) => p.id === myPlayerId);
+  const isReady = myPlayer?.is_ready || false;
+  const canStart = isHost && players.length >= 2;
+
+  const handleCopyCode = () => {
+    navigator.clipboard.writeText(roomCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleToggleReady = () => {
+    multiplayerService.setReady(!isReady);
+  };
+
+  const handleStartMatch = () => {
+    if (!canStart) return;
+    setStarting(true);
+    multiplayerService.startMatch();
+  };
+
+  const handleLeaveRoom = () => {
+    multiplayerService.leaveRoom();
+  };
+
+  return (
+    <div className="relative flex flex-col items-center justify-between min-h-screen w-full bg-gradient-to-b from-neutral-950 via-neutral-900 to-black text-neutral-100 p-4 md:p-8 select-none">
+      {/* Background Ambience */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-red-950/20 via-transparent to-black pointer-events-none" />
+
+      {/* Top Bar: Room Code & Server Connection Status */}
+      <header className="relative z-10 w-full max-w-5xl flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-500 font-black">
+            LS
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-wider text-neutral-100 flex items-center gap-2">
+              CONTESTANT LOBBY
+              <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-400 font-mono">
+                ROOM #{roomCode}
+              </span>
+            </h1>
+            <p className="text-xs text-neutral-400">All players must prepare for synchronization</p>
+          </div>
+        </div>
+
+        {/* Room Code Card with Copy */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center bg-neutral-900 border border-neutral-700 rounded-xl px-4 py-2 gap-3 shadow-inner">
+            <span className="text-xs uppercase tracking-widest text-neutral-400 font-mono">Room Code:</span>
+            <span className="text-lg font-black tracking-widest font-mono text-emerald-400">{roomCode}</span>
+            <button
+              onClick={handleCopyCode}
+              title="Copy Room Code"
+              className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 transition-colors flex items-center gap-1 text-xs"
+            >
+              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+              <span>{copied ? 'Copied!' : 'Copy'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-neutral-400 bg-neutral-900/60 border border-neutral-800 px-3 py-2 rounded-xl">
+            <Wifi className={`w-3.5 h-3.5 ${serverStatus.connected ? 'text-emerald-500' : 'text-amber-500'}`} />
+            <span>{serverStatus.pingMs}ms</span>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Area: Roster & Room Information */}
+      <main className="relative z-10 w-full max-w-5xl flex-1 flex flex-col md:flex-row gap-6 my-6 items-stretch">
+        {/* Contestants Grid */}
+        <div className="flex-1 bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6 backdrop-blur-md flex flex-col shadow-xl">
+          <div className="flex items-center justify-between border-b border-neutral-800 pb-3 mb-4">
+            <div className="flex items-center gap-2">
+              <Users className="w-5 h-5 text-red-500" />
+              <h2 className="text-base font-semibold tracking-wide text-neutral-200">Registered Contestants</h2>
+            </div>
+            <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-neutral-800 text-neutral-300">
+              {players.length} / {multiplayerRoom.max_players} PLAYERS
+            </span>
+          </div>
+
+          {/* Player Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 overflow-y-auto max-h-[380px] pr-1">
+            {players.map((p) => {
+              const isMe = p.id === myPlayerId;
+              return (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between p-3.5 rounded-xl border transition-all ${
+                    isMe
+                      ? 'bg-neutral-800/90 border-red-500/50 shadow-md ring-1 ring-red-500/20'
+                      : 'bg-neutral-900/50 border-neutral-800/80 hover:border-neutral-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    {/* Contestant Number Circle */}
+                    <div className="w-10 h-10 rounded-xl bg-neutral-800 border border-neutral-700 flex flex-col items-center justify-center text-center">
+                      <span className="text-[9px] text-neutral-500 leading-none">NO.</span>
+                      <span className="text-xs font-black font-mono text-neutral-200 leading-tight">
+                        {String(p.number).padStart(3, '0')}
+                      </span>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-neutral-100 flex items-center gap-1.5">
+                          {p.name}
+                          {isMe && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-700 text-neutral-300 uppercase font-mono">
+                              YOU
+                            </span>
+                          )}
+                        </span>
+                        {p.is_host && (
+                          <span className="flex items-center gap-0.5 text-[10px] font-bold text-amber-400 bg-amber-400/10 border border-amber-400/30 px-1.5 py-0.5 rounded">
+                            <Shield className="w-2.5 h-2.5" /> HOST
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-neutral-400 flex items-center gap-1 mt-0.5">
+                        <Clock className="w-3 h-3 text-neutral-500" />
+                        Status: <span className="text-neutral-300 capitalize">{p.status}</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Ready Indicator */}
+                  <div>
+                    {p.is_ready ? (
+                      <span className="flex items-center gap-1 text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">
+                        <CircleCheck className="w-3.5 h-3.5" /> Ready
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs font-medium text-neutral-500 bg-neutral-800/60 px-2.5 py-1 rounded-lg">
+                        Waiting
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-neutral-800/80 flex items-center justify-between text-xs text-neutral-400">
+            <span>Minimum 2 contestants required to begin.</span>
+            <span>Max capacity: 12 contestants</span>
+          </div>
+        </div>
+
+        {/* Sidebar Controls & Game Rules */}
+        <div className="w-full md:w-80 flex flex-col gap-4">
+          {/* Host / Action Card */}
+          <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6 backdrop-blur-md flex flex-col shadow-xl">
+            <h3 className="text-sm font-semibold tracking-wide text-neutral-200 mb-3 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-red-500" /> Trial Controls
+            </h3>
+
+            {isHost ? (
+              <div className="flex flex-col gap-3">
+                <button
+                  onClick={handleStartMatch}
+                  disabled={!canStart || starting}
+                  className={`w-full py-3.5 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
+                    canStart && !starting
+                      ? 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white shadow-red-950/40 cursor-pointer active:scale-[0.98]'
+                      : 'bg-neutral-800 text-neutral-500 border border-neutral-700/50 cursor-not-allowed'
+                  }`}
+                >
+                  {starting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Starting Match...
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 fill-current" /> Start Match
+                    </>
+                  )}
+                </button>
+
+                {!canStart && (
+                  <p className="text-xs text-amber-400/90 flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-xl">
+                    <CircleAlert className="w-4 h-4 shrink-0" />
+                    Waiting for at least one more contestant to join ({players.length}/2).
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <button
+                  onClick={handleToggleReady}
+                  className={`w-full py-3 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 transition-all ${
+                    isReady
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/40'
+                      : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700'
+                  }`}
+                >
+                  <CircleCheck className="w-4 h-4" />
+                  {isReady ? 'Marked as Ready' : 'Set as Ready'}
+                </button>
+                <p className="text-xs text-neutral-400 text-center">
+                  Waiting for host ({players.find((p) => p.is_host)?.name || 'Host'}) to start.
+                </p>
+              </div>
+            )}
+
+            <button
+              onClick={handleLeaveRoom}
+              className="mt-4 w-full py-2.5 px-4 rounded-xl font-medium text-xs text-neutral-400 hover:text-red-400 hover:bg-red-500/10 border border-neutral-800 hover:border-red-500/30 transition-all flex items-center justify-center gap-2"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Leave Room
+            </button>
+          </div>
+
+          {/* Quick Arena Rules Reminder */}
+          <div className="bg-neutral-900/50 border border-neutral-800/80 rounded-2xl p-5 text-xs text-neutral-400 flex flex-col gap-2">
+            <h4 className="font-semibold text-neutral-300 uppercase tracking-wider text-[11px]">Arena Guidelines</h4>
+            <ul className="space-y-1.5 list-disc pl-4 text-neutral-400">
+              <li>Track length is 140 meters to the Finish Line safe zone.</li>
+              <li>Green Light: Sprint or walk towards the finish.</li>
+              <li>Red Light: Stop immediately. Any movement results in instant elimination.</li>
+              <li>Match duration is 5 minutes (300 seconds).</li>
+            </ul>
+          </div>
+        </div>
+      </main>
+
+      {/* Footer Branding */}
+      <footer className="relative z-10 text-neutral-500 text-xs tracking-widest uppercase font-mono">
+        LAST STEP &bull; Multi-Contestant Synchronized Survival
+      </footer>
+    </div>
+  );
+};

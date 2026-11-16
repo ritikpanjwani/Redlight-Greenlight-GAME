@@ -7,7 +7,12 @@ from server.app.schemas.room import (
     CreateRoomRequest,
     JoinRoomRequest,
 )
+from server.app.schemas.protocol import (
+    WebSocketAction,
+    PlayerTransformPayload,
+)
 from server.app.api.websockets import manager
+from server.app.game.manager import room_manager
 from server.app.config import settings
 
 logger = logging.getLogger("last_step.routes")
@@ -35,67 +40,91 @@ async def server_info():
         "title": "LAST STEP Game Server",
         "version": "1.0.0",
         "phase": 1,
+        "multiplayer_phase": 3,
         "max_players_per_room": settings.MAX_PLAYERS_PER_ROOM,
         "tick_rate_hz": settings.GAME_TICK_RATE_HZ,
         "active_ws_connections": manager.connection_count,
+        "active_rooms": len(room_manager.rooms),
         "environment": settings.ENVIRONMENT,
     }
 
 
 @router.get("/rooms", response_model=list[RoomInfoPreview])
 async def list_available_rooms():
-    """Returns preview list of simulated active lobby rooms for interface testing."""
-    return [
+    """Returns active lobby rooms, combined with sample preview lobbies if few exist."""
+    active_rooms = room_manager.get_active_rooms_summary()
+    results = [
         RoomInfoPreview(
-            room_code="SURV88",
-            host_name="ApexRunner",
-            player_count=4,
-            max_players=12,
-            status="waiting",
-        ),
-        RoomInfoPreview(
-            room_code="RED456",
-            host_name="Eliminator_01",
-            player_count=7,
-            max_players=12,
-            status="waiting",
-        ),
+            room_code=r["room_code"],
+            host_name=r["host_name"],
+            player_count=r["player_count"],
+            max_players=r["max_players"],
+            status=r["status"],
+        )
+        for r in active_rooms
     ]
+
+    # Include default simulated rooms if few active rooms exist
+    if len(results) == 0:
+        results.extend([
+            RoomInfoPreview(
+                room_code="SURV88",
+                host_name="ApexRunner",
+                player_count=4,
+                max_players=12,
+                status="waiting",
+            ),
+            RoomInfoPreview(
+                room_code="RED456",
+                host_name="Eliminator_01",
+                player_count=7,
+                max_players=12,
+                status="waiting",
+            ),
+        ])
+    return results
 
 
 @router.post("/rooms/create")
 async def preview_create_room(req: CreateRoomRequest):
-    """Validates room creation request (Phase 1 preview)."""
-    import random
-    import string
-    generated_code = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    """Validates room creation request and generates a unique room code."""
+    generated_code = room_manager.generate_room_code()
     return {
         "success": True,
-        "message": "Room initialized for preview",
+        "message": "Room initialized for multiplayer",
         "room_code": generated_code,
         "host": req.player_name,
         "max_players": req.max_players or 12,
-        "note": "Multiplayer room synchronization activates in Phase 2",
+        "note": "Connect to WebSocket to complete lobby creation",
     }
 
 
 @router.post("/rooms/join")
 async def preview_join_room(req: JoinRoomRequest):
-    """Validates room join code request (Phase 1 preview)."""
-    if len(req.room_code) < 4:
+    """Validates room join code request."""
+    code = req.room_code.strip().upper()
+    if len(code) < 4:
         raise HTTPException(status_code=400, detail="Room code is too short")
+
+    room = room_manager.get_room(code)
+    if room:
+        if room.is_full:
+            raise HTTPException(status_code=400, detail="Room is full (12/12 players)")
+        if room.status.value != "lobby":
+            raise HTTPException(status_code=400, detail="Match is already in progress in this room")
+
     return {
         "success": True,
-        "message": f"Successfully validated room {req.room_code}",
-        "room_code": req.room_code.upper(),
+        "message": f"Successfully validated room {code}",
+        "room_code": code,
         "player_name": req.player_name,
-        "note": "Multiplayer room synchronization activates in Phase 2",
     }
 
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket)
+
     # Send welcome handshake
     await manager.send_personal_message(
         {
@@ -110,16 +139,167 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             data = await websocket.receive_json()
             msg_type = data.get("type", "UNKNOWN")
+            payload = data.get("payload", {})
 
-            if msg_type == "PING":
+            if msg_type == WebSocketAction.PING or msg_type == "PING":
                 await manager.send_personal_message(
                     {
                         "type": "PONG",
                         "timestamp": utc_now().isoformat(),
-                        "echo": data.get("payload"),
+                        "echo": payload if isinstance(payload, (str, int)) else data.get("payload"),
                     },
                     websocket,
                 )
+
+            elif msg_type == WebSocketAction.CREATE_ROOM:
+                player_name = payload.get("player_name", "Contestant 456")
+                max_players = payload.get("max_players", 12)
+                try:
+                    room, player = await room_manager.create_room(
+                        player_name=player_name, websocket=websocket, max_players=max_players
+                    )
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ROOM_JOINED,
+                            "payload": {
+                                "room_code": room.room_code,
+                                "player_id": player.id,
+                                "is_host": True,
+                                "player_name": player.name,
+                                "player_number": player.number,
+                                "room_state": room.get_room_state_update().model_dump(),
+                            },
+                        },
+                        websocket,
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to create room: {e}")
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ERROR,
+                            "payload": {"message": str(e), "code": "CREATE_ROOM_FAILED"},
+                        },
+                        websocket,
+                    )
+
+            elif msg_type == WebSocketAction.JOIN_ROOM:
+                room_code = payload.get("room_code", "").strip().upper()
+                player_name = payload.get("player_name", "Contestant 456")
+                try:
+                    room, player = await room_manager.join_room(
+                        room_code=room_code, player_name=player_name, websocket=websocket
+                    )
+                    # Notify joining player
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ROOM_JOINED,
+                            "payload": {
+                                "room_code": room.room_code,
+                                "player_id": player.id,
+                                "is_host": player.is_host,
+                                "player_name": player.name,
+                                "player_number": player.number,
+                                "room_state": room.get_room_state_update().model_dump(),
+                            },
+                        },
+                        websocket,
+                    )
+                    # Broadcast to other players in room
+                    await room.broadcast(
+                        {
+                            "type": WebSocketAction.PLAYER_JOINED,
+                            "payload": {
+                                "player": player.to_summary().model_dump(),
+                                "room_state": room.get_room_state_update().model_dump(),
+                            },
+                        },
+                        exclude_id=player.id,
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to join room '{room_code}': {e}")
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ERROR,
+                            "payload": {"message": str(e), "code": "JOIN_ROOM_FAILED"},
+                        },
+                        websocket,
+                    )
+
+            elif msg_type == WebSocketAction.LEAVE_ROOM:
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    await room_manager.leave_player(player_id)
+                await manager.send_personal_message(
+                    {"type": "ROOM_LEFT", "payload": {"success": True}},
+                    websocket,
+                )
+
+            elif msg_type == WebSocketAction.SET_READY:
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    if room:
+                        is_ready = payload.get("is_ready", True)
+                        room.set_player_ready(player_id, is_ready)
+                        await room.broadcast({
+                            "type": WebSocketAction.ROOM_STATE_UPDATE,
+                            "payload": room.get_room_state_update().model_dump(),
+                        })
+
+            elif msg_type == WebSocketAction.START_MATCH:
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if not player_id:
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ERROR,
+                            "payload": {"message": "You are not in an active room", "code": "NOT_IN_ROOM"},
+                        },
+                        websocket,
+                    )
+                else:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    if room:
+                        try:
+                            await room.start_match(player_id)
+                        except Exception as e:
+                            logger.warning(f"Start match error in room {room.room_code}: {e}")
+                            await manager.send_personal_message(
+                                {
+                                    "type": WebSocketAction.ERROR,
+                                    "payload": {"message": str(e), "code": "START_MATCH_FAILED"},
+                                },
+                                websocket,
+                            )
+
+            elif msg_type == WebSocketAction.PLAYER_UPDATE:
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    status_str = room.status.value if hasattr(room.status, "value") else str(room.status)
+                    if room and status_str in ("in_progress", "countdown"):
+                        try:
+                            transform = PlayerTransformPayload(**payload)
+                            await room.handle_player_transform(player_id, transform)
+                        except Exception as e:
+                            logger.debug(f"Invalid transform payload: {e}")
+
+            elif msg_type == "REMATCH_REQUEST" or msg_type == "RESET_TO_LOBBY":
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    if room:
+                        try:
+                            room.reset_to_lobby(player_id)
+                        except Exception as e:
+                            logger.warning(f"Reset error in room {room.room_code}: {e}")
+                            await manager.send_personal_message(
+                                {
+                                    "type": WebSocketAction.ERROR,
+                                    "payload": {"message": str(e), "code": "RESET_FAILED"},
+                                },
+                                websocket,
+                            )
+
             elif msg_type == "CHAT_PREVIEW":
                 await manager.send_personal_message(
                     {
@@ -137,8 +317,11 @@ async def websocket_endpoint(websocket: WebSocket):
                     },
                     websocket,
                 )
+
     except WebSocketDisconnect:
+        await room_manager.handle_disconnect(websocket)
         manager.disconnect(websocket)
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
+        await room_manager.handle_disconnect(websocket)
         manager.disconnect(websocket)

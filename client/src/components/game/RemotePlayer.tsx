@@ -1,0 +1,298 @@
+import React, { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { Text } from '@react-three/drei';
+import type { RemotePlayerState } from '../../types';
+
+interface RemotePlayerProps {
+  player: RemotePlayerState;
+}
+
+export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
+  const rootRef = useRef<THREE.Group>(null);
+  const bodyRef = useRef<THREE.Group>(null);
+  const torsoRef = useRef<THREE.Group>(null);
+  const leftLegRef = useRef<THREE.Group>(null);
+  const rightLegRef = useRef<THREE.Group>(null);
+  const leftArmRef = useRef<THREE.Group>(null);
+  const rightArmRef = useRef<THREE.Group>(null);
+  const headRef = useRef<THREE.Group>(null);
+
+  // Smooth transform interpolation targets
+  const currentPos = useRef(new THREE.Vector3(player.position[0], player.position[1], player.position[2]));
+  const currentRot = useRef(player.rotation);
+  const animTime = useRef(0);
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.05);
+
+    // 1. Interpolate position smoothly to eliminate network jitter
+    const targetPos = new THREE.Vector3(player.position[0], player.position[1], player.position[2]);
+    currentPos.current.lerp(targetPos, 14 * dt);
+    if (rootRef.current) {
+      rootRef.current.position.copy(currentPos.current);
+      rootRef.current.rotation.set(0, 0, 0);
+    }
+
+    // 2. Interpolate yaw rotation smoothly
+    let diff = player.rotation - currentRot.current;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    currentRot.current += diff * Math.min(1, 14 * dt);
+
+    if (bodyRef.current && player.status !== 'eliminated') {
+      bodyRef.current.position.set(0, 0, 0);
+      bodyRef.current.rotation.set(0, currentRot.current, 0);
+    }
+
+    // 3. Procedural animations based on remote player state
+    if (player.status === 'eliminated') {
+      // Collapse posture on elimination
+      if (bodyRef.current) {
+        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.22, 12 * dt);
+        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.15, 12 * dt);
+        bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.35, 10 * dt);
+      }
+      if (leftArmRef.current) leftArmRef.current.rotation.x = 1.2;
+      if (rightArmRef.current) rightArmRef.current.rotation.x = 0.9;
+      if (leftLegRef.current) leftLegRef.current.rotation.x = -0.3;
+      if (rightLegRef.current) rightLegRef.current.rotation.x = 0.4;
+    } else if (player.status === 'finished') {
+      // Victorious celebration in safe zone
+      if (torsoRef.current) {
+        torsoRef.current.position.y = 1.05 + Math.sin(clock.getElapsedTime() * 4) * 0.05;
+        torsoRef.current.rotation.set(0, 0, 0);
+      }
+      if (leftArmRef.current) leftArmRef.current.rotation.set(2.4, 0, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(2.4, 0, 0);
+      if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
+    } else if (player.speed > 0.2) {
+      // Walking / Sprinting animation cycle
+      const isSprinting = player.is_running || player.speed > 6.0;
+      const strideFrequency = isSprinting ? 18.0 : 10.0;
+      animTime.current += dt * strideFrequency;
+
+      const legSwing = Math.sin(animTime.current);
+      const maxLegAngle = isSprinting ? 0.85 : 0.55;
+      const maxArmAngle = isSprinting ? 0.9 : 0.55;
+
+      if (leftLegRef.current) leftLegRef.current.rotation.set(legSwing * maxLegAngle, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(-legSwing * maxLegAngle, 0, 0);
+
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, 0);
+
+      if (torsoRef.current) {
+        const targetForwardLean = isSprinting ? 0.22 : 0.1;
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 10 * dt);
+        torsoRef.current.rotation.y = 0;
+        torsoRef.current.rotation.z = 0;
+        torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * 0.08;
+      }
+    } else {
+      // Idle breathing cycle
+      animTime.current += dt * 3.0;
+      const breathBob = Math.sin(animTime.current) * 0.03;
+
+      if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
+
+      if (leftArmRef.current) leftArmRef.current.rotation.set(Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(-Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
+
+      if (torsoRef.current) {
+        torsoRef.current.rotation.set(0, 0, 0);
+        torsoRef.current.position.y = 1.05 + breathBob;
+      }
+    }
+  });
+
+  const isEliminated = player.status === 'eliminated';
+  const isFinished = player.status === 'finished';
+
+  return (
+    <group ref={rootRef} position={[player.position[0], player.position[1], player.position[2]]}>
+      {/* Dynamic Player Shadow Disk on Ground */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <circleGeometry args={[0.55, 24]} />
+        <meshBasicMaterial color="#000000" opacity={0.4} transparent />
+      </mesh>
+
+      {/* Overhead Floating Nametag (Billboards to Camera) */}
+      <group position={[0, 2.15, 0]}>
+        <Text
+          fontSize={0.2}
+          color={isEliminated ? '#ef4444' : isFinished ? '#10b981' : '#f8fafc'}
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.02}
+          outlineColor="#000000"
+        >
+          {`${player.name} [#${String(player.number).padStart(3, '0')}]`}
+        </Text>
+        {isEliminated && (
+          <Text
+            position={[0, -0.22, 0]}
+            fontSize={0.14}
+            color="#ef4444"
+            anchorX="center"
+            anchorY="middle"
+            outlineWidth={0.02}
+            outlineColor="#000000"
+          >
+            [ELIMINATED]
+          </Text>
+        )}
+        {isFinished && (
+          <Text
+            position={[0, -0.22, 0]}
+            fontSize={0.14}
+            color="#10b981"
+            anchorX="center"
+            anchorY="middle"
+            outlineWidth={0.02}
+            outlineColor="#000000"
+          >
+            {`[FINISHED #${player.finish_rank || 1}]`}
+          </Text>
+        )}
+      </group>
+
+      {/* Rotating Body Hierarchy */}
+      <group ref={bodyRef}>
+        {/* 1. Torso & Upper Body */}
+        <group ref={torsoRef} position={[0, 1.05, 0]}>
+          {/* Main Contestant Tracksuit Jacket (Teal-Green with subtle variation per contestant) */}
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[0.62, 0.65, 0.36]} />
+            <meshStandardMaterial
+              color={isEliminated ? '#374151' : '#0d5c48'}
+              roughness={0.7}
+              metalness={0.1}
+            />
+          </mesh>
+
+          {/* White Center Zipper Stripe */}
+          <mesh position={[0, 0, 0.185]}>
+            <planeGeometry args={[0.06, 0.64]} />
+            <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
+          </mesh>
+
+          {/* White Shoulder Trim Stripes */}
+          <mesh position={[-0.315, 0, 0]}>
+            <boxGeometry args={[0.02, 0.64, 0.1]} />
+            <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
+          </mesh>
+          <mesh position={[0.315, 0, 0]}>
+            <boxGeometry args={[0.02, 0.64, 0.1]} />
+            <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
+          </mesh>
+
+          {/* Front Contestant Number Badge */}
+          <mesh position={[0.15, 0.12, 0.186]}>
+            <planeGeometry args={[0.22, 0.14]} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+          </mesh>
+          <Text
+            position={[0.15, 0.12, 0.188]}
+            fontSize={0.08}
+            color="#0f172a"
+            anchorX="center"
+            anchorY="middle"
+          >
+            {String(player.number).padStart(3, '0')}
+          </Text>
+
+          {/* Back Contestant Number Badge */}
+          <mesh position={[0, 0.1, -0.186]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[0.34, 0.22]} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+          </mesh>
+          <Text
+            position={[0, 0.1, -0.188]}
+            rotation={[0, Math.PI, 0]}
+            fontSize={0.13}
+            color="#0f172a"
+            anchorX="center"
+            anchorY="middle"
+          >
+            {String(player.number).padStart(3, '0')}
+          </Text>
+
+          {/* Neck Collar */}
+          <mesh position={[0, 0.36, 0]} castShadow>
+            <cylinderGeometry args={[0.14, 0.16, 0.12, 12]} />
+            <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+          </mesh>
+
+          {/* Head & Hair */}
+          <group ref={headRef} position={[0, 0.54, 0]}>
+            <mesh castShadow>
+              <sphereGeometry args={[0.22, 16, 16]} />
+              <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.08, -0.04]} castShadow>
+              <sphereGeometry args={[0.23, 16, 16]} />
+              <meshStandardMaterial color="#171717" roughness={0.8} />
+            </mesh>
+          </group>
+
+          {/* Left Arm Hierarchy */}
+          <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
+            <mesh position={[0, -0.22, 0]} castShadow>
+              <capsuleGeometry args={[0.1, 0.35, 8, 8]} />
+              <meshStandardMaterial color={isEliminated ? '#374151' : '#0d5c48'} roughness={0.7} />
+            </mesh>
+            <mesh position={[0, -0.46, 0]} castShadow>
+              <sphereGeometry args={[0.08, 8, 8]} />
+              <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+            </mesh>
+          </group>
+
+          {/* Right Arm Hierarchy */}
+          <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
+            <mesh position={[0, -0.22, 0]} castShadow>
+              <capsuleGeometry args={[0.1, 0.35, 8, 8]} />
+              <meshStandardMaterial color={isEliminated ? '#374151' : '#0d5c48'} roughness={0.7} />
+            </mesh>
+            <mesh position={[0, -0.46, 0]} castShadow>
+              <sphereGeometry args={[0.08, 8, 8]} />
+              <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+            </mesh>
+          </group>
+        </group>
+
+        {/* 2. Pelvis / Hips */}
+        <mesh position={[0, 0.72, 0]} castShadow>
+          <boxGeometry args={[0.54, 0.22, 0.32]} />
+          <meshStandardMaterial color={isEliminated ? '#1f2937' : '#0b4839'} roughness={0.7} />
+        </mesh>
+
+        {/* 3. Left Leg Hierarchy */}
+        <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
+          <mesh position={[0, -0.3, 0]} castShadow>
+            <cylinderGeometry args={[0.11, 0.09, 0.58, 10]} />
+            <meshStandardMaterial color={isEliminated ? '#374151' : '#0d5c48'} roughness={0.7} />
+          </mesh>
+          <mesh position={[0, -0.6, 0.06]} castShadow>
+            <boxGeometry args={[0.14, 0.12, 0.3]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+          </mesh>
+        </group>
+
+        {/* 4. Right Leg Hierarchy */}
+        <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
+          <mesh position={[0, -0.3, 0]} castShadow>
+            <cylinderGeometry args={[0.11, 0.09, 0.58, 10]} />
+            <meshStandardMaterial color={isEliminated ? '#374151' : '#0d5c48'} roughness={0.7} />
+          </mesh>
+          <mesh position={[0, -0.6, 0.06]} castShadow>
+            <boxGeometry args={[0.14, 0.12, 0.3]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+};

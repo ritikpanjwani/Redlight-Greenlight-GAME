@@ -4,6 +4,7 @@ import { Arena } from './Arena';
 import { EnvironmentalDetails } from './EnvironmentalDetails';
 import { Doll } from './Doll';
 import { Player } from './Player';
+import { RemotePlayers } from './RemotePlayers';
 import { ThirdPersonCamera } from './ThirdPersonCamera';
 
 export const Scene: React.FC = () => {
@@ -14,6 +15,7 @@ export const Scene: React.FC = () => {
       <EnvironmentalDetails />
       <Doll />
       <Player />
+      <RemotePlayers />
       <ThirdPersonCamera />
     </>
   );

@@ -11,6 +11,9 @@ export const ThirdPersonCamera: React.FC = () => {
   const mouseSensitivity = useGameStore((state) => state.settings.mouseSensitivity);
   const setCameraRotation = useGameStore((state) => state.setCameraRotation);
   const screen = useGameStore((state) => state.screen);
+  const isSpectating = useGameStore((state) => state.isSpectating);
+  const spectateTargetId = useGameStore((state) => state.spectateTargetId);
+  const remotePlayers = useGameStore((state) => state.remotePlayers);
 
   // Camera angles
   const yaw = useRef(0); // 0 = looking North (-Z)
@@ -100,12 +103,23 @@ export const ThirdPersonCamera: React.FC = () => {
     // Keep store updated with current camera rotation
     setCameraRotation(yaw.current, pitch.current);
 
-    // Target look-at point: player's chest/head
-    const targetLookAt = new THREE.Vector3(
-      playerPosition[0],
-      playerPosition[1] + 1.45,
-      playerPosition[2]
-    );
+    // Determine focus target (local player or spectated contestant)
+    let focusX = playerPosition[0];
+    let focusY = playerPosition[1];
+    let focusZ = playerPosition[2];
+
+    if (isSpectating) {
+      const aliveRemotes = Object.values(remotePlayers).filter((p) => p.status === 'alive');
+      const target = aliveRemotes.find((p) => p.id === spectateTargetId) || aliveRemotes[0];
+      if (target) {
+        focusX = target.position[0];
+        focusY = target.position[1];
+        focusZ = target.position[2];
+      }
+    }
+
+    // Target look-at point: character chest/head
+    const targetLookAt = new THREE.Vector3(focusX, focusY + 1.45, focusZ);
 
     // Desired camera position in spherical coordinates relative to target
     const distance = 4.8;

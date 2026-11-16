@@ -1,4 +1,6 @@
-export type GameScreen = 'landing' | 'playing' | 'paused' | 'gameover' | 'victory';
+export type GameScreen = 'landing' | 'lobby' | 'playing' | 'paused' | 'gameover' | 'victory';
+
+export type GameMode = 'singleplayer' | 'multiplayer';
 
 export type GamePhase =
   | 'WAITING'
@@ -7,9 +9,10 @@ export type GamePhase =
   | 'RED_LIGHT'
   | 'PLAYER_ELIMINATED'
   | 'PLAYER_WON'
-  | 'TIME_UP';
+  | 'TIME_UP'
+  | 'MATCH_OVER';
 
-export type ActiveModal = 'none' | 'createRoom' | 'joinRoom' | 'settings' | 'howToPlay';
+export type ActiveModal = 'none' | 'createRoom' | 'joinRoom' | 'settings' | 'howToPlay' | 'multiplayerResults';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -63,4 +66,60 @@ export interface RoomPreview {
   player_count: number;
   max_players: number;
   status: string;
+}
+
+// Multiplayer Protocol Types
+export type MultiplayerPlayerStatus = 'waiting' | 'alive' | 'eliminated' | 'finished';
+
+export interface RoomPlayerSummary {
+  id: string;
+  name: string;
+  number: number;
+  is_host: boolean;
+  is_ready: boolean;
+  status: MultiplayerPlayerStatus;
+  finish_rank?: number | null;
+  finish_time?: number | null;
+  elimination_reason?: string | null;
+}
+
+export interface MultiplayerRoomState {
+  room_code: string;
+  host_id: string;
+  status: 'lobby' | 'countdown' | 'in_progress' | 'finished';
+  players: RoomPlayerSummary[];
+  max_players: number;
+  match_time_remaining: number;
+  game_phase: string;
+}
+
+export interface RemotePlayerState {
+  id: string;
+  name: string;
+  number: number;
+  position: [number, number, number];
+  rotation: number;
+  speed: number;
+  is_moving: boolean;
+  is_running: boolean;
+  is_jumping: boolean;
+  status: MultiplayerPlayerStatus;
+  finish_rank?: number | null;
+}
+
+export interface LeaderboardItem {
+  rank?: number | null;
+  player_id: string;
+  name: string;
+  number: number;
+  status: MultiplayerPlayerStatus;
+  finish_time?: number | null;
+  elimination_reason?: string | null;
+}
+
+export interface MultiplayerMatchResults {
+  reason: string;
+  leaderboard: LeaderboardItem[];
+  winners_count: number;
+  eliminated_count: number;
 }

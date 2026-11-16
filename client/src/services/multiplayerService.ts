@@ -1,0 +1,315 @@
+import { socketClient } from './socket';
+import { useGameStore } from '../store/useGameStore';
+import { soundManager } from '../game-logic/audioManager';
+import { movementDetector } from '../game-logic/movementDetector';
+import { GAME_CONFIG } from '../game-logic/gameConfig';
+import type { RemotePlayerState } from '../types';
+
+export class MultiplayerService {
+  private unsubscribeSocket: (() => void) | null = null;
+  private isInitialized = false;
+  private lastTransformSentTime = 0;
+  private transformThrottleMs = 45; // ~22Hz client update rate
+  private sequence = 0;
+
+  public init() {
+    if (this.isInitialized) return;
+    this.isInitialized = true;
+
+    this.unsubscribeSocket = socketClient.subscribe((data: any) => {
+      this.handleSocketMessage(data);
+    });
+  }
+
+  public cleanup() {
+    if (this.unsubscribeSocket) {
+      this.unsubscribeSocket();
+      this.unsubscribeSocket = null;
+    }
+    this.isInitialized = false;
+  }
+
+  public async createRoom(playerName: string, maxPlayers: number = 12): Promise<void> {
+    await socketClient.ensureConnected();
+    const store = useGameStore.getState();
+    store.setPlayerName(playerName);
+
+    socketClient.send({
+      type: 'CREATE_ROOM',
+      payload: {
+        player_name: playerName,
+        max_players: maxPlayers,
+      },
+    });
+  }
+
+  public async joinRoom(roomCode: string, playerName: string): Promise<void> {
+    await socketClient.ensureConnected();
+    const store = useGameStore.getState();
+    store.setPlayerName(playerName);
+
+    socketClient.send({
+      type: 'JOIN_ROOM',
+      payload: {
+        room_code: roomCode.trim().toUpperCase(),
+        player_name: playerName,
+      },
+    });
+  }
+
+  public setReady(isReady: boolean) {
+    socketClient.send({
+      type: 'SET_READY',
+      payload: { is_ready: isReady },
+    });
+  }
+
+  public startMatch() {
+    socketClient.send({
+      type: 'START_MATCH',
+      payload: {},
+    });
+  }
+
+  public leaveRoom() {
+    socketClient.send({
+      type: 'LEAVE_ROOM',
+      payload: {},
+    });
+    const store = useGameStore.getState();
+    store.setMultiplayerRoom(null);
+    store.setMyPlayerId(null);
+    store.setIsHost(false);
+    store.setGameMode('singleplayer');
+    store.setScreen('landing');
+    store.setRemotePlayers({});
+    store.setIsSpectating(false);
+  }
+
+  public requestRematch() {
+    socketClient.send({
+      type: 'REMATCH_REQUEST',
+      payload: {},
+    });
+  }
+
+  public sendTransform(
+    pos: [number, number, number],
+    rot: number,
+    speed: number,
+    isMoving: boolean,
+    isRunning: boolean,
+    isJumping: boolean,
+    isGrounded: boolean
+  ) {
+    const now = performance.now();
+    if (now - this.lastTransformSentTime < this.transformThrottleMs) {
+      return;
+    }
+    this.lastTransformSentTime = now;
+    this.sequence++;
+
+    socketClient.send({
+      type: 'PLAYER_UPDATE',
+      payload: {
+        position: pos,
+        rotation: rot,
+        speed: Math.round(speed * 100) / 100,
+        is_moving: isMoving,
+        is_running: isRunning,
+        is_jumping: isJumping,
+        is_grounded: isGrounded,
+        timestamp: now,
+        sequence: this.sequence,
+      },
+    });
+  }
+
+  private handleSocketMessage(data: any) {
+    const type = data.type;
+    const payload = data.payload || {};
+    const store = useGameStore.getState();
+
+    switch (type) {
+      case 'ROOM_JOINED': {
+        store.setGameMode('multiplayer');
+        store.setMyPlayerId(payload.player_id);
+        store.setIsHost(payload.is_host);
+        store.setPlayerNumber(payload.player_number || 456);
+        store.setMultiplayerRoom(payload.room_state);
+        store.setScreen('lobby');
+        store.setActiveModal('none');
+        break;
+      }
+
+      case 'ROOM_STATE_UPDATE': {
+        store.setMultiplayerRoom(payload);
+        if (payload.host_id === store.myPlayerId) {
+          store.setIsHost(true);
+        }
+        break;
+      }
+
+      case 'PLAYER_JOINED': {
+        if (store.multiplayerRoom) {
+          store.setMultiplayerRoom(payload.room_state);
+        }
+        break;
+      }
+
+      case 'PLAYER_LEFT': {
+        if (store.multiplayerRoom) {
+          store.setMultiplayerRoom(payload.room_state);
+        }
+        if (payload.new_host_id === store.myPlayerId) {
+          store.setIsHost(true);
+        }
+        // Remove from remote players map if present
+        if (payload.player_id) {
+          store.setRemotePlayers((prev) => {
+            const next = { ...prev };
+            delete next[payload.player_id];
+            return next;
+          });
+        }
+        break;
+      }
+
+      case 'MATCH_STARTING': {
+        store.setGameMode('multiplayer');
+        store.setScreen('playing');
+        store.setGamePhase('COUNTDOWN');
+        store.setCountdownSeconds(payload.countdown_seconds);
+        store.setDistanceToFinish(GAME_CONFIG.START_Z - GAME_CONFIG.FINISH_LINE_Z);
+        store.setIsSpectating(false);
+        store.setSpectateTargetId(null);
+        store.setHasFinished(false);
+        store.setEliminationReason(null);
+        store.setMatchStats(null);
+        store.setMultiplayerResults(null);
+        store.setActiveModal('none');
+
+        soundManager.playCountdownBeep(payload.countdown_seconds === 0);
+        break;
+      }
+
+      case 'MATCH_PHASE_CHANGE': {
+        const nextPhase = payload.phase;
+        store.setGamePhase(nextPhase);
+
+        if (nextPhase === 'GREEN_LIGHT') {
+          movementDetector.exitRedLight();
+          soundManager.startGreenLightMelody();
+        } else if (nextPhase === 'RED_LIGHT') {
+          soundManager.stopGreenLightMelody();
+          soundManager.playRedLightAlert();
+          store.setRedLightTurnStartTime(performance.now());
+          movementDetector.enterRedLight(
+            performance.now(),
+            payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
+            payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS
+          );
+        }
+        break;
+      }
+
+      case 'PLAYER_SNAPSHOTS': {
+        const snapshots = payload.snapshots || [];
+        store.setMatchTimeRemaining(payload.match_time_remaining || store.matchTimeRemaining);
+
+        const currentRemote: Record<string, RemotePlayerState> = {};
+        for (const snap of snapshots) {
+          if (snap.id === store.myPlayerId) {
+            // Local player state is managed locally
+            continue;
+          }
+          currentRemote[snap.id] = {
+            id: snap.id,
+            name: snap.name,
+            number: snap.number,
+            position: snap.position,
+            rotation: snap.rotation,
+            speed: snap.speed,
+            is_moving: snap.is_moving,
+            is_running: snap.is_running,
+            is_jumping: snap.is_jumping,
+            status: snap.status,
+            finish_rank: snap.finish_rank,
+          };
+        }
+        store.setRemotePlayers(currentRemote);
+        break;
+      }
+
+      case 'PLAYER_ELIMINATED': {
+        if (payload.player_id === store.myPlayerId) {
+          // Local player eliminated by server authority
+          store.setGamePhase('PLAYER_ELIMINATED');
+          store.setEliminationReason(payload.reason);
+          store.setIsSpectating(true);
+          soundManager.stopAll();
+          soundManager.playEliminationSound();
+        } else {
+          // Remote player eliminated
+          store.setRemotePlayers((prev) => {
+            if (!prev[payload.player_id]) return prev;
+            return {
+              ...prev,
+              [payload.player_id]: {
+                ...prev[payload.player_id],
+                status: 'eliminated',
+              },
+            };
+          });
+        }
+        break;
+      }
+
+      case 'PLAYER_FINISHED': {
+        if (payload.player_id === store.myPlayerId) {
+          store.setGamePhase('PLAYER_WON');
+          store.setHasFinished(true);
+        } else {
+          store.setRemotePlayers((prev) => {
+            if (!prev[payload.player_id]) return prev;
+            return {
+              ...prev,
+              [payload.player_id]: {
+                ...prev[payload.player_id],
+                status: 'finished',
+                finish_rank: payload.rank,
+              },
+            };
+          });
+        }
+        break;
+      }
+
+      case 'MATCH_ENDED': {
+        store.setGamePhase('MATCH_OVER');
+        store.setMultiplayerResults(payload);
+        store.setActiveModal('multiplayerResults');
+        soundManager.stopAll();
+        break;
+      }
+
+      case 'ROOM_RESET': {
+        store.setMultiplayerRoom(payload);
+        store.setScreen('lobby');
+        store.setGamePhase('WAITING');
+        store.setIsSpectating(false);
+        store.setSpectateTargetId(null);
+        store.setMultiplayerResults(null);
+        store.setActiveModal('none');
+        break;
+      }
+
+      case 'ERROR': {
+        console.warn('[Multiplayer Error]', payload.message);
+        break;
+      }
+    }
+  }
+}
+
+export const multiplayerService = new MultiplayerService();

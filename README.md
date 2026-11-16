@@ -10,36 +10,37 @@
 
 ---
 
-## Key Features (Phase 1)
+## Key Features
 
-- **Cinematic Survival Interface**: High-stakes landing screen, live server ping/status badge, nickname customization, and audio/graphics configuration.
-- **Interactive Modals**:
-  - *Create Room*: Configure match capacity (2–12 contestants) and generate joinable codes.
-  - *Join Room*: Code input validation and real-time active lobby browser.
-  - *How to Play*: Tactical manual with movement rules and survival guidelines.
-  - *Settings*: Graphics presets (Low, Medium, High), dynamic shadow toggle, mouse sensitivity slider, volume sliders, and virtual touch toggle.
-- **3D Playable Arena**:
-  - Enclosed 38m × 92m compound surrounded by 14m concrete walls.
-  - Procedural PBR grass, concrete, hazard stripes, and checkered green finish line ribbon.
-  - Clear starting zone with 12 contestant pods (#001 to #012) and finish line gantry with safe zone detection.
-  - Atmospheric lighting with Rayleigh sky dome, warm directional sunlight, and depth fog.
-  - Environmental details: 4 corner watchtowers with spotlights, side surveillance cameras, and dense perimeter trees.
-- **Surveillance Automaton & Ancient Tree**:
-  - Articulated surveillance doll with dual glowing red optical sensor eyes and rhythmic scanning head rotation.
-  - Massive stylized dead ancient tree spreading across the pedestal base.
-  - Overhead scanning spotlight sweeping down the arena.
-- **Third-Person Player Controller**:
-  - Contestant character model with teal-green tracksuit (#456).
-  - Smooth camera-relative movement (WASD).
-  - Procedural animations: Idle breathing bob, walking leg/arm swing, sprinting forward lean, and jump posture.
-  - Stamina system: Sprinting drains stamina; walking or idling recharges it.
-  - Smooth orbit follow camera with pitch/yaw clamping.
-- **Mobile Touch Controls**:
-  - Responsive virtual joystick on bottom-left.
-  - Swipe camera orbit on upper-right screen quadrant.
-  - Dedicated Sprint and Jump action buttons.
-- **FastAPI Backend Gateway**:
-  - Health checks, lobby preview endpoints, and real-time WebSocket connection manager with keepalive ping/pong measurement.
+### Real-Time Multiplayer (Phase 3)
+- **Room & Lobby Matchmaking**:
+  - Create rooms with 6-character room codes and customizable capacity (2 to 12 contestants).
+  - Join rooms with instant code validation and error notifications.
+  - Interactive lobby with contestant roster, contestant numbers (#456, #218, #067, etc.), host crown badge, ready toggles, and copyable room codes.
+  - Host controls match start with validation enforcing minimum 2 players.
+  - Automatic host migration if the original host disconnects.
+- **Server-Authoritative Game Loop**:
+  - 20Hz non-blocking room loop controlling synchronized 3-2-1 countdown, 300s match timer, and phase transitions.
+  - Server-side anti-cheat: speed clamping ($15.0\text{ m/s}$ threshold) and coordinate boundary enforcement.
+  - Authoritative Red Light surveillance movement violation detection ($> 0.15\text{ m/s}$ or $> 0.04\text{m}$ displacement after $1.35\text{s}$ turn and $0.15\text{s}$ settling grace period).
+  - Authoritative finish line detection ($Z \le -104.0\text{m}$) and final ranked leaderboard generation.
+  - One-click Rematch resetting room cleanly back to lobby.
+- **Multiplayer 3D Entity Synchronization**:
+  - Remote contestant 3D avatars with smooth LERP position and rotation interpolation (`14 * dt`).
+  - Procedural walk/sprint animations, dynamic lean, floating nametags, and contestant number badges.
+  - Synchronized elimination collapse and victory celebration poses.
+- **Spectator Mode & HUD**:
+  - Non-blocking spectator mode upon elimination cycling through alive survivors (`Q` / `E` keys or on-screen controls).
+  - Live HUD with alive/eliminated counters and match telemetry.
+- **Single-Player Mode Preserved**:
+  - Offline single-player local trial accessible directly via "Play Now".
+
+### 3D Gameplay & Physics (Phases 1, 2, 2.1, 2.2, 2.3)
+- **Extended 140m Playable Arena**: Playable track spanning $Z = 36.0\text{m}$ to $Z = -104.0\text{m}$ with distance markers every 10m, watchtowers, and perimeter walls.
+- **Deliberate Doll Rotation & Fair Surveillance**: 1.35s cubic-eased 180° head turn with 150ms settling grace period.
+- **Two-Phrase Dynamic Music Tempo**: First line locked at steady 1.0x tempo; second line dynamically varying across $[0.75\text{x}, 1.0\text{x}, 1.25\text{x}, 1.50\text{x}]$ with pitch preservation. No extraneous musical fanfares.
+- **Stable Third-Person Controller**: Upright character posture with zero Euler angle compounding, jump impulse, and stamina simulation.
+- **Mobile Touch Controls**: Responsive virtual joystick, swipe camera orbit, and dedicated touch buttons.
 
 ---
 
