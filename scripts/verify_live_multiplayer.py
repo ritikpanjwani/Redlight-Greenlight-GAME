@@ -89,7 +89,7 @@ async def test_full_live_lifecycle():
         assert gl_h["payload"]["phase"] == "GREEN_LIGHT"
         assert gl_g["payload"]["phase"] == "GREEN_LIGHT"
         assert gl_h["payload"]["phrase_index"] == 1
-        assert gl_h["payload"]["playback_rate"] in [0.75, 1.0, 1.25, 1.50]  # Phrase 2 rate preset
+        assert gl_h["payload"]["playback_rate"] in [0.75, 1.0, 1.25, 1.50, 1.75]  # Phrase 2 rate preset
         print(f"✓ 9. Synchronized GREEN_LIGHT started (Phrase 2 rate={gl_h['payload']['playback_rate']}x, duration={gl_h['payload']['duration']}s)")
 
         # 11. Send player transforms and verify 3D positional synchronization

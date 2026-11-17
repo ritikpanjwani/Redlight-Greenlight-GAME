@@ -9,22 +9,22 @@ export const GAME_CONFIG = {
   PRE_GAME_COUNTDOWN_SECONDS: 3, // 3, 2, 1 countdown
 
   // Green Light Duration Range (Seconds - calibrated for single playback of the 2-phrase chant)
-  // Phrase 1 (2.08s at 1.0x) + Phrase 2 (2.36s at 0.75x..1.50x) -> 3.65s to 5.23s
-  GREEN_LIGHT_MIN_SECONDS: 3.65,
+  // Phrase 1 (2.08s at 1.0x) + Phrase 2 (2.36s at 0.75x..1.75x) -> 3.43s to 5.23s
+  GREEN_LIGHT_MIN_SECONDS: 3.43,
   GREEN_LIGHT_MAX_SECONDS: 5.23,
 
-  // Doll Turn Timings (Faster mechanical 0.7–0.9s head turn towards contestants)
-  DOLL_TURN_DURATION_SECONDS: 0.8, // Noticeably faster mechanical head turn (Target: 0.7–0.9 seconds)
-  DOLL_TURN_AWAY_DURATION_SECONDS: 0.7, // Smooth turn away towards tree
+  // Doll Turn Timings (Authoritative: 0.50s turn towards players, 0.40s turn away)
+  DOLL_TURN_DURATION_SECONDS: 0.50, // Fast mechanical head turn towards contestants (0.50 seconds)
+  DOLL_TURN_AWAY_DURATION_SECONDS: 0.40, // Smooth turn away towards tree (0.40 seconds)
 
   // Doll Watching Duration Range (Seconds - strictly 2.5s to 3.0s, target average: 2.75s)
   DOLL_WATCHING_MIN_SECONDS: 2.5,
   DOLL_WATCHING_MAX_SECONDS: 3.0,
 
   // Red Light Duration Range (Seconds - includes doll turn + surveillance)
-  // Turn (0.8s) + Watching (2.5–3.0s) = 3.30s–3.80s total
-  RED_LIGHT_MIN_SECONDS: 3.3,
-  RED_LIGHT_MAX_SECONDS: 3.8,
+  // Turn (0.50s) + Watching (2.5–3.0s) = 3.00s–3.50s total
+  RED_LIGHT_MIN_SECONDS: 3.0,
+  RED_LIGHT_MAX_SECONDS: 3.5,
 
   // Movement Detection during RED LIGHT
   POST_TURN_GRACE_PERIOD_SECONDS: 0.15, // 150ms settling grace period AFTER turn completes
@@ -42,7 +42,7 @@ export const GAME_CONFIG = {
     SCANNING_AUDIO_PATH: '/audio/doll_scanning.mp3',
     // Exact measured phrase boundaries (seconds) from the supplied MP3 recording
     LINE_1_DURATION_SEC: 2.08, // "Mugunghwa kkochi" (always 1.0x steady tempo)
-    LINE_2_BASE_DURATION_SEC: 2.36, // "pieot seumnida" (dynamic random tempo [0.75, 1.0, 1.25, 1.50])
+    LINE_2_BASE_DURATION_SEC: 2.36, // "pieot seumnida" (dynamic random tempo between 0.75x and 1.75x)
     FULL_CHANT_BASE_DURATION_SEC: 4.44, // Complete single singing cycle at 1.0x
     PHRASE_BOUNDARIES: {
       LINE_1_START_SEC: 0.0,
@@ -53,9 +53,9 @@ export const GAME_CONFIG = {
     TEMPO: {
       LINE_1_RATE: 1.0, // First line ALWAYS plays at original, steady 1.0x tempo
       MIN_RATE: 0.75, // Slow playback speed
-      MAX_RATE: 1.50, // Very fast playback speed
+      MAX_RATE: 1.75, // Fast playback speed (up to 1.75x)
       DEFAULT_RATE: 1.0, // Normal playback speed
-      PRESETS: [0.75, 1.0, 1.25, 1.50] as const, // Configurable speed levels for Line 2
+      PRESETS: [0.75, 1.0, 1.25, 1.50, 1.75] as const, // Configurable speed levels for Line 2
       RAMP_DURATION_SECONDS: 0.25, // Smooth playback-rate transition time between phrases
     },
   },

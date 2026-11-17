@@ -107,7 +107,7 @@ class GameEngine {
     store.setGamePhase('GREEN_LIGHT');
     movementDetector.exitRedLight();
 
-    // Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50]
+    // Randomize Phrase 2 playback rate between 0.75x and 1.75x [0.75, 1.0, 1.25, 1.50, 1.75]
     // Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.08s)
     // Phrase 2 ("pieot seumnida") is 2.36s / rate
     // The supplied recording plays exactly ONCE per Green Light cycle
@@ -166,7 +166,7 @@ class GameEngine {
     );
     const totalRedDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + clampedWatching;
 
-    // Schedule dedicated electronic scanning sound to start when doll finishes turning (1.15s)
+    // Schedule dedicated electronic scanning sound to start immediately when doll finishes turning (0.50s)
     this.scanTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;
       const currentPhase = useGameStore.getState().gamePhase;

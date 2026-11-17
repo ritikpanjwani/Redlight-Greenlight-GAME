@@ -34,24 +34,25 @@ ARENA_MAX_Z = 41.5
 
 MATCH_DURATION_SECONDS = 300.0  # 5 minutes
 PRE_GAME_COUNTDOWN_SECONDS = 3
-DOLL_TURN_DURATION_SECONDS = 0.8  # Noticeably faster mechanical head turn: 0.7–0.9s (center: 0.8s)
+DOLL_TURN_DURATION_SECONDS = 0.50  # Fast mechanical head turn towards contestants: 0.50s
+DOLL_TURN_AWAY_DURATION_SECONDS = 0.40  # Turn away towards tree: 0.40s
 POST_TURN_GRACE_PERIOD_SECONDS = 0.15  # 150ms settling grace period after turn completes
 
 # Surveillance watching window strictly between 2.5 and 3.0 seconds (target average: 2.75s)
 DOLL_WATCHING_MIN_SECONDS = 2.5
 DOLL_WATCHING_MAX_SECONDS = 3.0
 
-GREEN_LIGHT_MIN_SECONDS = 3.65  # Single chant playback at 1.5x (2.08 + 2.36/1.50 = 3.65s)
+GREEN_LIGHT_MIN_SECONDS = 3.43  # Single chant playback at 1.75x (2.08 + 2.36/1.75 = 3.43s)
 GREEN_LIGHT_MAX_SECONDS = 5.23  # Single chant playback at 0.75x (2.08 + 2.36/0.75 = 5.23s)
-RED_LIGHT_MIN_SECONDS = 3.3   # 0.8s turn + 2.5s watching
-RED_LIGHT_MAX_SECONDS = 3.8   # 0.8s turn + 3.0s watching
+RED_LIGHT_MIN_SECONDS = 3.0   # 0.50s turn + 2.5s watching
+RED_LIGHT_MAX_SECONDS = 3.5   # 0.50s turn + 3.0s watching
 
 MAX_ALLOWED_SPEED = 15.0  # Max sprint (10.4 m/s) + network latency jitter buffer
 ELIMINATION_SPEED_THRESHOLD = 0.15
 ELIMINATION_DISPLACEMENT_THRESHOLD = 0.04
 
 SURVIVOR_NUMBERS = [456, 218, 67, 1, 199, 101, 212, 240, 69, 70, 322, 96]
-TEMPO_PRESETS = [0.75, 1.0, 1.25, 1.50]
+TEMPO_PRESETS = [0.75, 1.0, 1.25, 1.50, 1.75]
 
 
 class RoomPlayer:
@@ -608,7 +609,7 @@ class GameRoom:
         self.game_phase = "GREEN_LIGHT"
         self.detection_armed = False
 
-        # Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50]
+        # Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50, 1.75]
         # Exact measured syllables from supplied audio:
         # Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.08s base)
         # Phrase 2 ("pieot seumnida") is 2.36s base / playback_rate
@@ -647,7 +648,7 @@ class GameRoom:
         watching_duration = random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS)
         watching_duration = min(DOLL_WATCHING_MAX_SECONDS, max(DOLL_WATCHING_MIN_SECONDS, watching_duration))
 
-        # Total Red Light period = 1.15s (turn duration) + watching_duration (2.5–3.0s)
+        # Total Red Light period = 0.50s (turn duration) + watching_duration (2.5–3.0s)
         total_duration = DOLL_TURN_DURATION_SECONDS + watching_duration
         self.phase_ends_at = time.time() + total_duration
 

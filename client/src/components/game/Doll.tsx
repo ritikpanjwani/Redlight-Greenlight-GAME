@@ -21,6 +21,9 @@ export const Doll: React.FC = () => {
   // 0 = Facing South (towards contestants)
   // Math.PI = Facing North (away towards the tree)
   const currentDollRotation = useRef(Math.PI);
+  const wasRedPhaseRef = useRef(false);
+  const turnAwayStartTimeRef = useRef(0);
+  const turnAwayStartRotationRef = useRef(0);
 
   useFrame(({ clock }, delta) => {
     const elapsed = clock.getElapsedTime();
@@ -32,8 +35,15 @@ export const Doll: React.FC = () => {
       gamePhase === 'PLAYER_ELIMINATED' ||
       gamePhase === 'TIME_UP';
 
+    // Track transition from Red to Green to power the 0.40s turn away
+    if (wasRedPhaseRef.current && !isRedPhase) {
+      turnAwayStartTimeRef.current = performance.now();
+      turnAwayStartRotationRef.current = currentDollRotation.current;
+    }
+    wasRedPhaseRef.current = isRedPhase;
+
     if (isRedPhase) {
-      // Smooth, deliberate 180° turn towards contestants using cubic easing (1.2–1.5s target)
+      // Smooth, deliberate 180° turn towards contestants using cubic easing (0.50s authoritative)
       const elapsedSinceTurnStart = Math.max(0, (performance.now() - redLightTurnStartTime) / 1000);
       const turnProgress = Math.min(1, elapsedSinceTurnStart / GAME_CONFIG.DOLL_TURN_DURATION_SECONDS);
       const easedProgress = easeInOutCubic(turnProgress);
@@ -78,7 +88,7 @@ export const Doll: React.FC = () => {
           spotlightRef.current.color.set('#fef08a');
         }
       } else {
-        // During the 1.35s turn motion
+        // During the 0.50s turn motion
         if (headRef.current) {
           headRef.current.rotation.y = 0;
           headRef.current.rotation.z = 0;
@@ -92,13 +102,16 @@ export const Doll: React.FC = () => {
         }
       }
     } else {
-      // Smooth quick turn back away towards tree (Green Light) in ~0.9s
-      currentDollRotation.current = THREE.MathUtils.damp(
-        currentDollRotation.current,
-        Math.PI,
-        4.2,
-        dt
-      );
+      // Smooth quick turn back away towards tree (Green Light) in exactly 0.40s
+      if (turnAwayStartTimeRef.current > 0) {
+        const elapsedSinceTurnAway = Math.max(0, (performance.now() - turnAwayStartTimeRef.current) / 1000);
+        const turnAwayProgress = Math.min(1, elapsedSinceTurnAway / GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS);
+        const easedAway = easeInOutCubic(turnAwayProgress);
+        currentDollRotation.current =
+          turnAwayStartRotationRef.current + (Math.PI - turnAwayStartRotationRef.current) * easedAway;
+      } else {
+        currentDollRotation.current = Math.PI;
+      }
 
       if (dollRotatorRef.current) {
         dollRotatorRef.current.rotation.y = currentDollRotation.current;

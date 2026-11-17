@@ -41,7 +41,7 @@ class SoundManager {
 
   // Dynamic two-phrase tempo state
   // 1 = First Line ("Mugunghwa kkochi", always 1.0x steady tempo)
-  // 2 = Second Line ("pieot seumnida", randomized tempo 0.75x, 1.0x, 1.25x, 1.50x)
+  // 2 = Second Line ("pieot seumnida", randomized tempo between 0.75x and 1.75x)
   private currentPhrase: 1 | 2 = 1;
   private phraseCheckIntervalId: number | null = null;
   private currentPlaybackRate: number = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
@@ -587,7 +587,7 @@ class SoundManager {
 
     // Two-phrase boundary control for "Mugunghwa kkochi pieot seumnida":
     // Notes 0..4 = Phrase 1 ("Mugunghwa kkochi", 5 syllables) -> STRICTLY 1.0x steady tempo
-    // Notes 5..9 = Phrase 2 ("pieot seumnida", 5 syllables)   -> Dynamic random tempo [0.75, 1.0, 1.25, 1.50]
+    // Notes 5..9 = Phrase 2 ("pieot seumnida", 5 syllables)   -> Dynamic random tempo [0.75, 1.0, 1.25, 1.50, 1.75]
     if (noteIdx === 0) {
       this.currentPhrase = 1;
       this.rampTempoTo(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);

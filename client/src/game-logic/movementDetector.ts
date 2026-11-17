@@ -94,7 +94,7 @@ export class MovementDetector {
       (this.surveillanceEndTime === 0 || now < this.surveillanceEndTime);
 
     if (!isDetectionArmed) {
-      // Doll is still executing its deliberate 2.5s turn, in 150ms post-turn grace, or surveillance ended
+      // Doll is still executing its fast 0.50s turn, in 150ms post-turn grace, or surveillance ended
       return {
         isMoving,
         violation: false,
