@@ -4,7 +4,7 @@ import logging
 import math
 import random
 import time
-from typing import Dict, Optional, List, Tuple, Any
+from typing import Dict, Optional, List, Tuple, Any, Callable
 from fastapi import WebSocket
 
 from server.app.schemas.protocol import (
@@ -21,6 +21,7 @@ from server.app.schemas.protocol import (
     MatchEndedPayload,
     LeaderboardEntry,
 )
+from server.app.config import settings
 
 logger = logging.getLogger("last_step.room")
 
@@ -166,13 +167,36 @@ class GameRoom:
         self.phrase_index = 1
         self.playback_rate = 1.0
         self.red_light_turn_start = 0.0
+        self.scanning_start_time = 0.0
+        self.detection_armed_time = 0.0
+        self.surveillance_end_time = 0.0
         self.watching_duration = 2.75
         self.detection_armed = False
 
         self.finished_count = 0
         self.game_loop_task: Optional[asyncio.Task] = None
         self.is_active = True
+        self.is_closing = False
+        self._background_tasks: set[asyncio.Task] = set()
+        self.on_room_empty: Optional[Callable[[str], Any]] = None
         self._lock = asyncio.Lock()
+
+    def track_task(self, task: asyncio.Task) -> asyncio.Task:
+        """Tracks a background task for safe cancellation during room cleanup (NET-002)."""
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        return task
+
+    def schedule_task(self, coro) -> Optional[asyncio.Task]:
+        """Schedules and tracks a room-owned background coroutine safely (NET-002)."""
+        if not self.is_active or self.is_closing:
+            return None
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return None
+        task = loop.create_task(coro)
+        return self.track_task(task)
 
     @property
     def player_count(self) -> int:
@@ -277,6 +301,20 @@ class GameRoom:
                 logger.debug(f"Failed to send to player {player_id}: {e}")
 
     def get_room_state_update(self) -> RoomStateUpdate:
+        now = time.time()
+        scanning_active = (
+            self.game_phase == "RED_LIGHT"
+            and self.scanning_start_time > 0
+            and now >= self.scanning_start_time
+            and now < self.surveillance_end_time
+        )
+        phase_elapsed: Optional[float] = None
+        if self.game_phase == "RED_LIGHT" and self.red_light_turn_start > 0:
+            phase_elapsed = round(max(0.0, now - self.red_light_turn_start), 3)
+        elif self.game_phase == "GREEN_LIGHT" and self.phase_ends_at > 0:
+            singing_duration = 2.08 + (2.36 / max(0.1, self.playback_rate))
+            phase_elapsed = round(max(0.0, now - (self.phase_ends_at - singing_duration)), 3)
+
         return RoomStateUpdate(
             room_code=self.room_code,
             host_id=self.host_id,
@@ -285,6 +323,12 @@ class GameRoom:
             max_players=self.max_players,
             match_time_remaining=round(self.match_time_remaining, 1),
             game_phase=self.game_phase,
+            phase_elapsed_seconds=phase_elapsed,
+            scanning_start_time=round(self.scanning_start_time, 3) if self.scanning_start_time else None,
+            detection_armed_time=round(self.detection_armed_time, 3) if self.detection_armed_time else None,
+            surveillance_end_time=round(self.surveillance_end_time, 3) if self.surveillance_end_time else None,
+            detection_armed=self.detection_armed,
+            scanning_active=scanning_active,
         )
 
     async def start_match(self, initiating_player_id: str) -> bool:
@@ -309,7 +353,7 @@ class GameRoom:
         # Start room game loop
         if self.game_loop_task and not self.game_loop_task.done():
             self.game_loop_task.cancel()
-        self.game_loop_task = asyncio.create_task(self._room_game_loop())
+        self.game_loop_task = self.schedule_task(self._room_game_loop())
         return True
 
     async def handle_player_transform(self, player_id: str, payload: PlayerTransformPayload):
@@ -336,7 +380,7 @@ class GameRoom:
         if player.status != PlayerStatus.ALIVE:
             return
 
-        # Anti-cheat: Speed validation
+        # Anti-cheat: Speed & Displacement validation (PHYS-001)
         prev_pos = player.position
         new_x, new_y, new_z = payload.position
 
@@ -345,21 +389,35 @@ class GameRoom:
         horizontal_dist = math.hypot(dx, dz)
         implied_speed = horizontal_dist / dt
 
-        if implied_speed > MAX_ALLOWED_SPEED and dt > 0.05:
-            # Teleport / speed violation detected -> reject displacement and clamp
-            logger.warning(f"Speed limit violation by {player.name} ({implied_speed:.1f} m/s > {MAX_ALLOWED_SPEED}). Clamping.")
-            max_allowed_dist = MAX_ALLOWED_SPEED * dt
-            ratio = max_allowed_dist / horizontal_dist
-            new_x = prev_pos[0] + dx * ratio
-            new_z = prev_pos[2] + dz * ratio
+        if implied_speed > MAX_ALLOWED_SPEED:
+            logger.warning(
+                f"[Anti-Cheat PHYS-001] Speed limit violation by {player.name} "
+                f"({implied_speed:.1f} m/s > {MAX_ALLOWED_SPEED}, dt={dt:.3f}s). Clamping."
+            )
+            if horizontal_dist > 8.0:
+                # Extreme teleportation jump -> completely reject displacement
+                new_x = prev_pos[0]
+                new_z = prev_pos[2]
+            else:
+                max_allowed_dist = MAX_ALLOWED_SPEED * dt
+                ratio = max_allowed_dist / max(0.0001, horizontal_dist)
+                new_x = prev_pos[0] + dx * ratio
+                new_z = prev_pos[2] + dz * ratio
 
-        # Boundary clamping
+        # Boundary & height clamping (PHYS-001)
         clamped_x = max(ARENA_MIN_X, min(ARENA_MAX_X, new_x))
         clamped_z = max(ARENA_MIN_Z, min(ARENA_MAX_Z, new_z))
-        clamped_y = max(0.0, min(10.0, new_y))
+        clamped_y = max(0.0, min(3.0, new_y))
 
         # Check movement violation during armed RED LIGHT
-        if self.game_phase == "RED_LIGHT" and self.detection_armed:
+        # Sequence rule: Detection is only armed strictly between detection_armed_time (scanning_start + 150ms)
+        # and surveillance_end_time (scanning_start + watching_duration).
+        if (
+            self.game_phase == "RED_LIGHT"
+            and self.detection_armed
+            and (self.detection_armed_time == 0.0 or now >= self.detection_armed_time)
+            and (self.surveillance_end_time == 0.0 or now < self.surveillance_end_time)
+        ):
             disp_from_arm = math.hypot(
                 clamped_x - player.red_armed_position[0],
                 clamped_z - player.red_armed_position[2],
@@ -445,16 +503,32 @@ class GameRoom:
             self._end_match("ALL_RESOLVED")
 
     def _end_match(self, reason: str):
+        # Idempotency guard (GAME-001)
+        if self.status == RoomStatus.FINISHED and self.game_phase == "MATCH_OVER":
+            return
+
         self.status = RoomStatus.FINISHED
         self.game_phase = "MATCH_OVER"
 
+        # Resolve all remaining ALIVE players on match end (e.g. TIME_EXPIRED) (GAME-001)
+        for p in self.players.values():
+            if p.status == PlayerStatus.ALIVE:
+                p.status = PlayerStatus.ELIMINATED
+                p.elimination_reason = "Time expired"
+                p.speed = 0.0
+                p.is_moving = False
+
         # Construct leaderboard
-        # Ranked finishers first, then eliminated, then waiting
+        # Ranked finishers first, then eliminated
         finishers = sorted(
             [p for p in self.players.values() if p.status == PlayerStatus.FINISHED],
             key=lambda p: (p.finish_rank or 999, p.finish_time or 999),
         )
-        eliminated = [p for p in self.players.values() if p.status == PlayerStatus.ELIMINATED]
+        # Sort eliminated by proximity to finish line (-Z is closer to finish)
+        eliminated = sorted(
+            [p for p in self.players.values() if p.status == PlayerStatus.ELIMINATED],
+            key=lambda p: p.position[2],
+        )
 
         leaderboard: List[LeaderboardEntry] = []
         for p in finishers:
@@ -477,7 +551,7 @@ class GameRoom:
                     name=p.name,
                     number=p.number,
                     status=p.status,
-                    elimination_reason=p.elimination_reason,
+                    elimination_reason=p.elimination_reason or "Eliminated",
                 )
             )
 
@@ -488,9 +562,9 @@ class GameRoom:
             eliminated_count=len(eliminated),
         )
 
-        logger.info(f"[Room {self.room_code}] Match ENDED. Winners: {len(finishers)}, Eliminated: {len(eliminated)}")
+        logger.info(f"[Room {self.room_code}] Match ENDED ({reason}). Winners: {len(finishers)}, Eliminated: {len(eliminated)}, Participants: {len(leaderboard)}")
 
-        asyncio.create_task(
+        self.schedule_task(
             self.broadcast({
                 "type": WebSocketAction.MATCH_ENDED,
                 "payload": payload.model_dump(),
@@ -510,11 +584,14 @@ class GameRoom:
         self.match_time_remaining = MATCH_DURATION_SECONDS
         self.finished_count = 0
         self.detection_armed = False
+        self.scanning_start_time = 0.0
+        self.detection_armed_time = 0.0
+        self.surveillance_end_time = 0.0
 
         for player in self.players.values():
             player.reset_for_lobby()
 
-        asyncio.create_task(
+        self.schedule_task(
             self.broadcast({
                 "type": WebSocketAction.ROOM_RESET,
                 "payload": self.get_room_state_update().model_dump(),
@@ -522,9 +599,9 @@ class GameRoom:
         )
 
     async def _room_game_loop(self):
-        """Authoritative 20Hz server game loop updating match timers, phases, and snapshots."""
-        tick_interval = 0.05  # 20 Hz
-        snapshot_interval = 0.1  # Broadcast transforms at 10Hz
+        """Authoritative 30Hz server game loop updating match timers, phases, and snapshots (NET-003)."""
+        tick_interval = 1.0 / max(10, settings.GAME_TICK_RATE_HZ)  # 30 Hz (~0.0333s)
+        snapshot_interval = 0.05  # Broadcast transforms at 20Hz (NET-003)
         last_snapshot_time = 0.0
 
         try:
@@ -564,31 +641,37 @@ class GameRoom:
                 if len(self.players) > 0 and all(not p.is_connected for p in self.players.values()):
                     logger.info(f"[Room {self.room_code}] All contestants disconnected. Ending match.")
                     self.cleanup()
+                    if self.on_room_empty:
+                        try:
+                            cb_res = self.on_room_empty(self.room_code)
+                            if asyncio.iscoroutine(cb_res):
+                                asyncio.create_task(cb_res)
+                        except Exception as e:
+                            logger.debug(f"Error in on_room_empty callback: {e}")
                     break
 
                 if self.game_phase == "GREEN_LIGHT":
                     if now >= self.phase_ends_at:
                         await self._transition_to_red_light()
                 elif self.game_phase == "RED_LIGHT":
-                    # Check doll turn + grace period + surveillance end
-                    time_in_red = now - self.red_light_turn_start
-                    grace_end = DOLL_TURN_DURATION_SECONDS + POST_TURN_GRACE_PERIOD_SECONDS
-                    surveillance_end = DOLL_TURN_DURATION_SECONDS + self.watching_duration
-
-                    if not self.detection_armed and time_in_red >= grace_end and time_in_red < surveillance_end:
+                    # Sequence rule:
+                    # 1. Detection remains DISABLED before scanning starts (now < self.scanning_start_time)
+                    # 2. Detection remains DISABLED during the first 150ms of scanning (now < self.detection_armed_time)
+                    # 3. Detection activates at t = 0.45s (now >= self.detection_armed_time)
+                    if not self.detection_armed and now >= self.detection_armed_time and now < self.surveillance_end_time:
                         if now < self.phase_ends_at:
                             self.detection_armed = True
-                            # Record starting positions at the exact moment surveillance arms
+                            # Record starting positions at the exact moment surveillance arms (t = 0.45s)
                             for p in self.players.values():
                                 if p.status == PlayerStatus.ALIVE:
                                     p.red_armed_position = list(p.position)
 
-                    if self.detection_armed and time_in_red >= surveillance_end:
-                        # Surveillance period has ended! Immediately disarm detection while doll turns away
+                    # 4. Detection disables immediately when surveillance ends (now >= self.surveillance_end_time)
+                    if self.detection_armed and now >= self.surveillance_end_time:
                         self.detection_armed = False
 
+                    # 5. Next Green Light starts only after the doll finishes turning away (now >= self.phase_ends_at)
                     if now >= self.phase_ends_at:
-                        # Doll has finished turning away! Disarm detection and transition to Green Light
                         self.detection_armed = False
                         await self._transition_to_green_light()
 
@@ -616,6 +699,9 @@ class GameRoom:
     async def _transition_to_green_light(self):
         self.game_phase = "GREEN_LIGHT"
         self.detection_armed = False
+        self.scanning_start_time = 0.0
+        self.detection_armed_time = 0.0
+        self.surveillance_end_time = 0.0
 
         # Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50, 1.75]
         # Exact measured syllables from supplied audio:
@@ -649,7 +735,8 @@ class GameRoom:
 
     async def _transition_to_red_light(self):
         self.game_phase = "RED_LIGHT"
-        self.red_light_turn_start = time.time()
+        now = time.time()
+        self.red_light_turn_start = now
         self.detection_armed = False
 
         # Doll watches players for randomized duration strictly between 2.5 and 3.0 seconds (target average: 2.75s)
@@ -657,9 +744,20 @@ class GameRoom:
         watching_duration = min(DOLL_WATCHING_MAX_SECONDS, max(DOLL_WATCHING_MIN_SECONDS, watching_duration))
         self.watching_duration = watching_duration
 
-        # Total Red Light period = 0.30s (turn duration) + watching_duration (2.5–3.0s) + 0.40s (turn away duration)
+        # Sequence rule:
+        # 1. Red Light begins at t=0.00s. Doll turns towards players over 0.30s.
+        # 2. Scanning sound starts immediately at t=0.30s when turn completes.
+        # 3. Movement detection remains DISABLED for exactly 0.15s after scanning starts.
+        # 4. Movement detection activates at t=0.45s (scanning_start + 150ms).
+        # 5. Surveillance continues for 2.5–3.0s measured from scanning start.
+        # 6. Detection disables immediately when surveillance ends (t = scanning_start + watching_duration).
+        self.scanning_start_time = self.red_light_turn_start + DOLL_TURN_DURATION_SECONDS
+        self.detection_armed_time = self.scanning_start_time + POST_TURN_GRACE_PERIOD_SECONDS
+        self.surveillance_end_time = self.scanning_start_time + self.watching_duration
+
+        # Total Red Light period = 0.30s (turn) + watching_duration (2.5–3.0s) + 0.40s (turn away)
         total_duration = DOLL_TURN_DURATION_SECONDS + watching_duration + DOLL_TURN_AWAY_DURATION_SECONDS
-        self.phase_ends_at = time.time() + total_duration
+        self.phase_ends_at = self.red_light_turn_start + total_duration
 
         payload = MatchPhaseChangePayload(
             phase="RED_LIGHT",
@@ -669,17 +767,64 @@ class GameRoom:
             turn_duration=DOLL_TURN_DURATION_SECONDS,
             watching_duration=round(watching_duration, 3),
             grace_period=POST_TURN_GRACE_PERIOD_SECONDS,
-            server_time=time.time(),
+            server_time=now,
+            scanning_start_time=round(self.scanning_start_time, 3),
+            detection_armed_time=round(self.detection_armed_time, 3),
+            surveillance_end_time=round(self.surveillance_end_time, 3),
         )
 
-        logger.debug(f"[Room {self.room_code}] Red light started (turn={DOLL_TURN_DURATION_SECONDS}s, watch={watching_duration:.2f}s, total={total_duration:.2f}s)")
+        logger.debug(f"[Room {self.room_code}] Red light started (turn={DOLL_TURN_DURATION_SECONDS}s, scan_start={self.scanning_start_time:.2f}, armed={self.detection_armed_time:.2f}, watch={watching_duration:.2f}s, total={total_duration:.2f}s)")
         await self.broadcast({
             "type": WebSocketAction.MATCH_PHASE_CHANGE,
             "payload": payload.model_dump(),
         })
 
-    def cleanup(self):
+    async def async_cleanup(self):
+        """Asynchronously and cleanly terminates all background tasks and clears connections (NET-002)."""
+        if self.is_closing:
+            return
+        self.is_closing = True
         self.is_active = False
-        if self.game_loop_task and not self.game_loop_task.done():
-            self.game_loop_task.cancel()
+
+        current_task = None
+        try:
+            current_task = asyncio.current_task()
+        except RuntimeError:
+            pass
+
+        tasks_to_cancel = [t for t in self._background_tasks if t != current_task and not t.done()]
+        if self.game_loop_task and self.game_loop_task != current_task and not self.game_loop_task.done():
+            tasks_to_cancel.append(self.game_loop_task)
+
+        for task in tasks_to_cancel:
+            task.cancel()
+
+        if tasks_to_cancel:
+            try:
+                await asyncio.gather(*tasks_to_cancel, return_exceptions=True)
+            except Exception as e:
+                logger.debug(f"[Room {self.room_code}] Error awaiting cancelled tasks: {e}")
+
+        self._background_tasks.clear()
+        self.players.clear()
+
+    def cleanup(self):
+        """Synchronously cancels outstanding background tasks (NET-002)."""
+        self.is_closing = True
+        self.is_active = False
+
+        current_task = None
+        try:
+            current_task = asyncio.current_task()
+        except RuntimeError:
+            pass
+
+        tasks_to_cancel = [t for t in self._background_tasks if t != current_task and not t.done()]
+        if self.game_loop_task and self.game_loop_task != current_task and not self.game_loop_task.done():
+            tasks_to_cancel.append(self.game_loop_task)
+
+        for task in tasks_to_cancel:
+            task.cancel()
+
+        self._background_tasks.clear()
         self.players.clear()

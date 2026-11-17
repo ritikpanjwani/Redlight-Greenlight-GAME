@@ -71,6 +71,12 @@ class RoomStateUpdate(BaseModel):
     max_players: int = 12
     match_time_remaining: float = 300.0
     game_phase: str = "WAITING"
+    phase_elapsed_seconds: Optional[float] = None
+    scanning_start_time: Optional[float] = None
+    detection_armed_time: Optional[float] = None
+    surveillance_end_time: Optional[float] = None
+    detection_armed: bool = False
+    scanning_active: bool = False
 
 
 class PlayerTransformPayload(BaseModel):
@@ -105,10 +111,13 @@ class MatchPhaseChangePayload(BaseModel):
     duration: float
     phrase_index: int = 1  # 1 (Line 1 tempo locked) | 2 (Line 2 randomized)
     playback_rate: float = 1.0
-    turn_duration: float = 1.15  # Fast 1.0–1.2s turn
-    watching_duration: float = 2.75  # Exact randomized watching surveillance window (2.5 - 3.0s)
-    grace_period: float = 0.15
+    turn_duration: float = 0.30  # Fast 0.30s mechanical turn towards contestants
+    watching_duration: float = 2.75  # Randomized watching surveillance window (2.5 - 3.0s)
+    grace_period: float = 0.15  # 150ms settling grace period starting when scanning begins
     server_time: float
+    scanning_start_time: Optional[float] = None
+    detection_armed_time: Optional[float] = None
+    surveillance_end_time: Optional[float] = None
 
 
 class PlayerEliminatedPayload(BaseModel):

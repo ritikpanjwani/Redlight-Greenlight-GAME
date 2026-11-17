@@ -1,4 +1,4 @@
-import { GAME_CONFIG, getRandomRange } from './gameConfig';
+import { GAME_CONFIG, getRandomRange } from './gameConfig.ts';
 import { soundManager } from './audioManager';
 import { movementDetector } from './movementDetector';
 import { useGameStore } from '../store/useGameStore';
@@ -173,31 +173,36 @@ class GameEngine {
       clampedWatching +
       GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS;
 
-    // 1. Schedule dedicated electronic scanning sound to start immediately after doll finishes turning (0.30s / 300ms)
+    // 1. Scanning-start timestamp is the single source of truth for the 150ms grace period
+    const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s (300ms)
+    const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 0.15s (150ms)
+    const scanningStart = now + turnDuration * 1000; // t = 0.30s
+
+    // Configure movement detector anchored on scanningStart
+    // Detection remains DISABLED before scanning starts (t < 0.30s) and during the first 150ms of scanning (t < 0.45s)
+    // Detection activates at t = 0.45s and disables when surveillance ends (t = scanningStart + clampedWatching)
+    movementDetector.startScanning(scanningStart, clampedWatching, gracePeriod);
+
+    // 2. Schedule electronic scanning sound to start immediately when doll finishes turning (at t = 0.30s)
     this.scanTimerId = window.setTimeout(() => {
+      this.scanTimerId = null;
       if (!this.isEngineRunning) return;
       const currentPhase = useGameStore.getState().gamePhase;
       if (currentPhase === 'RED_LIGHT') {
         soundManager.startDollScanningSound();
       }
-    }, GAME_CONFIG.DOLL_TURN_DURATION_SECONDS * 1000);
+    }, turnDuration * 1000);
 
-    // 2. Schedule scanning sound to stop immediately when surveillance ends
+    // 3. Schedule scanning sound to stop immediately at the exact surveillance-end timestamp
     this.stopScanTimerId = window.setTimeout(() => {
+      this.stopScanTimerId = null;
       if (!this.isEngineRunning) return;
       soundManager.stopDollScanningSound();
-    }, (GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + clampedWatching) * 1000);
-
-    // 3. Arm movement detector (activates 150ms after scanning begins, disarms immediately when surveillance ends)
-    movementDetector.enterRedLight(
-      now,
-      GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
-      GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS,
-      clampedWatching
-    );
+    }, (turnDuration + clampedWatching) * 1000);
 
     // 4. Transition to Green Light when doll finishes 0.40s turn away
     this.phaseTimerId = window.setTimeout(() => {
+      this.phaseTimerId = null;
       if (!this.isEngineRunning) return;
       soundManager.stopDollScanningSound();
       this.transitionToGreenLight();

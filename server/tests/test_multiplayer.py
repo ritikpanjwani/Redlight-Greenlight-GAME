@@ -1,6 +1,6 @@
 import pytest
 import time
-from starlette.testclient import TestClient
+from fastapi.testclient import TestClient
 from server.app.main import app
 from server.app.game.manager import room_manager
 from server.app.schemas.protocol import WebSocketAction
@@ -260,6 +260,11 @@ def test_red_light_movement_elimination():
         room = room_manager.get_room(room_code)
         room.status = "in_progress"
         room.game_phase = "RED_LIGHT"
+        now = time.time()
+        room.red_light_turn_start = now - 0.50
+        room.scanning_start_time = now - 0.20
+        room.detection_armed_time = now - 0.05
+        room.surveillance_end_time = now + 2.50
         room.detection_armed = True  # Surveillance actively scanning
         for p in room.players.values():
             p.reset_for_match()
@@ -286,6 +291,8 @@ def test_red_light_movement_elimination():
         assert elim_event["payload"]["player_name"] == "Runner1"
         assert p1.status == "eliminated"
         assert "Movement detected" in p1.elimination_reason
+
+        room.cleanup()
 
 
 def test_doll_surveillance_timing_and_turn_disarm():
@@ -335,15 +342,23 @@ def test_doll_surveillance_timing_and_turn_disarm():
         room = room_manager.get_room(room_code)
         room.status = "in_progress"
         room.game_phase = "RED_LIGHT"
-        room.red_light_turn_start = time.time()
-        room.detection_armed = False  # Doll is executing fast 0.30s turn
+        now = time.time()
+        room.red_light_turn_start = now
+        room.watching_duration = 2.75
+        room.scanning_start_time = now + DOLL_TURN_DURATION_SECONDS # t = 0.30s
+        room.detection_armed_time = room.scanning_start_time + POST_TURN_GRACE_PERIOD_SECONDS # t = 0.45s
+        room.surveillance_end_time = room.scanning_start_time + room.watching_duration
+        room.phase_ends_at = room.red_light_turn_start + DOLL_TURN_DURATION_SECONDS + room.watching_duration + 0.40
+        room.detection_armed = False  # Doll is turning towards players
+
         for p in room.players.values():
             p.reset_for_match()
 
         p1 = next(p for p in room.players.values() if p.name == "TurnRunner")
-        p1.last_update_server_time = time.time()
+        p2 = next(p for p in room.players.values() if p.name == "Standby")
+        p1.last_update_server_time = now
 
-        # Runner moves at t = 0.1s (during 0.30s turn) -> must NOT be eliminated
+        # Step 1: Runner moves at t = 0.10s (before scanning starts, during 0.30s turn) -> must NOT be eliminated
         time.sleep(0.05)
         ws1.send_json({
             "type": WebSocketAction.PLAYER_UPDATE,
@@ -354,20 +369,69 @@ def test_doll_surveillance_timing_and_turn_disarm():
                 "is_moving": True,
             },
         })
-        time.sleep(0.04)
-        assert p1.status == "alive", "Movement during doll turning animation must NOT cause elimination"
+        time.sleep(0.02)
+        assert p1.status == "alive", "Movement before scanning starts must NOT cause elimination"
 
-        # Runner settles in post-turn grace window (before 0.45s) -> must NOT be eliminated
-        time.sleep(0.06)
+        # Step 2: Runner moves at 80ms into scanning (t = 0.38s into Red Light, in 150ms grace period) -> must NOT be eliminated
+        # Advance time to scan_start + 0.08s
+        p1.last_update_server_time = room.scanning_start_time + 0.08
         ws1.send_json({
             "type": WebSocketAction.PLAYER_UPDATE,
             "payload": {
-                "position": [p1.position[0], 0.0, p1.position[2] - 0.02],
+                "position": [p1.position[0], 0.0, p1.position[2] - 0.1],
                 "rotation": 3.14,
-                "speed": 0.2,
+                "speed": 1.5,
                 "is_moving": True,
             },
         })
-        time.sleep(0.04)
-        assert p1.status == "alive", "Settling during 150ms post-turn grace must NOT cause elimination"
+        time.sleep(0.02)
+        assert p1.status == "alive", "Movement during the first 150ms of scanning must NOT cause elimination"
+
+        # Step 3: Detection activates exactly 150ms after scanning starts (t = 0.45s).
+        # Advance timestamps so that now >= detection_armed_time is satisfied
+        now3 = time.time()
+        room.scanning_start_time = now3 - 0.20
+        room.detection_armed_time = room.scanning_start_time + POST_TURN_GRACE_PERIOD_SECONDS  # now3 - 0.05
+        room.surveillance_end_time = room.scanning_start_time + room.watching_duration  # now3 + 2.55
+        room.detection_armed = True
+        p1.red_armed_position = list(p1.position)
+
+        # Runner moves after 150ms grace period -> MUST BE ELIMINATED!
+        time.sleep(0.03)
+        ws1.send_json({
+            "type": WebSocketAction.PLAYER_UPDATE,
+            "payload": {
+                "position": [p1.position[0], 0.0, p1.position[2] - 0.5],
+                "rotation": 3.14,
+                "speed": 5.2,
+                "is_moving": True,
+            },
+        })
+
+        # Both client 1 and client 2 receive synchronized PLAYER_ELIMINATED
+        elim_event_1 = ws1.receive_json()
+        elim_event_2 = ws2.receive_json()
+        assert elim_event_1["type"] == WebSocketAction.PLAYER_ELIMINATED
+        assert elim_event_2["type"] == WebSocketAction.PLAYER_ELIMINATED
+        assert elim_event_1["payload"]["player_id"] == p1.id
+        assert elim_event_2["payload"]["player_id"] == p1.id
+        assert p1.status == "eliminated"
+
+        # Step 4: Detection disables immediately when surveillance ends
+        room.detection_armed = False
+        room.surveillance_end_time = time.time() - 0.05
+        p2.last_update_server_time = room.surveillance_end_time + 0.10
+        ws2.send_json({
+            "type": WebSocketAction.PLAYER_UPDATE,
+            "payload": {
+                "position": [p2.position[0], 0.0, p2.position[2] - 0.3],
+                "rotation": 3.14,
+                "speed": 5.2,
+                "is_moving": True,
+            },
+        })
+        time.sleep(0.02)
+        assert p2.status == "alive", "Movement after surveillance ends must NOT cause elimination"
+
+        room.cleanup()
 

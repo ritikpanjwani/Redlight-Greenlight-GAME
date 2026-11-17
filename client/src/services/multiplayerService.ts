@@ -190,6 +190,58 @@ export class MultiplayerService {
         } else {
           store.setScreen('lobby');
         }
+
+        // Mid-match Red Light state restoration on reconnection (DOLL-003)
+        if (payload.game_phase === 'RED_LIGHT') {
+          soundManager.stopGreenLightMelody();
+          const roomState = payload.room_state;
+          const serverNow = payload.server_time || Date.now() / 1000;
+          const scanStart = roomState?.scanning_start_time;
+          const survEnd = roomState?.surveillance_end_time;
+          const localNow = performance.now();
+
+          const elapsedSec = payload.phase_elapsed_seconds ?? (scanStart ? serverNow - (scanStart - GAME_CONFIG.DOLL_TURN_DURATION_SECONDS) : 0);
+          const localTurnStart = localNow - (elapsedSec * 1000);
+          store.setRedLightTurnStartTime(localTurnStart);
+          const watchingDur = survEnd && scanStart ? Math.max(2.5, survEnd - scanStart) : 2.75;
+          store.setRedLightWatchingDuration(watchingDur);
+
+          if (scanStart && survEnd) {
+            const timeToScan = (scanStart - serverNow) * 1000;
+            const timeToSurvEnd = (survEnd - serverNow) * 1000;
+
+            if (serverNow >= scanStart && serverNow < survEnd) {
+              // Reconnected during active scanning window
+              soundManager.startDollScanningSound();
+              if (this.stopScanTimerId) clearTimeout(this.stopScanTimerId);
+              this.stopScanTimerId = window.setTimeout(() => {
+                this.stopScanTimerId = null;
+                soundManager.stopDollScanningSound();
+              }, Math.max(0, timeToSurvEnd));
+            } else if (serverNow < scanStart) {
+              // Reconnected during 0.30s doll turn towards players
+              if (this.scanTimerId) clearTimeout(this.scanTimerId);
+              this.scanTimerId = window.setTimeout(() => {
+                this.scanTimerId = null;
+                if (useGameStore.getState().gamePhase === 'RED_LIGHT') {
+                  soundManager.startDollScanningSound();
+                }
+              }, Math.max(0, timeToScan));
+
+              if (this.stopScanTimerId) clearTimeout(this.stopScanTimerId);
+              this.stopScanTimerId = window.setTimeout(() => {
+                this.stopScanTimerId = null;
+                soundManager.stopDollScanningSound();
+              }, Math.max(0, timeToSurvEnd));
+            } else {
+              soundManager.stopDollScanningSound();
+            }
+
+            const localScanStart = localNow + timeToScan;
+            movementDetector.startScanning(localScanStart, watchingDur, GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS);
+          }
+        }
+
         console.log('[MultiplayerService] Reconnected successfully to room', payload.room_state.room_code);
         break;
       }
@@ -266,31 +318,46 @@ export class MultiplayerService {
           soundManager.stopGreenLightMelody();
           soundManager.stopDollScanningSound();
           soundManager.playRedLightAlert();
-          store.setRedLightTurnStartTime(performance.now());
-          const turnDur = payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS;
-          const gracePer = payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS;
+          
+          const redLightStartLocal = performance.now();
+          store.setRedLightTurnStartTime(redLightStartLocal);
+          
+          const turnDur = payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s (300ms)
+          const gracePer = payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 0.15s (150ms)
           const watchingDur = payload.watching_duration || 2.75;
           store.setRedLightWatchingDuration(watchingDur);
 
-          // 1. Start scanning sound immediately after turn completes (300ms)
+          // Calculate authoritative scanning start timestamp as the single source of truth for grace period
+          let scanDelayMs = turnDur * 1000;
+          if (payload.scanning_start_time && payload.server_time) {
+            const timeUntilScan = (payload.scanning_start_time - payload.server_time) * 1000;
+            scanDelayMs = Math.max(0, timeUntilScan);
+          }
+          const scanningStartTimestamp = redLightStartLocal + scanDelayMs;
+
+          // 1. Arm movement detector anchored strictly on scanningStartTimestamp
+          // Detection remains DISABLED before scanning start and for the first 150ms of scanning.
+          // Detection activates at scanningStartTimestamp + 150ms and disables when surveillance ends.
+          movementDetector.startScanning(
+            scanningStartTimestamp,
+            watchingDur,
+            gracePer
+          );
+
+          // 2. Schedule scanning sound to start immediately when doll finishes 0.30s turn
           this.scanTimerId = window.setTimeout(() => {
+            this.scanTimerId = null;
             if (useGameStore.getState().gamePhase === 'RED_LIGHT') {
               soundManager.startDollScanningSound();
             }
-          }, turnDur * 1000);
+          }, scanDelayMs);
 
-          // 2. Stop scanning sound immediately when surveillance ends
+          // 3. Schedule scanning sound to stop immediately at exact surveillance-end timestamp
+          const totalSurveillanceMs = scanDelayMs + watchingDur * 1000;
           this.stopScanTimerId = window.setTimeout(() => {
+            this.stopScanTimerId = null;
             soundManager.stopDollScanningSound();
-          }, (turnDur + watchingDur) * 1000);
-
-          // 3. Movement detection arms at turnDur + gracePer (450ms) and disarms at turnDur + watchingDur
-          movementDetector.enterRedLight(
-            performance.now(),
-            turnDur,
-            gracePer,
-            watchingDur
-          );
+          }, totalSurveillanceMs);
         }
         break;
       }

@@ -1,4 +1,5 @@
 import logging
+import time
 from datetime import datetime, timezone
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException
 from server.app.schemas.room import (
@@ -6,6 +7,7 @@ from server.app.schemas.room import (
     RoomInfoPreview,
     CreateRoomRequest,
     JoinRoomRequest,
+    validate_player_name,
 )
 from server.app.schemas.protocol import (
     WebSocketAction,
@@ -17,6 +19,10 @@ from server.app.config import settings
 
 logger = logging.getLogger("last_step.routes")
 router = APIRouter()
+
+# In-memory sliding window rate-limiter: IP -> list of connection timestamps (SEC-003)
+_ws_connection_timestamps: dict[str, list[float]] = {}
+WS_RATE_LIMIT_PER_MINUTE = 60
 
 
 def utc_now() -> datetime:
@@ -51,9 +57,9 @@ async def server_info():
 
 @router.get("/rooms", response_model=list[RoomInfoPreview])
 async def list_available_rooms():
-    """Returns active lobby rooms, combined with sample preview lobbies if few exist."""
+    """Returns actual active lobby rooms managed by the backend (UI-001)."""
     active_rooms = room_manager.get_active_rooms_summary()
-    results = [
+    return [
         RoomInfoPreview(
             room_code=r["room_code"],
             host_name=r["host_name"],
@@ -63,26 +69,6 @@ async def list_available_rooms():
         )
         for r in active_rooms
     ]
-
-    # Include default simulated rooms if few active rooms exist
-    if len(results) == 0:
-        results.extend([
-            RoomInfoPreview(
-                room_code="SURV88",
-                host_name="ApexRunner",
-                player_count=4,
-                max_players=12,
-                status="waiting",
-            ),
-            RoomInfoPreview(
-                room_code="RED456",
-                host_name="Eliminator_01",
-                player_count=7,
-                max_players=12,
-                status="waiting",
-            ),
-        ])
-    return results
 
 
 @router.post("/rooms/create")
@@ -123,6 +109,24 @@ async def preview_join_room(req: JoinRoomRequest):
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    forwarded = websocket.headers.get("x-forwarded-for")
+    if forwarded:
+        client_ip = forwarded.split(",")[0].strip()
+    elif websocket.client and websocket.client.host:
+        client_ip = websocket.client.host
+    else:
+        client_ip = "127.0.0.1"
+
+    now = time.time()
+    history = _ws_connection_timestamps.setdefault(client_ip, [])
+    _ws_connection_timestamps[client_ip] = [t for t in history if now - t < 60.0]
+
+    if len(_ws_connection_timestamps[client_ip]) >= WS_RATE_LIMIT_PER_MINUTE:
+        logger.warning(f"WebSocket rate limit exceeded for {client_ip} (SEC-003)")
+        await websocket.close(code=1008, reason="Rate limit exceeded. Try again in 60s.")
+        return
+
+    _ws_connection_timestamps[client_ip].append(now)
     await manager.connect(websocket)
 
     # Send welcome handshake
@@ -152,9 +156,10 @@ async def websocket_endpoint(websocket: WebSocket):
                 )
 
             elif msg_type == WebSocketAction.CREATE_ROOM:
-                player_name = payload.get("player_name", "Contestant 456")
+                raw_name = payload.get("player_name", "Contestant 456")
                 max_players = payload.get("max_players", 12)
                 try:
+                    player_name = validate_player_name(raw_name)
                     room, player = await room_manager.create_room(
                         player_name=player_name, websocket=websocket, max_players=max_players
                     )
@@ -172,6 +177,15 @@ async def websocket_endpoint(websocket: WebSocket):
                         },
                         websocket,
                     )
+                except ValueError as ve:
+                    logger.warning(f"Invalid player name in create_room: {ve}")
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ERROR,
+                            "payload": {"message": str(ve), "code": "INVALID_PLAYER_NAME"},
+                        },
+                        websocket,
+                    )
                 except Exception as e:
                     logger.error(f"Failed to create room: {e}")
                     await manager.send_personal_message(
@@ -184,8 +198,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
             elif msg_type == WebSocketAction.JOIN_ROOM:
                 room_code = payload.get("room_code", "").strip().upper()
-                player_name = payload.get("player_name", "Contestant 456")
+                raw_name = payload.get("player_name", "Contestant 456")
                 try:
+                    player_name = validate_player_name(raw_name)
                     room, player = await room_manager.join_room(
                         room_code=room_code, player_name=player_name, websocket=websocket
                     )
@@ -215,6 +230,15 @@ async def websocket_endpoint(websocket: WebSocket):
                         },
                         exclude_id=player.id,
                     )
+                except ValueError as ve:
+                    logger.warning(f"Validation failure in join_room: {ve}")
+                    await manager.send_personal_message(
+                        {
+                            "type": WebSocketAction.ERROR,
+                            "payload": {"message": str(ve), "code": "INVALID_PLAYER_NAME" if "Player name" in str(ve) else "JOIN_ROOM_FAILED"},
+                        },
+                        websocket,
+                    )
                 except Exception as e:
                     logger.warning(f"Failed to join room '{room_code}': {e}")
                     await manager.send_personal_message(
@@ -231,6 +255,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 try:
                     room, player = await room_manager.reconnect_player(room_code, player_id, websocket)
+                    room_state_update = room.get_room_state_update()
                     await manager.send_personal_message(
                         {
                             "type": WebSocketAction.RECONNECTED,
@@ -242,7 +267,9 @@ async def websocket_endpoint(websocket: WebSocket):
                                 "status": player.status.value,
                                 "game_phase": room.game_phase,
                                 "match_time_remaining": round(room.match_time_remaining, 1),
-                                "room_state": room.get_room_state_update().model_dump(),
+                                "server_time": time.time(),
+                                "phase_elapsed_seconds": room_state_update.phase_elapsed_seconds,
+                                "room_state": room_state_update.model_dump(),
                             },
                         },
                         websocket,

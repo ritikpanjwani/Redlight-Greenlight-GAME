@@ -45,139 +45,158 @@ test('3. Green Light allows player movement without violation', () => {
   assert.equal(result.isDetectionArmed, false, 'Detection should not be armed during Green Light');
 });
 
-test('4. Movement detection is disabled during both doll turning periods (towards and away)', () => {
+test('4. Detection is disabled before scanning starts (during 0.30s turn towards players)', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
   const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s = 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 0.15s = 150ms
   const watchingDuration = 2.75; // 2750ms
-  detector.enterRedLight(redStartTime, turnDuration, gracePeriod, watchingDuration);
+  const scanStartTime = redStartTime + turnDuration * 1000; // t = 10300ms
+  detector.startScanning(scanStartTime, watchingDuration, gracePeriod);
 
-  // Sample at t = 150ms (doll is turning towards players: must be disabled)
+  assert.equal(detector.getScanningStartTime(), 10300, 'Scanning start timestamp must be t=0.30s');
+  assert.equal(detector.getDetectionActiveTime(), 10450, 'Detection active timestamp must be t=0.45s');
+  assert.equal(detector.getSurveillanceEndTime(), 13050, 'Surveillance end must be t=10300 + 2750 = 13050ms');
+
+  // Sample at t = 150ms into Red Light (t = 10150ms: before scanning starts at 10300ms)
   const resultWhileTurningTowards = detector.evaluate({
     x: 0,
     y: 0,
     z: 15.0,
-    speed: 5.2, // Player running as music stops
+    speed: 5.2, // Player moving while doll is turning towards players
     hasInput: true,
     timestamp: redStartTime + 150,
   });
 
-  assert.equal(resultWhileTurningTowards.isDetectionArmed, false, 'Detection must NOT be armed while doll is turning towards players');
-  assert.equal(resultWhileTurningTowards.violation, false, 'Movement during turning animation towards players must not cause violation');
-
-  // Sample after surveillance ends (e.g. t = 3100ms > 3050ms: doll is turning away towards tree)
-  const resultWhileTurningAway = detector.evaluate({
-    x: 0,
-    y: 0,
-    z: 14.5,
-    speed: 5.2,
-    hasInput: true,
-    timestamp: redStartTime + 3100,
-  });
-
-  assert.equal(resultWhileTurningAway.isDetectionArmed, false, 'Detection must NOT be armed when surveillance ends and doll turns away');
-  assert.equal(resultWhileTurningAway.violation, false, 'Movement while doll turns away must not cause violation');
+  assert.equal(resultWhileTurningTowards.isDetectionArmed, false, 'Detection must be DISABLED before scanning starts');
+  assert.equal(resultWhileTurningTowards.violation, false, 'Movement before scanning starts must NOT cause violation');
+  assert.equal(detector.isScanning(redStartTime + 150), false, 'isScanning must be false before scanning starts');
+  assert.equal(detector.isArmed(redStartTime + 150), false, 'isArmed must be false before scanning starts');
 });
 
-test('5. Detection activates only after the 150ms grace period following the 0.30s turn', () => {
+test('5. Detection remains disabled during the first 150ms of scanning', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
   const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 150ms
-  detector.enterRedLight(redStartTime, turnDuration, gracePeriod);
+  const watchingDuration = 2.75;
+  const scanStartTime = redStartTime + turnDuration * 1000; // 10300ms
+  detector.startScanning(scanStartTime, watchingDuration, gracePeriod);
 
-  // Doll finishes turn at 300ms; sample at 380ms (in 150ms grace window, before 450ms)
-  const resultInPostTurnGrace = detector.evaluate({
+  // At t = 10300ms: scanning starts!
+  assert.equal(detector.isScanning(scanStartTime), true, 'Scanning sound is active at scanning start');
+  assert.equal(detector.isArmed(scanStartTime), false, 'Detection is NOT armed at scanning start');
+
+  // Sample at 80ms into scanning (t = 10380ms < 10450ms)
+  const resultInScanningGrace = detector.evaluate({
     x: 0,
     y: 0,
     z: 15.01,
-    speed: 0.18, // Slight remaining momentum settling
+    speed: 0.18, // Residual momentum settling
     hasInput: false,
-    timestamp: redStartTime + 380,
+    timestamp: scanStartTime + 80,
   });
 
-  assert.equal(resultInPostTurnGrace.isDetectionArmed, false, 'Detection must NOT be armed in post-turn grace period');
-  assert.equal(resultInPostTurnGrace.violation, false, 'Settling in post-turn grace must not cause elimination');
+  assert.equal(resultInScanningGrace.isDetectionArmed, false, 'Detection must remain DISABLED during the first 150ms of scanning');
+  assert.equal(resultInScanningGrace.violation, false, 'Settling during first 150ms of scanning must not cause elimination');
+
+  // Sample at 140ms into scanning (t = 10440ms < 10450ms)
+  const resultNearEndOfGrace = detector.evaluate({
+    x: 0,
+    y: 0,
+    z: 15.02,
+    speed: 1.5,
+    hasInput: true,
+    timestamp: scanStartTime + 140,
+  });
+  assert.equal(resultNearEndOfGrace.isDetectionArmed, false, 'Detection must remain DISABLED at 140ms into scanning');
+  assert.equal(resultNearEndOfGrace.violation, false, 'Movement at 140ms into scanning must not cause violation');
 });
 
-test('6. Detection ARMS after 0.30s turn + 150ms grace period (0.45s), and active movement causes elimination', () => {
+test('6. Detection activates exactly 150ms after scanning starts, and movement causes elimination', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
   const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 150ms
-  detector.enterRedLight(redStartTime, turnDuration, gracePeriod);
+  const watchingDuration = 2.75;
+  const scanStartTime = redStartTime + turnDuration * 1000; // 10300ms
+  detector.startScanning(scanStartTime, watchingDuration, gracePeriod);
 
-  // Baseline sample when armed (t = 480ms > 450ms)
+  // Exactly at t = 10450ms (scanStartTime + 150ms): detection arms!
+  assert.equal(detector.isArmed(scanStartTime + 150), true, 'Detection MUST be armed exactly 150ms after scanning starts');
+
+  // Baseline sample when armed (t = 10450ms)
   detector.evaluate({
     x: 0,
     y: 0,
     z: 10.0,
     speed: 0,
     hasInput: false,
-    timestamp: redStartTime + 480,
+    timestamp: scanStartTime + 150,
   });
 
-  // Player moves after detection is armed (t = 550ms)
+  // Player moves after detection is armed (t = 10550ms = scanStartTime + 250ms)
   const movingResult = detector.evaluate({
     x: 0,
     y: 0,
     z: 9.7,
     speed: 5.2, // Walking
     hasInput: true,
-    timestamp: redStartTime + 550,
+    timestamp: scanStartTime + 250,
   });
 
-  assert.equal(movingResult.isDetectionArmed, true, 'Detection MUST be armed after turn + grace period');
+  assert.equal(movingResult.isDetectionArmed, true, 'Detection MUST be armed during surveillance');
   assert.equal(movingResult.violation, true, 'Moving after detection activation MUST cause elimination');
-  assert.ok(movingResult.reason?.includes('Movement velocity detected'), 'Violation should report clear speed reason');
+  assert.ok(movingResult.reason?.includes('Movement velocity detected'), 'Violation should report speed limit reason');
 });
 
-test('7. Movement during the turning animation that continues past the grace window is caught immediately', () => {
+test('7. Detection disables exactly when surveillance ends, and scanning sound stops at the same timestamp', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
   const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 150ms
-  detector.enterRedLight(redStartTime, turnDuration, gracePeriod);
+  const watchingDuration = 2.75; // 2750ms
+  const scanStartTime = redStartTime + turnDuration * 1000; // 10300ms
+  detector.startScanning(scanStartTime, watchingDuration, gracePeriod);
 
-  // Player ran during turn and never stopped (t = 150ms: during 0.30s turn, no violation yet)
-  const turnMoveResult = detector.evaluate({
+  const surveillanceEndTime = scanStartTime + watchingDuration * 1000; // 13050ms
+  assert.equal(detector.getSurveillanceEndTime(), 13050, 'Surveillance end must be scanStartTime + watchingDuration');
+
+  // Active surveillance check at t = 12000ms
+  assert.equal(detector.isScanning(12000), true, 'Scanning sound is active during surveillance');
+  assert.equal(detector.isArmed(12000), true, 'Detection is armed during surveillance');
+
+  // At surveillance end timestamp (t = 13050ms): detection and scanning stop immediately
+  assert.equal(detector.isScanning(surveillanceEndTime), false, 'Scanning sound must stop immediately when surveillance ends');
+  assert.equal(detector.isArmed(surveillanceEndTime), false, 'Detection must be disabled immediately when surveillance ends');
+
+  // Player moves while doll is turning away (t = 13200ms) -> NO VIOLATION
+  const movingWhileTurnAway = detector.evaluate({
     x: 0,
     y: 0,
-    z: 14.0,
+    z: 9.0,
     speed: 5.2,
     hasInput: true,
-    timestamp: redStartTime + 150,
-  });
-  assert.equal(turnMoveResult.violation, false, 'Movement during turning animation cannot cause elimination');
-
-  // Player keeps running as detection arms (t = 550ms > 450ms)
-  const continuedMoveResult = detector.evaluate({
-    x: 0,
-    y: 0,
-    z: 12.0,
-    speed: 5.2,
-    hasInput: true,
-    timestamp: redStartTime + 550,
+    timestamp: surveillanceEndTime + 150,
   });
 
-  assert.equal(continuedMoveResult.isDetectionArmed, true);
-  assert.equal(continuedMoveResult.violation, true, 'Continuing movement past the detection window must be caught');
+  assert.equal(movingWhileTurnAway.isDetectionArmed, false, 'Detection must be disabled while doll turns away');
+  assert.equal(movingWhileTurnAway.violation, false, 'Movement while doll turns away must NOT cause elimination');
 });
 
 test('8. Camera rotation, mouse orbit, and physics jitter do NOT cause false elimination', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
-  detector.enterRedLight(redStartTime, 1.35, 0.15);
+  detector.enterRedLight(redStartTime, GAME_CONFIG.DOLL_TURN_DURATION_SECONDS, 2.75, GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS);
 
-  // Establish baseline when armed
+  // Establish baseline when armed (t = 10500ms > 10450ms)
   detector.evaluate({
     x: 1.5,
     y: 0.0,
     z: 8.0,
     speed: 0.0,
     hasInput: false,
-    timestamp: redStartTime + 1600,
+    timestamp: redStartTime + 500,
   });
 
   // Camera look / mouse orbit: world coordinates (x, y, z) unchanged, velocity 0
@@ -187,7 +206,7 @@ test('8. Camera rotation, mouse orbit, and physics jitter do NOT cause false eli
     z: 8.0,
     speed: 0.0,
     hasInput: false,
-    timestamp: redStartTime + 1800,
+    timestamp: redStartTime + 600,
   };
 
   const cameraResult = detector.evaluate(cameraMoveSample);
@@ -201,7 +220,7 @@ test('8. Camera rotation, mouse orbit, and physics jitter do NOT cause false eli
     z: 8.0003,
     speed: 0.04, // well below threshold
     hasInput: false,
-    timestamp: redStartTime + 1900,
+    timestamp: redStartTime + 700,
   };
 
   const jitterResult = detector.evaluate(jitterSample);

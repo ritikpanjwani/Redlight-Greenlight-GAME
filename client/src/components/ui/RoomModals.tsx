@@ -135,7 +135,7 @@ export const RoomModals: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  maxLength={18}
+                  maxLength={16}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder="Enter your name (e.g. ApexRunner)"
@@ -201,7 +201,7 @@ export const RoomModals: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  maxLength={18}
+                  maxLength={16}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder="Enter your name (e.g. Runner_01)"

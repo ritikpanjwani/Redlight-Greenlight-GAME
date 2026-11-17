@@ -13,7 +13,7 @@ import type {
   MultiplayerMatchResults,
   SniperShotEffect,
 } from '../types';
-import { soundManager } from '../game-logic/audioManager';
+import { soundManager } from '../game-logic/audioManager.ts';
 
 interface MoveInput {
   forward: boolean;

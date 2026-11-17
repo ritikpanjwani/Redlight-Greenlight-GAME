@@ -1,7 +1,21 @@
 import * as THREE from 'three';
 
+// Texture Singleton Cache to prevent GPU memory leaks and redundant allocations (GRAPH-002)
+const textureCache = new Map<string, THREE.CanvasTexture>();
+
+export function disposeTextures(): void {
+  for (const texture of textureCache.values()) {
+    texture.dispose();
+  }
+  textureCache.clear();
+}
+
 // Procedural grass texture with subtle color variance and blades
 export function createGrassTexture(): THREE.CanvasTexture {
+  if (textureCache.has('grass')) {
+    return textureCache.get('grass')!;
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -38,11 +52,16 @@ export function createGrassTexture(): THREE.CanvasTexture {
   texture.wrapT = THREE.RepeatWrapping;
   // Scaled for extended 164m playing field to maintain natural blade density without stretching
   texture.repeat.set(16, 64);
+  textureCache.set('grass', texture);
   return texture;
 }
 
 // Concrete wall texture with rough panels and grit
 export function createConcreteTexture(): THREE.CanvasTexture {
+  if (textureCache.has('concrete')) {
+    return textureCache.get('concrete')!;
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -77,11 +96,16 @@ export function createConcreteTexture(): THREE.CanvasTexture {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(6, 2);
+  textureCache.set('concrete', texture);
   return texture;
 }
 
 // Hazard striping texture (yellow and black angled warning lines)
 export function createHazardTexture(): THREE.CanvasTexture {
+  if (textureCache.has('hazard')) {
+    return textureCache.get('hazard')!;
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
@@ -107,11 +131,16 @@ export function createHazardTexture(): THREE.CanvasTexture {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(8, 1);
+  textureCache.set('hazard', texture);
   return texture;
 }
 
 // Safe zone checkered finish line texture
 export function createFinishLineTexture(): THREE.CanvasTexture {
+  if (textureCache.has('finishLine')) {
+    return textureCache.get('finishLine')!;
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
@@ -132,5 +161,6 @@ export function createFinishLineTexture(): THREE.CanvasTexture {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(6, 1);
+  textureCache.set('finishLine', texture);
   return texture;
 }

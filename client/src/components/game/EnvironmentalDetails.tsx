@@ -112,24 +112,24 @@ export const EnvironmentalDetails: React.FC = () => {
         </React.Fragment>
       ))}
 
-      {/* 3. Outer Environmental Foliage & Trees */}
+      {/* 3. Outer Environmental Foliage & Trees (Optimized without redundant shadow passes GRAPH-001) */}
       {outsideTrees.map((t, idx) => (
         <group key={idx} position={[t.x, 0, t.z]} scale={[t.scale, t.scale, t.scale]}>
           {/* Trunk */}
-          <mesh position={[0, 2.5, 0]} castShadow>
+          <mesh position={[0, 2.5, 0]}>
             <cylinderGeometry args={[0.35, 0.55, 5, 6]} />
             <meshStandardMaterial color="#3e2723" roughness={0.9} />
           </mesh>
           {/* Foliage Cones / Canopies */}
-          <mesh position={[0, 5.5, 0]} castShadow>
+          <mesh position={[0, 5.5, 0]}>
             <coneGeometry args={[2.4, 4.5, 7]} />
             <meshStandardMaterial color="#1b4332" roughness={0.8} />
           </mesh>
-          <mesh position={[0, 8, 0]} castShadow>
+          <mesh position={[0, 8, 0]}>
             <coneGeometry args={[1.9, 3.8, 7]} />
             <meshStandardMaterial color="#2d6a4f" roughness={0.8} />
           </mesh>
-          <mesh position={[0, 10.2, 0]} castShadow>
+          <mesh position={[0, 10.2, 0]}>
             <coneGeometry args={[1.3, 3.0, 7]} />
             <meshStandardMaterial color="#40916c" roughness={0.8} />
           </mesh>

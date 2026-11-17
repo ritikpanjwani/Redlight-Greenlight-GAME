@@ -36,7 +36,7 @@ export const LightingAndSky: React.FC = () => {
         args={['#d4e6f7', '#3d5236', 0.6]}
       />
 
-      {/* Main Directional Sunlight */}
+      {/* Main Directional Sunlight with optimized shadow frustum (GRAPH-003) */}
       <directionalLight
         position={[60, 45, 30]}
         intensity={1.8}
@@ -44,13 +44,13 @@ export const LightingAndSky: React.FC = () => {
         castShadow={shadows}
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
-        shadow-bias={-0.0005}
+        shadow-bias={-0.0003}
         shadow-camera-near={0.5}
-        shadow-camera-far={280}
-        shadow-camera-left={-28}
-        shadow-camera-right={28}
-        shadow-camera-top={100}
-        shadow-camera-bottom={-100}
+        shadow-camera-far={220}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={55}
+        shadow-camera-bottom={-55}
       />
 
       {/* Secondary Fill Light from Doll's side at far North */}

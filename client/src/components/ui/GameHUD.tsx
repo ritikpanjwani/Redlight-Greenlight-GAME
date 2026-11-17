@@ -38,6 +38,7 @@ export const GameHUD: React.FC = () => {
   const matchStats = useGameStore((state) => state.matchStats);
   const playerMovingAlert = useGameStore((state) => state.playerMovingAlert);
   const redLightTurnStartTime = useGameStore((state) => state.redLightTurnStartTime);
+  const redLightWatchingDuration = useGameStore((state) => state.redLightWatchingDuration);
   const playerName = useGameStore((state) => state.playerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const stamina = useGameStore((state) => state.stamina);
@@ -177,8 +178,12 @@ export const GameHUD: React.FC = () => {
             </div>
           )}
 
-          {/* Stamina Bar */}
-          <div className="w-32 sm:w-48 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md p-1.5 sm:p-2 rounded-xl shadow-lg">
+          {/* Stamina Bar with Low-Stamina Pulse Alert (GAME-004) */}
+          <div className={`w-32 sm:w-48 bg-neutral-950/85 border backdrop-blur-md p-1.5 sm:p-2 rounded-xl shadow-lg transition-all duration-300 ${
+            stamina < 25
+              ? 'border-red-500 shadow-[0_0_15px_rgba(239,68,68,0.7)] animate-pulse'
+              : 'border-neutral-800'
+          }`}>
             <div className="flex justify-between items-center text-[9px] sm:text-[10px] font-mono text-neutral-400 mb-1">
               <span className="flex items-center gap-1 font-bold">
                 <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
@@ -245,7 +250,7 @@ export const GameHUD: React.FC = () => {
             ) : gamePhase === 'RED_LIGHT' ? (
               (() => {
                 const turnDurationMs = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS * 1000;
-                const watchingDurationMs = (useGameStore.getState().redLightWatchingDuration || 2.75) * 1000;
+                const watchingDurationMs = (redLightWatchingDuration || 2.75) * 1000;
                 const elapsedMs = performance.now() - redLightTurnStartTime;
                 const isTurning = elapsedMs < turnDurationMs;
                 const isTurningAway = elapsedMs >= turnDurationMs + watchingDurationMs;

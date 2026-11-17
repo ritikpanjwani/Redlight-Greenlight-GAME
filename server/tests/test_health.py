@@ -1,5 +1,5 @@
 import pytest
-from starlette.testclient import TestClient
+from fastapi.testclient import TestClient
 from server.app.main import app
 
 client = TestClient(app)
@@ -32,19 +32,19 @@ def test_info_endpoint():
 
 
 def test_room_preview_endpoints():
-    # Test list rooms
+    # Test list rooms returns empty list when no active rooms (UI-001)
     rooms_res = client.get("/api/rooms")
     assert rooms_res.status_code == 200
-    assert len(rooms_res.json()) >= 1
+    assert isinstance(rooms_res.json(), list)
 
-    # Test create room
+    # Test create room preview
     create_res = client.post("/api/rooms/create", json={"player_name": "TestPlayer", "max_players": 10})
     assert create_res.status_code == 200
     assert create_res.json()["success"] is True
     assert len(create_res.json()["room_code"]) == 6
 
-    # Test join room
-    join_res = client.post("/api/rooms/join", json={"room_code": "SURV88", "player_name": "TestPlayer"})
+    # Test join room preview with valid format
+    join_res = client.post("/api/rooms/join", json={"room_code": create_res.json()["room_code"], "player_name": "TestPlayer"})
     assert join_res.status_code == 200
     assert join_res.json()["success"] is True
 

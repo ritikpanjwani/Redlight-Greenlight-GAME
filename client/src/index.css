@@ -31,7 +31,9 @@
   }
 }
 
-/* Prevent default touch pull-to-refresh on mobile */
-body {
+/* Prevent default touch pull-to-refresh and gesture collision on mobile (MOB-001) */
+body, #root, canvas {
+  overscroll-behavior: none;
   overscroll-behavior-y: none;
+  touch-action: none;
 }

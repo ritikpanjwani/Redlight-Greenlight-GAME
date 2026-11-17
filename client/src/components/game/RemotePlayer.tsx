@@ -26,19 +26,21 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // 1. Interpolate position smoothly to eliminate network jitter
+    // 1. Interpolate position smoothly with exponential decay (NET-004)
     const targetPos = new THREE.Vector3(player.position[0], player.position[1], player.position[2]);
-    currentPos.current.lerp(targetPos, 14 * dt);
+    const posBlend = 1.0 - Math.exp(-18 * dt);
+    currentPos.current.lerp(targetPos, posBlend);
     if (rootRef.current) {
       rootRef.current.position.copy(currentPos.current);
       rootRef.current.rotation.set(0, 0, 0);
     }
 
-    // 2. Interpolate yaw rotation smoothly
+    // 2. Interpolate yaw rotation smoothly without wrap-around stutter (NET-004)
     let diff = player.rotation - currentRot.current;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    currentRot.current += diff * Math.min(1, 14 * dt);
+    const rotBlend = 1.0 - Math.exp(-20 * dt);
+    currentRot.current += diff * rotBlend;
 
     if (bodyRef.current && player.status !== 'eliminated') {
       bodyRef.current.position.set(0, 0, 0);

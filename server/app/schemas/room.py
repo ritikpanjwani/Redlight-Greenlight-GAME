@@ -1,10 +1,32 @@
-from pydantic import BaseModel, Field
+import re
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List
 from datetime import datetime, timezone
 
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+PLAYER_NAME_REGEX = re.compile(r"^[a-zA-Z0-9 _-]+$")
+
+
+def validate_player_name(v: str) -> str:
+    """Validates player names strictly (SEC-002):
+    - 1-16 characters after stripping leading/trailing whitespace
+    - Only letters, numbers, spaces, underscores, and hyphens
+    - Rejects empty, whitespace-only, HTML tags, scripts, and special characters
+    """
+    if not isinstance(v, str):
+        raise ValueError("Player name must be a string")
+    stripped = v.strip()
+    if not stripped:
+        raise ValueError("Player name cannot be empty or whitespace-only")
+    if len(stripped) < 1 or len(stripped) > 16:
+        raise ValueError(f"Player name must be between 1 and 16 characters (got {len(stripped)})")
+    if not PLAYER_NAME_REGEX.match(stripped):
+        raise ValueError("Player name may only contain letters, numbers, spaces, underscores, and hyphens")
+    return stripped
 
 
 class ServerHealthResponse(BaseModel):
@@ -25,10 +47,20 @@ class RoomInfoPreview(BaseModel):
 
 
 class CreateRoomRequest(BaseModel):
-    player_name: str = Field(min_length=2, max_length=20)
+    player_name: str = Field(default="Contestant 456")
     max_players: Optional[int] = Field(default=12, ge=2, le=12)
+
+    @field_validator("player_name")
+    @classmethod
+    def check_player_name(cls, v: str) -> str:
+        return validate_player_name(v)
 
 
 class JoinRoomRequest(BaseModel):
     room_code: str = Field(min_length=4, max_length=8)
-    player_name: str = Field(min_length=2, max_length=20)
+    player_name: str = Field(default="Contestant 456")
+
+    @field_validator("player_name")
+    @classmethod
+    def check_player_name(cls, v: str) -> str:
+        return validate_player_name(v)

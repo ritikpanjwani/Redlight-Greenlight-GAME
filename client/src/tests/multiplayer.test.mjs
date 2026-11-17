@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { useGameStore } from '../store/useGameStore.js';
+import { useGameStore } from '../store/useGameStore.ts';
 
 test('1. Initial multiplayer store state is clean', () => {
   const state = useGameStore.getState();

@@ -133,12 +133,18 @@ export const ThirdPersonCamera: React.FC = () => {
 
     const desiredPos = new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ);
 
-    // Smooth camera damping / lerp
-    currentCameraPos.current.lerp(desiredPos, 12 * dt);
-    currentLookAt.current.lerp(targetLookAt, 14 * dt);
+    // Epsilon sleep: skip redundant matrix updates when stationary (PERF-002)
+    const posDistSq = currentCameraPos.current.distanceToSquared(desiredPos);
+    const lookDistSq = currentLookAt.current.distanceToSquared(targetLookAt);
 
-    camera.position.copy(currentCameraPos.current);
-    camera.lookAt(currentLookAt.current);
+    if (posDistSq > 0.00001) {
+      currentCameraPos.current.lerp(desiredPos, 12 * dt);
+      camera.position.copy(currentCameraPos.current);
+    }
+    if (lookDistSq > 0.00001) {
+      currentLookAt.current.lerp(targetLookAt, 14 * dt);
+      camera.lookAt(currentLookAt.current);
+    }
   });
 
   return null;

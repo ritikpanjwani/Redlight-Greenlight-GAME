@@ -1,4 +1,4 @@
-import { GAME_CONFIG } from './gameConfig';
+import { GAME_CONFIG } from './gameConfig.ts';
 
 /**
  * Audio System for LAST STEP
@@ -10,9 +10,14 @@ import { GAME_CONFIG } from './gameConfig';
 
 class SoundManager {
   private ctx: AudioContext | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+
+  // Gunshot concurrency & stamina audio tracking (AUDIO-002, GAME-004)
+  private recentGunshotTimestamps: number[] = [];
+  private lastBreathingSoundTime: number = 0;
 
   // Volume state
   private masterVolumePct: number = 80;
@@ -213,8 +218,17 @@ class SoundManager {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
 
+      // Master output dynamics compressor to prevent clipping on concurrent gunshots (AUDIO-002)
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(30, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(12, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
+
       this.masterGain = this.ctx.createGain();
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
 
       this.musicGain = this.ctx.createGain();
       this.musicGain.connect(this.masterGain);
@@ -228,6 +242,14 @@ class SoundManager {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+  }
+
+  public resumeContext(): Promise<void> {
+    this.initContext();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      return this.ctx.resume();
+    }
+    return Promise.resolve();
   }
 
   private updateAudioElementVolume() {
@@ -787,7 +809,7 @@ class SoundManager {
   }
 
   /**
-   * Authentic sniper rifle crack audio:
+   * Authentic sniper rifle crack audio with concurrency limiter (AUDIO-002):
    * 1. High-frequency supersonic noise burst transient (bullet whip / muzzle crack)
    * 2. Sharp mechanical punch transient
    * 3. Deep low-frequency shockwave boom / resonant sub-bass tail
@@ -795,6 +817,14 @@ class SoundManager {
   public playEliminationSound() {
     this.initContext();
     if (!this.ctx || !this.sfxGain) return;
+
+    // Concurrency limiter: max 3 gunshot voices within 200ms (AUDIO-002)
+    const nowMs = performance.now();
+    this.recentGunshotTimestamps = this.recentGunshotTimestamps.filter((t) => nowMs - t < 200);
+    if (this.recentGunshotTimestamps.length >= 3) {
+      return; // Cap simultaneous gunshot bursts to avoid audio distortion
+    }
+    this.recentGunshotTimestamps.push(nowMs);
 
     const now = this.ctx.currentTime;
 
@@ -867,6 +897,9 @@ class SoundManager {
    */
   public startDollScanningSound() {
     this.initContext();
+    if (this.isScanningSoundPlaying) {
+      return; // Already playing: avoid duplicate audio playback or glitchy restarts
+    }
     // Scanning sound and singing chant must NEVER overlap
     this.stopGreenLightMelody();
 
@@ -914,6 +947,41 @@ class SoundManager {
 
   public hasScanningAudioLoaded(): boolean {
     return this.scanningAudioLoaded;
+  }
+
+  /**
+   * Audible heavy breathing cue when player stamina drops below 25% (GAME-004)
+   */
+  public playLowStaminaBreathing() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain) return;
+
+    const nowMs = performance.now();
+    if (nowMs - this.lastBreathingSoundTime < 1100) return; // Rate-limit breathing pulse
+    this.lastBreathingSoundTime = nowMs;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.linearRampToValueAtTime(80, now + 0.35);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(350, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.06, now + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 0.55);
   }
 
   public getAudioLoadingError(): string | null {

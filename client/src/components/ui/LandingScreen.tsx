@@ -74,8 +74,8 @@ export const LandingScreen: React.FC = () => {
             <span className="font-extrabold tracking-widest text-sm text-neutral-200 uppercase font-mono">
               PROJECT LAST STEP
             </span>
-            <span className="text-[10px] tracking-wider text-neutral-500 uppercase">
-              Phase 1 : 3D Foundation
+            <span className="text-[10px] tracking-wider text-neutral-400 uppercase font-mono">
+              Multiplayer Red Light, Green Light Survival
             </span>
           </div>
         </div>

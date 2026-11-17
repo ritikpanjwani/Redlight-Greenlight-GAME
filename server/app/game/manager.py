@@ -8,6 +8,7 @@ from fastapi import WebSocket
 
 from server.app.game.room import GameRoom, RoomPlayer
 from server.app.schemas.protocol import WebSocketAction
+from server.app.schemas.room import validate_player_name
 
 logger = logging.getLogger("last_step.manager")
 
@@ -30,26 +31,35 @@ class RoomManager:
                 return code
         return f"ROOM{random.randint(10, 99)}"
 
+    def on_room_abandoned(self, room_code: str):
+        """Callback invoked when all contestants abandon an active room."""
+        asyncio.create_task(self.delete_room(room_code))
+
     async def create_room(
         self, player_name: str, websocket: WebSocket, max_players: int = 12
     ) -> Tuple[GameRoom, RoomPlayer]:
+        # Validate player name strictly (SEC-002)
+        valid_name = validate_player_name(player_name)
         async with self._lock:
             room_code = self.generate_room_code()
             player_id = f"p_{uuid.uuid4().hex[:8]}"
 
             room = GameRoom(room_code=room_code, host_id=player_id, max_players=max_players)
-            player = room.add_player(player_id=player_id, name=player_name, websocket=websocket)
+            room.on_room_empty = self.on_room_abandoned
+            player = room.add_player(player_id=player_id, name=valid_name, websocket=websocket)
 
             self.rooms[room_code] = room
             self.player_to_room[player_id] = room_code
             self.ws_to_player[websocket] = player_id
 
-            logger.info(f"Room {room_code} created by {player_name} ({player_id})")
+            logger.info(f"Room {room_code} created by {valid_name} ({player_id})")
             return room, player
 
     async def join_room(
         self, room_code: str, player_name: str, websocket: WebSocket
     ) -> Tuple[GameRoom, RoomPlayer]:
+        # Validate player name strictly (SEC-002)
+        valid_name = validate_player_name(player_name)
         async with self._lock:
             code = room_code.strip().upper()
             room = self.rooms.get(code)
@@ -57,70 +67,110 @@ class RoomManager:
                 raise ValueError(f"Room '{code}' does not exist or has expired")
             if room.is_full:
                 raise ValueError(f"Room '{code}' is full (maximum {room.max_players} players)")
-            if room.status != "lobby":
+            status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
+            if status_val != "lobby":
                 raise ValueError(f"Match is already in progress in room '{code}'")
 
             player_id = f"p_{uuid.uuid4().hex[:8]}"
-            player = room.add_player(player_id=player_id, name=player_name, websocket=websocket)
+            player = room.add_player(player_id=player_id, name=valid_name, websocket=websocket)
 
             self.player_to_room[player_id] = code
             self.ws_to_player[websocket] = player_id
 
-            logger.info(f"Player {player_name} ({player_id}) joined room {code}")
+            logger.info(f"Player {valid_name} ({player_id}) joined room {code}")
             return room, player
+
+    async def _leave_player_unlocked(self, player_id: str) -> Optional[GameRoom]:
+        room_code = self.player_to_room.pop(player_id, None)
+        if not room_code or room_code not in self.rooms:
+            return None
+
+        room = self.rooms[room_code]
+        new_host_id = room.remove_player(player_id)
+
+        # Cleanup reverse mapping for player's ws
+        for ws, pid in list(self.ws_to_player.items()):
+            if pid == player_id:
+                self.ws_to_player.pop(ws, None)
+
+        if room.player_count == 0:
+            logger.info(f"Room {room_code} is now empty. Deleting (NET-001).")
+            room.cleanup()
+            self.rooms.pop(room_code, None)
+            return None
+
+        # Broadcast player departure to remaining players
+        await room.broadcast({
+            "type": WebSocketAction.PLAYER_LEFT,
+            "payload": {
+                "player_id": player_id,
+                "new_host_id": new_host_id,
+                "room_state": room.get_room_state_update().model_dump(),
+            },
+        })
+        return room
 
     async def leave_player(self, player_id: str) -> Optional[GameRoom]:
         async with self._lock:
-            room_code = self.player_to_room.pop(player_id, None)
-            if not room_code or room_code not in self.rooms:
-                return None
+            return await self._leave_player_unlocked(player_id)
 
-            room = self.rooms[room_code]
-            new_host_id = room.remove_player(player_id)
+    async def delete_room(self, room_code: str):
+        """Idempotently and safely destroys a room and cancels background tasks (NET-001/NET-002)."""
+        async with self._lock:
+            code = room_code.strip().upper()
+            room = self.rooms.pop(code, None)
+            if room:
+                logger.info(f"Deleting room {code} and executing async task cleanup.")
+                await room.async_cleanup()
+                to_remove = [pid for pid, rcode in self.player_to_room.items() if rcode == code]
+                for pid in to_remove:
+                    self.player_to_room.pop(pid, None)
+                for ws, pid in list(self.ws_to_player.items()):
+                    if pid in to_remove:
+                        self.ws_to_player.pop(ws, None)
 
-            # Cleanup reverse mapping for player's ws
-            for ws, pid in list(self.ws_to_player.items()):
-                if pid == player_id:
-                    self.ws_to_player.pop(ws, None)
-
-            if room.player_count == 0:
-                logger.info(f"Room {room_code} is now empty. Deleting.")
-                room.cleanup()
-                self.rooms.pop(room_code, None)
-                return None
-
-            # Broadcast player departure to remaining players
-            await room.broadcast({
-                "type": WebSocketAction.PLAYER_LEFT,
-                "payload": {
-                    "player_id": player_id,
-                    "new_host_id": new_host_id,
-                    "room_state": room.get_room_state_update().model_dump(),
-                },
-            })
-
-            return room
+    async def prune_abandoned_rooms(self) -> int:
+        """Prunes empty or abandoned rooms where all players disconnected (NET-001)."""
+        async with self._lock:
+            pruned = 0
+            for code, room in list(self.rooms.items()):
+                status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
+                all_disconnected = len(room.players) > 0 and all(not p.is_connected for p in room.players.values())
+                if room.player_count == 0 or not room.is_active or (status_val in ("finished", "lobby") and all_disconnected):
+                    room = self.rooms.pop(code, None)
+                    if room:
+                        room.cleanup()
+                        to_remove = [pid for pid, rcode in self.player_to_room.items() if rcode == code]
+                        for pid in to_remove:
+                            self.player_to_room.pop(pid, None)
+                        for ws, pid in list(self.ws_to_player.items()):
+                            if pid in to_remove:
+                                self.ws_to_player.pop(ws, None)
+                        pruned += 1
+            return pruned
 
     async def handle_disconnect(self, websocket: WebSocket):
-        player_id = self.ws_to_player.pop(websocket, None)
-        if not player_id:
-            return
+        async with self._lock:
+            player_id = self.ws_to_player.pop(websocket, None)
+            if not player_id:
+                return
 
-        room_code = self.player_to_room.get(player_id)
-        if not room_code or room_code not in self.rooms:
-            return
+            room_code = self.player_to_room.get(player_id)
+            if not room_code or room_code not in self.rooms:
+                return
 
-        room = self.rooms[room_code]
-        if room.status == "in_progress":
-            # Match in progress: allow 20-second grace period for player reconnection
-            room.mark_player_disconnected(player_id)
-            await room.broadcast({
-                "type": WebSocketAction.ROOM_STATE_UPDATE,
-                "payload": room.get_room_state_update().model_dump(),
-            })
-        else:
-            # Lobby or ended: clean up player immediately
-            await self.leave_player(player_id)
+            room = self.rooms[room_code]
+            status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
+            if status_val == "in_progress":
+                # Match in progress: allow 20-second grace period for player reconnection
+                room.mark_player_disconnected(player_id)
+                await room.broadcast({
+                    "type": WebSocketAction.ROOM_STATE_UPDATE,
+                    "payload": room.get_room_state_update().model_dump(),
+                })
+            else:
+                # Lobby, countdown, or ended: clean up player immediately
+                await self._leave_player_unlocked(player_id)
 
     async def reconnect_player(
         self, room_code: str, player_id: str, websocket: WebSocket
@@ -163,10 +213,12 @@ class RoomManager:
                 "host_name": r.players[r.host_id].name if r.host_id in r.players else "Unknown",
                 "player_count": r.player_count,
                 "max_players": r.max_players,
-                "status": r.status.value,
+                "status": r.status.value if hasattr(r.status, "value") else str(r.status),
             }
             for r in self.rooms.values()
-            if r.status == "lobby"
+            if (r.status.value if hasattr(r.status, "value") else str(r.status)) == "lobby"
+            and r.player_count > 0
+            and r.is_active
         ]
 
 

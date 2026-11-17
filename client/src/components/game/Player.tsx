@@ -6,6 +6,7 @@ import { GAME_CONFIG } from '../../game-logic/gameConfig';
 import { movementDetector } from '../../game-logic/movementDetector';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { multiplayerService } from '../../services/multiplayerService';
+import { soundManager } from '../../game-logic/audioManager';
 import { Text } from '@react-three/drei';
 
 export const Player: React.FC = () => {
@@ -116,6 +117,11 @@ export const Player: React.FC = () => {
         targetMoveSpeed = GAME_CONFIG.WALK_SPEED;
         setStamina((prev) => Math.min(100, prev + GAME_CONFIG.STAMINA_RECOVER_PER_SEC * dt));
       }
+
+      // Low stamina audible breathing feedback cue (GAME-004)
+      if (currentStamina < 25) {
+        soundManager.playLowStaminaBreathing();
+      }
     } else {
       // Regenerate stamina when standing still (only if not eliminated)
       if (gamePhase !== 'PLAYER_ELIMINATED' && gamePhase !== 'TIME_UP') {
@@ -178,7 +184,32 @@ export const Player: React.FC = () => {
       }
     }
 
-    // 6. Arena Boundary Collisions (Keep within arena walls)
+    // 6. Arena Boundary Collisions & Player Collision Separation (PHYS-002, GAME-003)
+    if (gameMode === 'multiplayer') {
+      const remotePlayers = useGameStore.getState().remotePlayers;
+      if (remotePlayers) {
+        for (const remote of Object.values(remotePlayers)) {
+          if (remote.status === 'eliminated') continue;
+          const rdx = position.current.x - remote.position[0];
+          const rdz = position.current.z - remote.position[2];
+          const distSq = rdx * rdx + rdz * rdz;
+          const minSep = 0.8; // 0.8m capsule separation radius
+          if (distSq < minSep * minSep && distSq > 0.0001) {
+            const rDist = Math.sqrt(distSq);
+            const push = (minSep - rDist) * 0.5;
+            position.current.x += (rdx / rDist) * push;
+            position.current.z += (rdz / rDist) * push;
+          }
+        }
+      }
+    }
+
+    // Victory Area Confinement (GAME-003)
+    if (gamePhase === 'PLAYER_WON' || (gameMode === 'multiplayer' && useGameStore.getState().hasFinished)) {
+      position.current.z = THREE.MathUtils.clamp(position.current.z, -114.0, -105.0);
+      currentSpeed.current = THREE.MathUtils.lerp(currentSpeed.current, 0, 10 * dt);
+    }
+
     position.current.x = THREE.MathUtils.clamp(
       position.current.x,
       GAME_CONFIG.ARENA_MIN_X,
@@ -190,13 +221,13 @@ export const Player: React.FC = () => {
       GAME_CONFIG.ARENA_MAX_Z
     );
 
-    // 7. Movement Detection during RED LIGHT
+    // 7. Movement Detection during RED LIGHT (PHYS-003: Decouple vertical jump from horizontal violation)
     const detectionSample = {
       x: position.current.x,
       y: position.current.y,
       z: position.current.z,
       speed: currentSpeed.current,
-      hasInput: hasMoveInput || !isGrounded.current,
+      hasInput: hasMoveInput,
       timestamp: performance.now(),
     };
 

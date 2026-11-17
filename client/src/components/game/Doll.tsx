@@ -34,7 +34,10 @@ export const Doll: React.FC = () => {
       gamePhase === 'TIME_UP';
 
     if (isRedPhase) {
-      const elapsedSinceTurnStart = Math.max(0, (performance.now() - redLightTurnStartTime) / 1000);
+      // Frame-rate independent turn progress derived from authoritative timestamp (DOLL-001)
+      const elapsedSinceTurnStart = redLightTurnStartTime > 0
+        ? Math.max(0, (performance.now() - redLightTurnStartTime) / 1000)
+        : 0;
       const turnTowardsDur = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s (300ms)
       const watchingDur = redLightWatchingDuration || 2.75;
       const survEnd = turnTowardsDur + watchingDur;
@@ -83,17 +86,29 @@ export const Doll: React.FC = () => {
           headRef.current.rotation.z = 0;
         }
 
-        // Spotlight tracking scan across player field
+        // Spotlight tracking scan across player field or laser convergence on eliminated contestant (DOLL-002)
         if (spotlightTargetRef.current && spotlightRef.current) {
-          const targetX = Math.sin(elapsed * 1.8) * 14;
-          spotlightTargetRef.current.position.set(targetX, 0, 32);
-          spotlightRef.current.target = spotlightTargetRef.current;
-          spotlightRef.current.intensity = THREE.MathUtils.lerp(
-            spotlightRef.current.intensity,
-            4.5,
-            8 * dt
-          );
-          spotlightRef.current.color.set('#fef08a');
+          if (gamePhase === 'PLAYER_ELIMINATED') {
+            const pPos = useGameStore.getState().playerPosition;
+            spotlightTargetRef.current.position.set(pPos[0], pPos[1], pPos[2]);
+            spotlightRef.current.target = spotlightTargetRef.current;
+            spotlightRef.current.color.set('#ef4444');
+            spotlightRef.current.intensity = THREE.MathUtils.lerp(
+              spotlightRef.current.intensity,
+              6.5,
+              12 * dt
+            );
+          } else {
+            const targetX = Math.sin(elapsed * 1.8) * 14;
+            spotlightTargetRef.current.position.set(targetX, 0, 32);
+            spotlightRef.current.target = spotlightTargetRef.current;
+            spotlightRef.current.intensity = THREE.MathUtils.lerp(
+              spotlightRef.current.intensity,
+              4.5,
+              8 * dt
+            );
+            spotlightRef.current.color.set('#fef08a');
+          }
         }
       } else {
         // Phase 3: Surveillance has ended! Doll smoothly turns 180° away towards tree in 400ms
