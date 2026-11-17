@@ -7,6 +7,7 @@ import { GAME_CONFIG, easeInOutCubic } from '../../game-logic/gameConfig';
 export const Doll: React.FC = () => {
   const gamePhase = useGameStore((state) => state.gamePhase);
   const redLightTurnStartTime = useGameStore((state) => state.redLightTurnStartTime);
+  const redLightWatchingDuration = useGameStore((state) => state.redLightWatchingDuration);
 
   // Scene node refs
   const dollRotatorRef = useRef<THREE.Group>(null);
@@ -21,9 +22,6 @@ export const Doll: React.FC = () => {
   // 0 = Facing South (towards contestants)
   // Math.PI = Facing North (away towards the tree)
   const currentDollRotation = useRef(Math.PI);
-  const wasRedPhaseRef = useRef(false);
-  const turnAwayStartTimeRef = useRef(0);
-  const turnAwayStartRotationRef = useRef(0);
 
   useFrame(({ clock }, delta) => {
     const elapsed = clock.getElapsedTime();
@@ -35,40 +33,50 @@ export const Doll: React.FC = () => {
       gamePhase === 'PLAYER_ELIMINATED' ||
       gamePhase === 'TIME_UP';
 
-    // Track transition from Red to Green to power the 0.40s turn away
-    if (wasRedPhaseRef.current && !isRedPhase) {
-      turnAwayStartTimeRef.current = performance.now();
-      turnAwayStartRotationRef.current = currentDollRotation.current;
-    }
-    wasRedPhaseRef.current = isRedPhase;
-
     if (isRedPhase) {
-      // Smooth, deliberate 180° turn towards contestants using cubic easing (0.50s authoritative)
       const elapsedSinceTurnStart = Math.max(0, (performance.now() - redLightTurnStartTime) / 1000);
-      const turnProgress = Math.min(1, elapsedSinceTurnStart / GAME_CONFIG.DOLL_TURN_DURATION_SECONDS);
-      const easedProgress = easeInOutCubic(turnProgress);
+      const turnTowardsDur = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s (300ms)
+      const watchingDur = redLightWatchingDuration || 2.75;
+      const survEnd = turnTowardsDur + watchingDur;
+      const turnAwayDur = GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS; // 0.40s (400ms)
 
-      // Rotate from Math.PI down to 0
-      currentDollRotation.current = Math.PI - easedProgress * Math.PI;
+      if (elapsedSinceTurnStart < turnTowardsDur) {
+        // Phase 1: Rapid 300ms 180° turn towards contestants using cubic easing
+        const turnProgress = Math.min(1, elapsedSinceTurnStart / turnTowardsDur);
+        const easedProgress = easeInOutCubic(turnProgress);
+        currentDollRotation.current = Math.PI - easedProgress * Math.PI;
 
-      if (dollRotatorRef.current) {
-        dollRotatorRef.current.rotation.y = currentDollRotation.current;
-      }
+        const eyeIntensity = THREE.MathUtils.lerp(0.3, 3.0, easedProgress);
+        if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
+          leftEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
+          rightEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
+          leftEyeMaterialRef.current.color.set('#ef4444');
+          rightEyeMaterialRef.current.color.set('#ef4444');
+        }
+        if (reticleMaterialRef.current) {
+          reticleMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.2, 2.0, easedProgress);
+        }
+        if (headRef.current) {
+          headRef.current.rotation.y = 0;
+          headRef.current.rotation.z = 0;
+        }
+        if (spotlightRef.current) {
+          spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 2.5, 6 * dt);
+        }
+      } else if (elapsedSinceTurnStart < survEnd) {
+        // Phase 2: Active surveillance window facing players (2.5–3.0s total)
+        currentDollRotation.current = 0;
 
-      // Eye & reticle glow ramps smoothly as the doll turns towards contestants
-      const eyeIntensity = THREE.MathUtils.lerp(0.3, 3.0, easedProgress);
-      if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
-        leftEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
-        rightEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
-        leftEyeMaterialRef.current.color.set('#ef4444');
-        rightEyeMaterialRef.current.color.set('#ef4444');
-      }
-      if (reticleMaterialRef.current) {
-        reticleMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.2, 2.0, easedProgress);
-      }
+        if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
+          leftEyeMaterialRef.current.emissiveIntensity = 3.0;
+          rightEyeMaterialRef.current.emissiveIntensity = 3.0;
+          leftEyeMaterialRef.current.color.set('#ef4444');
+          rightEyeMaterialRef.current.color.set('#ef4444');
+        }
+        if (reticleMaterialRef.current) {
+          reticleMaterialRef.current.emissiveIntensity = 2.0;
+        }
 
-      // Once the doll has finished turning (turnProgress === 1), engage tracking and alert scanning
-      if (turnProgress >= 1.0) {
         // Menacing alert micro-scan
         if (headRef.current) {
           headRef.current.rotation.y = Math.sin(elapsed * 1.8) * 0.12;
@@ -88,33 +96,40 @@ export const Doll: React.FC = () => {
           spotlightRef.current.color.set('#fef08a');
         }
       } else {
-        // During the 0.50s turn motion
+        // Phase 3: Surveillance has ended! Doll smoothly turns 180° away towards tree in 400ms
+        const awayElapsed = elapsedSinceTurnStart - survEnd;
+        const awayProgress = Math.min(1, awayElapsed / turnAwayDur);
+        const easedAway = easeInOutCubic(awayProgress);
+        currentDollRotation.current = easedAway * Math.PI;
+
+        const eyeIntensity = THREE.MathUtils.lerp(3.0, 0.3, easedAway);
+        if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
+          leftEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
+          rightEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
+          leftEyeMaterialRef.current.color.set('#d97706');
+          rightEyeMaterialRef.current.color.set('#d97706');
+        }
+        if (reticleMaterialRef.current) {
+          reticleMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(2.0, 0.2, easedAway);
+        }
         if (headRef.current) {
           headRef.current.rotation.y = 0;
           headRef.current.rotation.z = 0;
         }
         if (spotlightRef.current) {
-          spotlightRef.current.intensity = THREE.MathUtils.lerp(
-            spotlightRef.current.intensity,
-            2.5,
-            6 * dt
-          );
+          spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 0.4, 6 * dt);
         }
-      }
-    } else {
-      // Smooth quick turn back away towards tree (Green Light) in exactly 0.40s
-      if (turnAwayStartTimeRef.current > 0) {
-        const elapsedSinceTurnAway = Math.max(0, (performance.now() - turnAwayStartTimeRef.current) / 1000);
-        const turnAwayProgress = Math.min(1, elapsedSinceTurnAway / GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS);
-        const easedAway = easeInOutCubic(turnAwayProgress);
-        currentDollRotation.current =
-          turnAwayStartRotationRef.current + (Math.PI - turnAwayStartRotationRef.current) * easedAway;
-      } else {
-        currentDollRotation.current = Math.PI;
       }
 
       if (dollRotatorRef.current) {
         dollRotatorRef.current.rotation.y = currentDollRotation.current;
+      }
+    } else {
+      // GREEN LIGHT: Doll strictly faces tree (Math.PI)
+      currentDollRotation.current = Math.PI;
+
+      if (dollRotatorRef.current) {
+        dollRotatorRef.current.rotation.y = Math.PI;
       }
 
       // Singing / Humming natural animation when turned away (Green Light)

@@ -245,28 +245,40 @@ export const GameHUD: React.FC = () => {
             ) : gamePhase === 'RED_LIGHT' ? (
               (() => {
                 const turnDurationMs = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS * 1000;
-                const isTurning = performance.now() - redLightTurnStartTime < turnDurationMs;
+                const watchingDurationMs = (useGameStore.getState().redLightWatchingDuration || 2.75) * 1000;
+                const elapsedMs = performance.now() - redLightTurnStartTime;
+                const isTurning = elapsedMs < turnDurationMs;
+                const isTurningAway = elapsedMs >= turnDurationMs + watchingDurationMs;
+
                 return (
                   <>
                     <AlertTriangle
                       className={`w-4 h-4 sm:w-6 sm:h-6 ${
-                        isTurning ? 'text-amber-400 animate-spin' : 'text-red-400 animate-bounce'
+                        isTurning || isTurningAway ? 'text-amber-400 animate-spin' : 'text-red-400 animate-bounce'
                       }`}
                     />
                     <div className="flex flex-col items-center">
                       <span
                         className={`text-sm sm:text-2xl font-black font-mono tracking-wider ${
-                          isTurning ? 'text-amber-300' : 'text-red-300'
+                          isTurning || isTurningAway ? 'text-amber-300' : 'text-red-300'
                         }`}
                       >
-                        {isTurning ? 'DOLL TURNING... FREEZE!' : 'RED LIGHT'}
+                        {isTurning
+                          ? 'DOLL TURNING... FREEZE!'
+                          : isTurningAway
+                          ? 'DOLL TURNING AWAY...'
+                          : 'RED LIGHT'}
                       </span>
                       <span
                         className={`text-[8px] sm:text-[10px] tracking-widest font-mono uppercase font-bold ${
-                          isTurning ? 'text-amber-400' : 'text-red-400'
+                          isTurning || isTurningAway ? 'text-amber-400' : 'text-red-400'
                         }`}
                       >
-                        {isTurning ? 'ROTATING 180° • STOP ALL MOTION' : 'DOLL EYES LOCKED • SURVEILLANCE ACTIVE'}
+                        {isTurning
+                          ? 'ROTATING 180° • STOP ALL MOTION'
+                          : isTurningAway
+                          ? 'SURVEILLANCE ENDED • PREPARE TO ADVANCE'
+                          : 'DOLL EYES LOCKED • SURVEILLANCE ACTIVE'}
                       </span>
                     </div>
                   </>

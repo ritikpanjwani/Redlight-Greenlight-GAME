@@ -290,9 +290,9 @@ def test_red_light_movement_elimination():
 
 def test_doll_surveillance_timing_and_turn_disarm():
     """Verifies that:
-    1. Doll turning duration is 0.50 seconds.
+    1. Doll turning duration is 0.30 seconds (300ms).
     2. Watching duration is strictly between 2.5s and 3.0s, never exceeding 3.0s.
-    3. Movement during the 0.50s turn does not cause elimination.
+    3. Movement during the 0.30s turn does not cause elimination.
     4. Movement during the 150ms grace period does not cause elimination.
     5. Movement detection is disabled immediately when surveillance period ends.
     """
@@ -304,7 +304,7 @@ def test_doll_surveillance_timing_and_turn_disarm():
     )
     import random
 
-    assert DOLL_TURN_DURATION_SECONDS == 0.50, "Doll turn duration configured at 0.50s"
+    assert DOLL_TURN_DURATION_SECONDS == 0.30, "Doll turn duration configured at 0.30s (300ms)"
     assert DOLL_WATCHING_MIN_SECONDS == 2.5, "Watching duration minimum must be 2.5 seconds"
     assert DOLL_WATCHING_MAX_SECONDS == 3.0, "Watching duration maximum must be 3.0 seconds"
     assert POST_TURN_GRACE_PERIOD_SECONDS == 0.15, "Post-turn settling grace period must be 150ms"
@@ -336,15 +336,15 @@ def test_doll_surveillance_timing_and_turn_disarm():
         room.status = "in_progress"
         room.game_phase = "RED_LIGHT"
         room.red_light_turn_start = time.time()
-        room.detection_armed = False  # Doll is executing fast 0.50s turn
+        room.detection_armed = False  # Doll is executing fast 0.30s turn
         for p in room.players.values():
             p.reset_for_match()
 
         p1 = next(p for p in room.players.values() if p.name == "TurnRunner")
         p1.last_update_server_time = time.time()
 
-        # Runner moves at t = 0.2s (during 0.50s turn) -> must NOT be eliminated
-        time.sleep(0.06)
+        # Runner moves at t = 0.1s (during 0.30s turn) -> must NOT be eliminated
+        time.sleep(0.05)
         ws1.send_json({
             "type": WebSocketAction.PLAYER_UPDATE,
             "payload": {
@@ -354,10 +354,10 @@ def test_doll_surveillance_timing_and_turn_disarm():
                 "is_moving": True,
             },
         })
-        time.sleep(0.05)
+        time.sleep(0.04)
         assert p1.status == "alive", "Movement during doll turning animation must NOT cause elimination"
 
-        # Runner settles in post-turn grace window (before 0.65s) -> must NOT be eliminated
+        # Runner settles in post-turn grace window (before 0.45s) -> must NOT be eliminated
         time.sleep(0.06)
         ws1.send_json({
             "type": WebSocketAction.PLAYER_UPDATE,
@@ -368,6 +368,6 @@ def test_doll_surveillance_timing_and_turn_disarm():
                 "is_moving": True,
             },
         })
-        time.sleep(0.05)
+        time.sleep(0.04)
         assert p1.status == "alive", "Settling during 150ms post-turn grace must NOT cause elimination"
 

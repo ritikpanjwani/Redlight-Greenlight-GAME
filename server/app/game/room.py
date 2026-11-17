@@ -34,9 +34,9 @@ ARENA_MAX_Z = 41.5
 
 MATCH_DURATION_SECONDS = 300.0  # 5 minutes
 PRE_GAME_COUNTDOWN_SECONDS = 3
-DOLL_TURN_DURATION_SECONDS = 0.50  # Fast mechanical head turn towards contestants: 0.50s
-DOLL_TURN_AWAY_DURATION_SECONDS = 0.40  # Turn away towards tree: 0.40s
-POST_TURN_GRACE_PERIOD_SECONDS = 0.15  # 150ms settling grace period after turn completes
+DOLL_TURN_DURATION_SECONDS = 0.30  # Fast mechanical 180° turn towards contestants: 0.30s (300ms)
+DOLL_TURN_AWAY_DURATION_SECONDS = 0.40  # Turn away towards tree: 0.40s (400ms)
+POST_TURN_GRACE_PERIOD_SECONDS = 0.15  # 150ms settling grace period starting when scanning begins
 
 # Surveillance watching window strictly between 2.5 and 3.0 seconds (target average: 2.75s)
 DOLL_WATCHING_MIN_SECONDS = 2.5
@@ -44,8 +44,8 @@ DOLL_WATCHING_MAX_SECONDS = 3.0
 
 GREEN_LIGHT_MIN_SECONDS = 3.43  # Single chant playback at 1.75x (2.08 + 2.36/1.75 = 3.43s)
 GREEN_LIGHT_MAX_SECONDS = 5.23  # Single chant playback at 0.75x (2.08 + 2.36/0.75 = 5.23s)
-RED_LIGHT_MIN_SECONDS = 3.0   # 0.50s turn + 2.5s watching
-RED_LIGHT_MAX_SECONDS = 3.5   # 0.50s turn + 3.0s watching
+RED_LIGHT_MIN_SECONDS = 3.20   # 0.30s turn + 2.5s watching + 0.40s turn away
+RED_LIGHT_MAX_SECONDS = 3.70   # 0.30s turn + 3.0s watching + 0.40s turn away
 
 MAX_ALLOWED_SPEED = 15.0  # Max sprint (10.4 m/s) + network latency jitter buffer
 ELIMINATION_SPEED_THRESHOLD = 0.15
@@ -166,6 +166,7 @@ class GameRoom:
         self.phrase_index = 1
         self.playback_rate = 1.0
         self.red_light_turn_start = 0.0
+        self.watching_duration = 2.75
         self.detection_armed = False
 
         self.finished_count = 0
@@ -569,9 +570,12 @@ class GameRoom:
                     if now >= self.phase_ends_at:
                         await self._transition_to_red_light()
                 elif self.game_phase == "RED_LIGHT":
-                    # Check doll turn + grace period
+                    # Check doll turn + grace period + surveillance end
                     time_in_red = now - self.red_light_turn_start
-                    if not self.detection_armed and time_in_red >= (DOLL_TURN_DURATION_SECONDS + POST_TURN_GRACE_PERIOD_SECONDS):
+                    grace_end = DOLL_TURN_DURATION_SECONDS + POST_TURN_GRACE_PERIOD_SECONDS
+                    surveillance_end = DOLL_TURN_DURATION_SECONDS + self.watching_duration
+
+                    if not self.detection_armed and time_in_red >= grace_end and time_in_red < surveillance_end:
                         if now < self.phase_ends_at:
                             self.detection_armed = True
                             # Record starting positions at the exact moment surveillance arms
@@ -579,8 +583,12 @@ class GameRoom:
                                 if p.status == PlayerStatus.ALIVE:
                                     p.red_armed_position = list(p.position)
 
+                    if self.detection_armed and time_in_red >= surveillance_end:
+                        # Surveillance period has ended! Immediately disarm detection while doll turns away
+                        self.detection_armed = False
+
                     if now >= self.phase_ends_at:
-                        # Surveillance period has ended! Immediately disarm detection
+                        # Doll has finished turning away! Disarm detection and transition to Green Light
                         self.detection_armed = False
                         await self._transition_to_green_light()
 
@@ -647,9 +655,10 @@ class GameRoom:
         # Doll watches players for randomized duration strictly between 2.5 and 3.0 seconds (target average: 2.75s)
         watching_duration = random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS)
         watching_duration = min(DOLL_WATCHING_MAX_SECONDS, max(DOLL_WATCHING_MIN_SECONDS, watching_duration))
+        self.watching_duration = watching_duration
 
-        # Total Red Light period = 0.50s (turn duration) + watching_duration (2.5–3.0s)
-        total_duration = DOLL_TURN_DURATION_SECONDS + watching_duration
+        # Total Red Light period = 0.30s (turn duration) + watching_duration (2.5–3.0s) + 0.40s (turn away duration)
+        total_duration = DOLL_TURN_DURATION_SECONDS + watching_duration + DOLL_TURN_AWAY_DURATION_SECONDS
         self.phase_ends_at = time.time() + total_duration
 
         payload = MatchPhaseChangePayload(

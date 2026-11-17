@@ -12,6 +12,7 @@ export class MultiplayerService {
   private transformThrottleMs = 45; // ~22Hz client update rate
   private sequence = 0;
   private scanTimerId: number | null = null;
+  private stopScanTimerId: number | null = null;
 
   public init() {
     if (this.isInitialized) return;
@@ -49,6 +50,10 @@ export class MultiplayerService {
     if (this.scanTimerId !== null) {
       window.clearTimeout(this.scanTimerId);
       this.scanTimerId = null;
+    }
+    if (this.stopScanTimerId !== null) {
+      window.clearTimeout(this.stopScanTimerId);
+      this.stopScanTimerId = null;
     }
     soundManager.stopAll();
     this.isInitialized = false;
@@ -248,6 +253,10 @@ export class MultiplayerService {
           window.clearTimeout(this.scanTimerId);
           this.scanTimerId = null;
         }
+        if (this.stopScanTimerId !== null) {
+          window.clearTimeout(this.stopScanTimerId);
+          this.stopScanTimerId = null;
+        }
 
         if (nextPhase === 'GREEN_LIGHT') {
           soundManager.stopDollScanningSound();
@@ -260,19 +269,27 @@ export class MultiplayerService {
           store.setRedLightTurnStartTime(performance.now());
           const turnDur = payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS;
           const gracePer = payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS;
-          const totalDur = payload.duration || (turnDur + GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS);
+          const watchingDur = payload.watching_duration || 2.75;
+          store.setRedLightWatchingDuration(watchingDur);
 
+          // 1. Start scanning sound immediately after turn completes (300ms)
           this.scanTimerId = window.setTimeout(() => {
             if (useGameStore.getState().gamePhase === 'RED_LIGHT') {
               soundManager.startDollScanningSound();
             }
           }, turnDur * 1000);
 
+          // 2. Stop scanning sound immediately when surveillance ends
+          this.stopScanTimerId = window.setTimeout(() => {
+            soundManager.stopDollScanningSound();
+          }, (turnDur + watchingDur) * 1000);
+
+          // 3. Movement detection arms at turnDur + gracePer (450ms) and disarms at turnDur + watchingDur
           movementDetector.enterRedLight(
             performance.now(),
             turnDur,
             gracePer,
-            totalDur
+            watchingDur
           );
         }
         break;
@@ -363,6 +380,10 @@ export class MultiplayerService {
           window.clearTimeout(this.scanTimerId);
           this.scanTimerId = null;
         }
+        if (this.stopScanTimerId !== null) {
+          window.clearTimeout(this.stopScanTimerId);
+          this.stopScanTimerId = null;
+        }
         store.setGamePhase('MATCH_OVER');
         store.setMultiplayerResults(payload);
         store.setActiveModal('multiplayerResults');
@@ -374,6 +395,10 @@ export class MultiplayerService {
         if (this.scanTimerId !== null) {
           window.clearTimeout(this.scanTimerId);
           this.scanTimerId = null;
+        }
+        if (this.stopScanTimerId !== null) {
+          window.clearTimeout(this.stopScanTimerId);
+          this.stopScanTimerId = null;
         }
         soundManager.stopAll();
         store.setMultiplayerRoom(payload);

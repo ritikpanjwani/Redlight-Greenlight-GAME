@@ -13,18 +13,18 @@ export const GAME_CONFIG = {
   GREEN_LIGHT_MIN_SECONDS: 3.43,
   GREEN_LIGHT_MAX_SECONDS: 5.23,
 
-  // Doll Turn Timings (Authoritative: 0.50s turn towards players, 0.40s turn away)
-  DOLL_TURN_DURATION_SECONDS: 0.50, // Fast mechanical head turn towards contestants (0.50 seconds)
-  DOLL_TURN_AWAY_DURATION_SECONDS: 0.40, // Smooth turn away towards tree (0.40 seconds)
+  // Doll Turn Timings (Authoritative: 0.30s turn towards players, 0.40s turn away)
+  DOLL_TURN_DURATION_SECONDS: 0.30, // Fast mechanical 180° turn towards contestants (0.30 seconds / 300ms)
+  DOLL_TURN_AWAY_DURATION_SECONDS: 0.40, // Smooth turn away towards tree (0.40 seconds / 400ms)
 
   // Doll Watching Duration Range (Seconds - strictly 2.5s to 3.0s, target average: 2.75s)
   DOLL_WATCHING_MIN_SECONDS: 2.5,
   DOLL_WATCHING_MAX_SECONDS: 3.0,
 
-  // Red Light Duration Range (Seconds - includes doll turn + surveillance)
-  // Turn (0.50s) + Watching (2.5–3.0s) = 3.00s–3.50s total
-  RED_LIGHT_MIN_SECONDS: 3.0,
-  RED_LIGHT_MAX_SECONDS: 3.5,
+  // Red Light Duration Range (Seconds - includes doll turn + surveillance + turn away)
+  // Turn (0.30s) + Watching (2.5–3.0s) + Turn Away (0.40s) = 3.20s–3.70s total
+  RED_LIGHT_MIN_SECONDS: 3.2,
+  RED_LIGHT_MAX_SECONDS: 3.7,
 
   // Movement Detection during RED LIGHT
   POST_TURN_GRACE_PERIOD_SECONDS: 0.15, // 150ms settling grace period AFTER turn completes

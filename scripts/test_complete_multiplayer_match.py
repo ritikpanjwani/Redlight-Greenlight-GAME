@@ -156,9 +156,9 @@ async def run_complete_match():
 
         print(f"7. Red Light active! (P1 stopped at Z={p1_z:.1f}, P2 stopped at Z={p2_z:.1f})")
 
-        # Step 7a: Movement during 0.50s turning animation must NOT cause elimination
-        print("   Testing movement during fast 0.50s turning animation (at t=0.20s)...")
-        await asyncio.sleep(0.20)
+        # Step 7a: Movement during 0.30s turning animation must NOT cause elimination
+        print("   Testing movement during fast 0.30s turning animation (at t=0.10s)...")
+        await asyncio.sleep(0.10)
         await ws_p2.send(json.dumps({
             "type": "PLAYER_UPDATE",
             "payload": {
@@ -172,11 +172,11 @@ async def run_complete_match():
             }
         }))
         # Verify no immediate elimination during turn
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.05)
 
-        # Step 7b: Wait until surveillance arms (0.50s turn + 0.15s grace = 0.65s)
-        print("   Waiting for doll to complete 0.50s turn + 150ms grace period...")
-        await asyncio.sleep(0.5)  # Total elapsed: 0.20 + 0.1 + 0.5 = 0.80s > 0.65s
+        # Step 7b: Wait until surveillance arms (0.30s turn + 0.15s grace = 0.45s)
+        print("   Waiting for doll to complete 0.30s turn + 150ms grace period...")
+        await asyncio.sleep(0.40)  # Total elapsed: 0.10 + 0.05 + 0.40 = 0.55s > 0.45s
 
         # Step 7c: P2 illegally moves during armed Red Light surveillance -> Server must eliminate P2!
         print("8. P2 moves during active surveillance (t=1.5s)...")

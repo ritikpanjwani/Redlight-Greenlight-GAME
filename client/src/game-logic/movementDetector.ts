@@ -33,11 +33,11 @@ export class MovementDetector {
     timestamp: number = performance.now(),
     turnDurationSeconds: number = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
     gracePeriodSeconds: number = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS,
-    totalRedDurationSeconds: number = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS
+    watchingDurationSeconds: number = GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS
   ) {
     this.isInRedLight = true;
     this.detectionActiveTime = timestamp + (turnDurationSeconds + gracePeriodSeconds) * 1000;
-    this.surveillanceEndTime = timestamp + totalRedDurationSeconds * 1000;
+    this.surveillanceEndTime = timestamp + (turnDurationSeconds + watchingDurationSeconds) * 1000;
     this.lastPosition = null; // Baseline reset
   }
 
@@ -94,7 +94,7 @@ export class MovementDetector {
       (this.surveillanceEndTime === 0 || now < this.surveillanceEndTime);
 
     if (!isDetectionArmed) {
-      // Doll is still executing its fast 0.50s turn, in 150ms post-turn grace, or surveillance ended
+      // Doll is still executing its fast 0.30s turn, in 150ms post-turn grace, or surveillance ended
       return {
         isMoving,
         violation: false,

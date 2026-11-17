@@ -52,6 +52,8 @@ interface GameState {
   setPlayerMovingAlert: (isMoving: boolean) => void;
   redLightTurnStartTime: number;
   setRedLightTurnStartTime: (time: number) => void;
+  redLightWatchingDuration: number;
+  setRedLightWatchingDuration: (duration: number) => void;
 
   // Player & Game Logic
   playerName: string;
@@ -162,6 +164,8 @@ export const useGameStore = create<GameState>((set) => ({
   setPlayerMovingAlert: (playerMovingAlert) => set({ playerMovingAlert }),
   redLightTurnStartTime: 0,
   setRedLightTurnStartTime: (redLightTurnStartTime) => set({ redLightTurnStartTime }),
+  redLightWatchingDuration: 2.75,
+  setRedLightWatchingDuration: (redLightWatchingDuration) => set({ redLightWatchingDuration }),
 
   playerName: 'Contestant 456',
   setPlayerName: (playerName) => set({ playerName }),

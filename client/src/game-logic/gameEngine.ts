@@ -6,6 +6,7 @@ import { useGameStore } from '../store/useGameStore';
 class GameEngine {
   private phaseTimerId: number | null = null;
   private scanTimerId: number | null = null;
+  private stopScanTimerId: number | null = null;
   private countdownIntervalId: number | null = null;
   private matchTimerIntervalId: number | null = null;
 
@@ -164,9 +165,15 @@ class GameEngine {
       GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS,
       Math.max(GAME_CONFIG.DOLL_WATCHING_MIN_SECONDS, watchingDuration)
     );
-    const totalRedDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + clampedWatching;
+    store.setRedLightWatchingDuration(clampedWatching);
 
-    // Schedule dedicated electronic scanning sound to start immediately when doll finishes turning (0.50s)
+    // Complete Red Light period = turn (0.30s) + surveillance (2.5–3.0s) + turn away (0.40s)
+    const totalRedDuration =
+      GAME_CONFIG.DOLL_TURN_DURATION_SECONDS +
+      clampedWatching +
+      GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS;
+
+    // 1. Schedule dedicated electronic scanning sound to start immediately after doll finishes turning (0.30s / 300ms)
     this.scanTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;
       const currentPhase = useGameStore.getState().gamePhase;
@@ -175,14 +182,21 @@ class GameEngine {
       }
     }, GAME_CONFIG.DOLL_TURN_DURATION_SECONDS * 1000);
 
-    // Arm movement detector (activates after doll turn + 150ms settling grace period, disarms when surveillance ends)
+    // 2. Schedule scanning sound to stop immediately when surveillance ends
+    this.stopScanTimerId = window.setTimeout(() => {
+      if (!this.isEngineRunning) return;
+      soundManager.stopDollScanningSound();
+    }, (GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + clampedWatching) * 1000);
+
+    // 3. Arm movement detector (activates 150ms after scanning begins, disarms immediately when surveillance ends)
     movementDetector.enterRedLight(
       now,
       GAME_CONFIG.DOLL_TURN_DURATION_SECONDS,
       GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS,
-      totalRedDuration
+      clampedWatching
     );
 
+    // 4. Transition to Green Light when doll finishes 0.40s turn away
     this.phaseTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;
       soundManager.stopDollScanningSound();
@@ -293,6 +307,10 @@ class GameEngine {
     if (this.scanTimerId) {
       clearTimeout(this.scanTimerId);
       this.scanTimerId = null;
+    }
+    if (this.stopScanTimerId) {
+      clearTimeout(this.stopScanTimerId);
+      this.stopScanTimerId = null;
     }
   }
 

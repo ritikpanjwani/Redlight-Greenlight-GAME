@@ -9,7 +9,7 @@ test('1. Configuration values check (Fast Doll Turn, Watching Duration & Music T
   assert.equal(GAME_CONFIG.FINISH_LINE_Z, -104.0, 'Finish line should be at Z = -104.0 (140 meters playable track)');
   assert.equal(GAME_CONFIG.START_Z, 36.0, 'Start line should be at Z = 36.0');
   assert.equal(GAME_CONFIG.PLAYABLE_DISTANCE_METERS, 140.0, 'Playable distance should be 140.0 meters');
-  assert.equal(GAME_CONFIG.DOLL_TURN_DURATION_SECONDS, 0.50, 'Doll head turn duration must be 0.50 seconds');
+  assert.equal(GAME_CONFIG.DOLL_TURN_DURATION_SECONDS, 0.30, 'Doll head turn duration must be 0.30 seconds (300ms)');
   assert.equal(GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS, 0.40, 'Doll turn away duration must be 0.40 seconds');
   assert.equal(GAME_CONFIG.DOLL_WATCHING_MIN_SECONDS, 2.5, 'Doll watching min duration must be 2.5 seconds');
   assert.equal(GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS, 3.0, 'Doll watching max duration must be 3.0 seconds');
@@ -48,84 +48,84 @@ test('3. Green Light allows player movement without violation', () => {
 test('4. Movement detection is disabled during both doll turning periods (towards and away)', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
-  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.50s = 500ms
+  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s = 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 0.15s = 150ms
-  const totalRedDuration = turnDuration + 2.75; // 3.25s = 3250ms
-  detector.enterRedLight(redStartTime, turnDuration, gracePeriod, totalRedDuration);
+  const watchingDuration = 2.75; // 2750ms
+  detector.enterRedLight(redStartTime, turnDuration, gracePeriod, watchingDuration);
 
-  // Sample at t = 300ms (doll is turning towards players: must be disabled)
+  // Sample at t = 150ms (doll is turning towards players: must be disabled)
   const resultWhileTurningTowards = detector.evaluate({
     x: 0,
     y: 0,
     z: 15.0,
     speed: 5.2, // Player running as music stops
     hasInput: true,
-    timestamp: redStartTime + 300,
+    timestamp: redStartTime + 150,
   });
 
   assert.equal(resultWhileTurningTowards.isDetectionArmed, false, 'Detection must NOT be armed while doll is turning towards players');
   assert.equal(resultWhileTurningTowards.violation, false, 'Movement during turning animation towards players must not cause violation');
 
-  // Sample after surveillance ends (e.g. t = 3400ms > 3250ms: doll is turning away towards tree)
+  // Sample after surveillance ends (e.g. t = 3100ms > 3050ms: doll is turning away towards tree)
   const resultWhileTurningAway = detector.evaluate({
     x: 0,
     y: 0,
     z: 14.5,
     speed: 5.2,
     hasInput: true,
-    timestamp: redStartTime + 3400,
+    timestamp: redStartTime + 3100,
   });
 
   assert.equal(resultWhileTurningAway.isDetectionArmed, false, 'Detection must NOT be armed when surveillance ends and doll turns away');
   assert.equal(resultWhileTurningAway.violation, false, 'Movement while doll turns away must not cause violation');
 });
 
-test('5. Detection activates only after the 150ms grace period following the 0.50s turn', () => {
+test('5. Detection activates only after the 150ms grace period following the 0.30s turn', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
-  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 500ms
+  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 150ms
   detector.enterRedLight(redStartTime, turnDuration, gracePeriod);
 
-  // Doll finishes turn at 500ms; sample at 580ms (in 150ms grace window, before 650ms)
+  // Doll finishes turn at 300ms; sample at 380ms (in 150ms grace window, before 450ms)
   const resultInPostTurnGrace = detector.evaluate({
     x: 0,
     y: 0,
     z: 15.01,
     speed: 0.18, // Slight remaining momentum settling
     hasInput: false,
-    timestamp: redStartTime + 580,
+    timestamp: redStartTime + 380,
   });
 
   assert.equal(resultInPostTurnGrace.isDetectionArmed, false, 'Detection must NOT be armed in post-turn grace period');
   assert.equal(resultInPostTurnGrace.violation, false, 'Settling in post-turn grace must not cause elimination');
 });
 
-test('6. Detection ARMS after 0.50s turn + 150ms grace period (0.65s), and active movement causes elimination', () => {
+test('6. Detection ARMS after 0.30s turn + 150ms grace period (0.45s), and active movement causes elimination', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
-  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 500ms
+  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 150ms
   detector.enterRedLight(redStartTime, turnDuration, gracePeriod);
 
-  // Baseline sample when armed (t = 680ms > 650ms)
+  // Baseline sample when armed (t = 480ms > 450ms)
   detector.evaluate({
     x: 0,
     y: 0,
     z: 10.0,
     speed: 0,
     hasInput: false,
-    timestamp: redStartTime + 680,
+    timestamp: redStartTime + 480,
   });
 
-  // Player moves after detection is armed (t = 750ms)
+  // Player moves after detection is armed (t = 550ms)
   const movingResult = detector.evaluate({
     x: 0,
     y: 0,
     z: 9.7,
     speed: 5.2, // Walking
     hasInput: true,
-    timestamp: redStartTime + 750,
+    timestamp: redStartTime + 550,
   });
 
   assert.equal(movingResult.isDetectionArmed, true, 'Detection MUST be armed after turn + grace period');
@@ -136,29 +136,29 @@ test('6. Detection ARMS after 0.50s turn + 150ms grace period (0.65s), and activ
 test('7. Movement during the turning animation that continues past the grace window is caught immediately', () => {
   const detector = new MovementDetector();
   const redStartTime = 10000;
-  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 500ms
+  const turnDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 300ms
   const gracePeriod = GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 150ms
   detector.enterRedLight(redStartTime, turnDuration, gracePeriod);
 
-  // Player ran during turn and never stopped (t = 300ms: during 0.50s turn, no violation yet)
+  // Player ran during turn and never stopped (t = 150ms: during 0.30s turn, no violation yet)
   const turnMoveResult = detector.evaluate({
     x: 0,
     y: 0,
     z: 14.0,
     speed: 5.2,
     hasInput: true,
-    timestamp: redStartTime + 300,
+    timestamp: redStartTime + 150,
   });
   assert.equal(turnMoveResult.violation, false, 'Movement during turning animation cannot cause elimination');
 
-  // Player keeps running as detection arms (t = 750ms > 650ms)
+  // Player keeps running as detection arms (t = 550ms > 450ms)
   const continuedMoveResult = detector.evaluate({
     x: 0,
     y: 0,
     z: 12.0,
     speed: 5.2,
     hasInput: true,
-    timestamp: redStartTime + 750,
+    timestamp: redStartTime + 550,
   });
 
   assert.equal(continuedMoveResult.isDetectionArmed, true);
@@ -514,28 +514,28 @@ test('23. Music stops immediately when Red Light starts and resets to Line 1 at 
 });
 
 test('24. Backend timing and frontend doll animation remain synchronized', () => {
-  const backendTurnDuration = 0.50;
+  const backendTurnDuration = 0.30;
   const backendTurnAwayDuration = 0.40;
   const backendGracePeriod = 0.15;
   const backendWatchingMin = 2.5;
   const backendWatchingMax = 3.0;
 
   // Verify frontend configuration matches backend constants
-  assert.equal(GAME_CONFIG.DOLL_TURN_DURATION_SECONDS, backendTurnDuration, 'Frontend doll turn duration matches backend (0.50s)');
+  assert.equal(GAME_CONFIG.DOLL_TURN_DURATION_SECONDS, backendTurnDuration, 'Frontend doll turn duration matches backend (0.30s)');
   assert.equal(GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS, backendTurnAwayDuration, 'Frontend doll turn away duration matches backend (0.40s)');
   assert.equal(GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS, backendGracePeriod, 'Frontend grace period matches backend (0.15s)');
   assert.equal(GAME_CONFIG.DOLL_WATCHING_MIN_SECONDS, backendWatchingMin, 'Frontend watching min matches backend (2.5s)');
   assert.equal(GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS, backendWatchingMax, 'Frontend watching max matches backend (3.0s)');
 
-  // Surveillance timer starts ONLY after the 0.50s turn finishes
+  // Surveillance timer starts ONLY after the 0.30s turn finishes
   const surveillanceStartTime = backendTurnDuration;
-  assert.equal(surveillanceStartTime, 0.50, 'Surveillance timer starts strictly after 0.50s doll turn');
+  assert.equal(surveillanceStartTime, 0.30, 'Surveillance timer starts strictly after 0.30s doll turn');
 
-  // Total Red Light duration = 0.50s (turn) + [2.5, 3.0]s (watching) = 3.00 to 3.50 seconds
-  const totalMin = Math.round((backendTurnDuration + backendWatchingMin) * 100) / 100;
-  const totalMax = Math.round((backendTurnDuration + backendWatchingMax) * 100) / 100;
-  assert.equal(totalMin, 3.00, 'Minimum total Red Light period is exactly 3.00 seconds');
-  assert.equal(totalMax, 3.50, 'Maximum total Red Light period is exactly 3.50 seconds');
+  // Total Red Light duration = 0.30s (turn) + [2.5, 3.0]s (watching) + 0.40s (turn away) = 3.20 to 3.70 seconds
+  const totalMin = Math.round((backendTurnDuration + backendWatchingMin + backendTurnAwayDuration) * 100) / 100;
+  const totalMax = Math.round((backendTurnDuration + backendWatchingMax + backendTurnAwayDuration) * 100) / 100;
+  assert.equal(totalMin, 3.20, 'Minimum total Red Light period is exactly 3.20 seconds');
+  assert.equal(totalMax, 3.70, 'Maximum total Red Light period is exactly 3.70 seconds');
 });
 
 test('25. Supplied original chant phrase boundaries and assets configuration', () => {
