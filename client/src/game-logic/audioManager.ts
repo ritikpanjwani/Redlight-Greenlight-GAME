@@ -31,6 +31,8 @@ class SoundManager {
   private isCheckingExternalAudio: boolean = false;
   private isStemPlaying: boolean = false;
   private audioLoadingError: string | null = null;
+  private currentPlaybackCycleId: number = 0;
+  private onSongCompletedCallback: (() => void) | null = null;
 
   // Fallback synthesized melody state
   private melodyTimeout: number | null = null;
@@ -96,7 +98,7 @@ class SoundManager {
       const audio = new Audio();
       audio.src = GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH;
       audio.preload = 'metadata';
-      audio.loop = true;
+      audio.loop = false; // Strictly single playback: never loop!
 
       audio.oncanplaythrough = () => {
         this.externalAudio = audio;
@@ -273,8 +275,28 @@ class SoundManager {
    * with two distinct musical sections:
    * - First Line ("Mugunghwa kkochi"): ALWAYS plays at original, steady 1.0x tempo.
    * - Second Line ("pieot seumnida"): dynamically and unpredictably changes playback speed.
+   *
+   * Plays the song strictly ONCE per Green Light cycle (never loops).
+   * Prevents duplicate playback from React re-renders or repeated WebSocket events.
    */
-  public startGreenLightMelody(targetPhrase2Rate?: number) {
+  public startGreenLightMelody(
+    targetPhrase2Rate?: number,
+    onSongCompleted?: () => void,
+    cycleId?: number
+  ) {
+    // Prevent duplicate audio playback for the same cycle
+    if (
+      typeof cycleId === 'number' &&
+      cycleId === this.currentPlaybackCycleId &&
+      (this.isStemPlaying || (this.externalAudio && !this.externalAudio.paused))
+    ) {
+      console.log(`[AudioManager] Duplicate startGreenLightMelody ignored for cycle ${cycleId}`);
+      return;
+    }
+
+    this.currentPlaybackCycleId = typeof cycleId === 'number' ? cycleId : this.currentPlaybackCycleId + 1;
+    this.onSongCompletedCallback = onSongCompleted || null;
+
     this.initContext();
     this.stopGreenLightMelody();
     // Scanning and singing must never overlap
@@ -290,9 +312,15 @@ class SoundManager {
 
     // Option A: Play external single continuous audio file if available
     if (this.externalAudioLoaded && this.externalAudio) {
+      this.externalAudio.loop = false;
       this.externalAudio.currentTime = 0;
       this.applyPitchPreservation();
       this.updateAudioElementVolume();
+
+      this.externalAudio.onended = () => {
+        this.handleSongFinished();
+      };
+
       this.externalAudio.play().then(() => {
         this.startExternalPhraseTracking();
       }).catch((err) => {
@@ -325,6 +353,19 @@ class SoundManager {
   }
 
   /**
+   * Invoked when the single playback of the 2-phrase song has completed.
+   * Immediately stops singing audio and notifies listeners.
+   */
+  private handleSongFinished() {
+    this.stopGreenLightMelody();
+    if (this.onSongCompletedCallback) {
+      const cb = this.onSongCompletedCallback;
+      this.onSongCompletedCallback = null;
+      cb();
+    }
+  }
+
+  /**
    * Plays external split stems: Line 1 at 1.0x, seamlessly transitioning to Line 2 at random tempo
    */
   private startSplitStemsPlayback() {
@@ -345,6 +386,7 @@ class SoundManager {
     this.currentPhrase = 1;
     this.currentPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
     this.targetPlaybackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
+    this.externalLine1Audio.loop = false;
     this.externalLine1Audio.playbackRate = GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE;
     this.externalLine1Audio.currentTime = 0;
 
@@ -367,13 +409,13 @@ class SoundManager {
     this.currentPhrase = 2;
     this.selectRandomLine2Tempo();
     const chosenRate = this.targetPlaybackRate;
+    this.externalLine2Audio.loop = false;
     this.externalLine2Audio.playbackRate = chosenRate;
     this.externalLine2Audio.currentTime = 0;
 
+    // Line 2 finished: song is complete! DO NOT loop back to Line 1!
     this.externalLine2Audio.onended = () => {
-      if (this.isStemPlaying) {
-        this.playLine1Stem();
-      }
+      this.handleSongFinished();
     };
 
     this.externalLine2Audio.play().catch((err) => {
@@ -395,6 +437,7 @@ class SoundManager {
    * Tracks playback progress of external recording across configured phrase boundaries:
    * - Line 1: [0.0 to LINE_1_END_SEC] at 1.0x
    * - Line 2: [LINE_1_END_SEC to LINE_2_END_SEC] at randomized tempo
+   * Stops immediately when Line 2 completes (single playback).
    */
   private startExternalPhraseTracking() {
     this.stopExternalPhraseTracking();
@@ -411,17 +454,11 @@ class SoundManager {
         this.currentPhrase = 2;
         this.selectRandomLine2Tempo();
       }
-      // Line 2 completed: loop back to Line 1
-      else if (this.currentPhrase === 2) {
-        if (curTime >= boundaries.LINE_2_END_SEC || curTime < boundaries.LINE_1_END_SEC) {
-          this.currentPhrase = 1;
-          this.rampTempoTo(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
-          if (curTime >= boundaries.LINE_2_END_SEC) {
-            this.externalAudio.currentTime = boundaries.LINE_1_START_SEC;
-          }
-        }
+      // Line 2 completed: Stop immediately! Do not loop!
+      else if (this.currentPhrase === 2 && curTime >= boundaries.LINE_2_END_SEC) {
+        this.handleSongFinished();
       }
-    }, 35) as unknown as number;
+    }, 25) as unknown as number;
   }
 
   private stopExternalPhraseTracking() {
@@ -592,9 +629,13 @@ class SoundManager {
     osc1.stop(now + effectiveDur * 1.15);
     osc2.stop(now + effectiveDur * 1.15);
 
+    const isLastNote = noteIdx === this.melodyNotes.length - 1;
     const setTimer = typeof window !== 'undefined' ? window.setTimeout : setTimeout;
     this.melodyTimeout = setTimer(() => {
-      if (this.isMelodyPlaying) {
+      if (!this.isMelodyPlaying) return;
+      if (isLastNote) {
+        this.handleSongFinished();
+      } else {
         this.playNextMelodyNote();
       }
     }, effectiveDur * 1000) as unknown as number;

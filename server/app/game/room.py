@@ -34,17 +34,17 @@ ARENA_MAX_Z = 41.5
 
 MATCH_DURATION_SECONDS = 300.0  # 5 minutes
 PRE_GAME_COUNTDOWN_SECONDS = 3
-DOLL_TURN_DURATION_SECONDS = 1.15  # Fast 1.0–1.2s turn towards contestants
+DOLL_TURN_DURATION_SECONDS = 0.8  # Noticeably faster mechanical head turn: 0.7–0.9s (center: 0.8s)
 POST_TURN_GRACE_PERIOD_SECONDS = 0.15  # 150ms settling grace period after turn completes
 
 # Surveillance watching window strictly between 2.5 and 3.0 seconds (target average: 2.75s)
 DOLL_WATCHING_MIN_SECONDS = 2.5
 DOLL_WATCHING_MAX_SECONDS = 3.0
 
-GREEN_LIGHT_MIN_SECONDS = 3.65  # Minimum 1 singing cycle at 1.5x (2.08 + 2.36/1.50)
-GREEN_LIGHT_MAX_SECONDS = 9.7   # Maximum 2 singing cycles with slow phrase (4.44 + 2.08 + 2.36/0.75)
-RED_LIGHT_MIN_SECONDS = 3.65  # 1.15s turn + 2.5s watching
-RED_LIGHT_MAX_SECONDS = 4.15  # 1.15s turn + 3.0s watching
+GREEN_LIGHT_MIN_SECONDS = 3.65  # Single chant playback at 1.5x (2.08 + 2.36/1.50 = 3.65s)
+GREEN_LIGHT_MAX_SECONDS = 5.23  # Single chant playback at 0.75x (2.08 + 2.36/0.75 = 5.23s)
+RED_LIGHT_MIN_SECONDS = 3.3   # 0.8s turn + 2.5s watching
+RED_LIGHT_MAX_SECONDS = 3.8   # 0.8s turn + 3.0s watching
 
 MAX_ALLOWED_SPEED = 15.0  # Max sprint (10.4 m/s) + network latency jitter buffer
 ELIMINATION_SPEED_THRESHOLD = 0.15
@@ -616,9 +616,8 @@ class GameRoom:
         self.playback_rate = phrase2_rate
         self.phrase_index = 1
 
-        # Sing 1 or 2 cycles
-        num_cycles = 2 if random.random() < 0.35 else 1
-        singing_duration = (4.44 if num_cycles == 2 else 0.0) + 2.08 + (2.36 / phrase2_rate)
+        # The supplied recording plays exactly ONCE per Green Light cycle (never repeats)
+        singing_duration = 2.08 + (2.36 / phrase2_rate)
         duration = round(singing_duration, 2)
         self.phase_ends_at = time.time() + duration
 
@@ -633,7 +632,7 @@ class GameRoom:
             server_time=time.time(),
         )
 
-        logger.debug(f"[Room {self.room_code}] Green light started ({duration:.2f}s, cycles={num_cycles}, rate={phrase2_rate})")
+        logger.debug(f"[Room {self.room_code}] Green light started ({duration:.2f}s, single play, rate={phrase2_rate})")
         await self.broadcast({
             "type": WebSocketAction.MATCH_PHASE_CHANGE,
             "payload": payload.model_dump(),

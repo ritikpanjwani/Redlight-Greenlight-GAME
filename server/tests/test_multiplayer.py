@@ -304,8 +304,8 @@ def test_doll_surveillance_timing_and_turn_disarm():
     )
     import random
 
-    assert 1.0 <= DOLL_TURN_DURATION_SECONDS <= 1.2, "Doll turn duration must be approximately 1.0–1.2 seconds"
-    assert DOLL_TURN_DURATION_SECONDS == 1.15, "Doll turn duration configured at 1.15s"
+    assert 0.7 <= DOLL_TURN_DURATION_SECONDS <= 0.9, "Doll turn duration must be approximately 0.7–0.9 seconds"
+    assert DOLL_TURN_DURATION_SECONDS == 0.8, "Doll turn duration configured at 0.8s"
     assert DOLL_WATCHING_MIN_SECONDS == 2.5, "Watching duration minimum must be 2.5 seconds"
     assert DOLL_WATCHING_MAX_SECONDS == 3.0, "Watching duration maximum must be 3.0 seconds"
     assert POST_TURN_GRACE_PERIOD_SECONDS == 0.15, "Post-turn settling grace period must be 150ms"

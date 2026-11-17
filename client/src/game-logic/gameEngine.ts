@@ -110,22 +110,31 @@ class GameEngine {
     // Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50]
     // Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.08s)
     // Phrase 2 ("pieot seumnida") is 2.36s / rate
+    // The supplied recording plays exactly ONCE per Green Light cycle
     const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
     const phrase2Rate = presets[Math.floor(Math.random() * presets.length)];
-    soundManager.startGreenLightMelody(phrase2Rate);
 
-    // Dynamic duration matching singing cycles
-    const numCycles = Math.random() < 0.35 ? 2 : 1;
+    // Exact duration for one complete two-phrase playback
     const singingDuration =
-      (numCycles === 2 ? GAME_CONFIG.AUDIO.FULL_CHANT_BASE_DURATION_SEC : 0.0) +
       GAME_CONFIG.AUDIO.LINE_1_DURATION_SEC +
       (GAME_CONFIG.AUDIO.LINE_2_BASE_DURATION_SEC / phrase2Rate);
     const duration = Math.round(singingDuration * 100) / 100;
 
+    // Start single melody playback with callback when song finishes
+    soundManager.startGreenLightMelody(phrase2Rate, () => {
+      if (!this.isEngineRunning) return;
+      if (useGameStore.getState().gamePhase === 'GREEN_LIGHT') {
+        this.greenPhasesSurvived++;
+        this.transitionToRedLight();
+      }
+    });
+
     this.phaseTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;
-      this.greenPhasesSurvived++;
-      this.transitionToRedLight();
+      if (useGameStore.getState().gamePhase === 'GREEN_LIGHT') {
+        this.greenPhasesSurvived++;
+        this.transitionToRedLight();
+      }
     }, duration * 1000);
   }
 
