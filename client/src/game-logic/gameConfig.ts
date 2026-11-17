@@ -8,9 +8,9 @@ export const GAME_CONFIG = {
   MATCH_DURATION_SECONDS: 300, // 5 minutes total match time
   PRE_GAME_COUNTDOWN_SECONDS: 3, // 3, 2, 1 countdown
 
-  // Green Light Duration Range (Seconds - calibrated for dynamic singing cycles)
-  GREEN_LIGHT_MIN_SECONDS: 3.6,
-  GREEN_LIGHT_MAX_SECONDS: 9.5,
+  // Green Light Duration Range (Seconds - calibrated for actual supplied chant cycles)
+  GREEN_LIGHT_MIN_SECONDS: 3.65,
+  GREEN_LIGHT_MAX_SECONDS: 9.7,
 
   // Doll Turn Timings (Fast & smooth 1.0–1.2s turn towards contestants)
   DOLL_TURN_DURATION_SECONDS: 1.15, // Noticeably faster 180° turn (Target: 1.0–1.2 seconds)
@@ -30,19 +30,24 @@ export const GAME_CONFIG = {
   MOVEMENT_VELOCITY_THRESHOLD: 0.14, // Minimum velocity (m/s) considered active movement
   MOVEMENT_DISPLACEMENT_THRESHOLD: 0.038, // Minimum distance change per frame (m) to eliminate
 
-  // Audio Configuration (Phase 3.1 - Exact Two-Phrase "Mugunghwa kkochi pieot seumnida" Chant)
+  // Audio Configuration (Supplied Original Chant and Scanning Sound Integration)
   AUDIO: {
     LICENSED_CHANT_PATH: '/audio/green_light_chant.mp3',
-    FALLBACK_SYNTHESIZER_ENABLED: true,
-    // Separate audio paths for Line 1 and Line 2 if supplied as distinct recordings
+    FALLBACK_SYNTHESIZER_ENABLED: false, // Disabled as primary audio; supplied recording is primary
+    // Separate audio paths for Line 1 and Line 2 stems
     LINE_1_AUDIO_PATH: '/audio/green_light_line_1.mp3',
     LINE_2_AUDIO_PATH: '/audio/green_light_line_2.mp3',
-    // Configurable phrase boundaries (seconds) calibrated for "Mugunghwa kkochi pieot seumnida"
+    // Dedicated isolated scanning sound for surveillance window
+    SCANNING_AUDIO_PATH: '/audio/doll_scanning.mp3',
+    // Exact measured phrase boundaries (seconds) from the supplied MP3 recording
+    LINE_1_DURATION_SEC: 2.08, // "Mugunghwa kkochi" (always 1.0x steady tempo)
+    LINE_2_BASE_DURATION_SEC: 2.36, // "pieot seumnida" (dynamic random tempo [0.75, 1.0, 1.25, 1.50])
+    FULL_CHANT_BASE_DURATION_SEC: 4.44, // Complete single singing cycle at 1.0x
     PHRASE_BOUNDARIES: {
       LINE_1_START_SEC: 0.0,
-      LINE_1_END_SEC: 2.10, // End of phrase 1 ("Mugunghwa kkochi") / start of phrase 2
-      LINE_2_START_SEC: 2.10,
-      LINE_2_END_SEC: 4.35, // End of phrase 2 ("pieot seumnida") / loop point
+      LINE_1_END_SEC: 2.08, // Actual boundary where Phrase 1 ends and Phrase 2 begins
+      LINE_2_START_SEC: 2.08,
+      LINE_2_END_SEC: 4.44, // Actual boundary where Phrase 2 ends
     },
     TEMPO: {
       LINE_1_RATE: 1.0, // First line ALWAYS plays at original, steady 1.0x tempo

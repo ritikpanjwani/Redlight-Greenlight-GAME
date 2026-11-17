@@ -11,6 +11,7 @@ export class MultiplayerService {
   private lastTransformSentTime = 0;
   private transformThrottleMs = 45; // ~22Hz client update rate
   private sequence = 0;
+  private scanTimerId: number | null = null;
 
   public init() {
     if (this.isInitialized) return;
@@ -45,6 +46,11 @@ export class MultiplayerService {
       this.unsubscribeSocket();
       this.unsubscribeSocket = null;
     }
+    if (this.scanTimerId !== null) {
+      window.clearTimeout(this.scanTimerId);
+      this.scanTimerId = null;
+    }
+    soundManager.stopAll();
     this.isInitialized = false;
   }
 
@@ -238,16 +244,30 @@ export class MultiplayerService {
         const nextPhase = payload.phase;
         store.setGamePhase(nextPhase);
 
+        if (this.scanTimerId !== null) {
+          window.clearTimeout(this.scanTimerId);
+          this.scanTimerId = null;
+        }
+
         if (nextPhase === 'GREEN_LIGHT') {
+          soundManager.stopDollScanningSound();
           movementDetector.exitRedLight();
           soundManager.startGreenLightMelody(payload.playback_rate);
         } else if (nextPhase === 'RED_LIGHT') {
           soundManager.stopGreenLightMelody();
+          soundManager.stopDollScanningSound();
           soundManager.playRedLightAlert();
           store.setRedLightTurnStartTime(performance.now());
           const turnDur = payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS;
           const gracePer = payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS;
           const totalDur = payload.duration || (turnDur + GAME_CONFIG.DOLL_WATCHING_MAX_SECONDS);
+
+          this.scanTimerId = window.setTimeout(() => {
+            if (useGameStore.getState().gamePhase === 'RED_LIGHT') {
+              soundManager.startDollScanningSound();
+            }
+          }, turnDur * 1000);
+
           movementDetector.enterRedLight(
             performance.now(),
             turnDur,
@@ -339,6 +359,10 @@ export class MultiplayerService {
       }
 
       case 'MATCH_ENDED': {
+        if (this.scanTimerId !== null) {
+          window.clearTimeout(this.scanTimerId);
+          this.scanTimerId = null;
+        }
         store.setGamePhase('MATCH_OVER');
         store.setMultiplayerResults(payload);
         store.setActiveModal('multiplayerResults');
@@ -347,6 +371,11 @@ export class MultiplayerService {
       }
 
       case 'ROOM_RESET': {
+        if (this.scanTimerId !== null) {
+          window.clearTimeout(this.scanTimerId);
+          this.scanTimerId = null;
+        }
+        soundManager.stopAll();
         store.setMultiplayerRoom(payload);
         store.setScreen('lobby');
         store.setGamePhase('WAITING');

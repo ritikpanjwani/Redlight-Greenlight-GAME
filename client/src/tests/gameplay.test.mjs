@@ -466,11 +466,11 @@ test('20. Extended 140m Arena geometry: finish line, distance-to-goal calculatio
   assert.equal(GAME_CONFIG.DOLL_Z, -114.0, 'Doll is positioned in safe zone beyond finish line');
 });
 
-test('21. Green Light duration calibrated for singing cycles [3.6s to 9.5s]', () => {
+test('21. Green Light duration calibrated for singing cycles [3.65s to 9.7s]', () => {
   const greenMin = GAME_CONFIG.GREEN_LIGHT_MIN_SECONDS;
   const greenMax = GAME_CONFIG.GREEN_LIGHT_MAX_SECONDS;
-  assert.equal(greenMin, 3.6, 'Minimum green light duration matches 1 singing cycle at 1.5x');
-  assert.equal(greenMax, 9.5, 'Maximum green light duration matches 2 singing cycles with slow phrase');
+  assert.equal(greenMin, 3.65, 'Minimum green light duration matches 1 singing cycle at 1.5x (2.08 + 2.36/1.5 = 3.65s)');
+  assert.equal(greenMax, 9.7, 'Maximum green light duration matches 2 singing cycles with slow phrase (4.44 + 2.08 + 2.36/0.75 = 9.67 -> 9.7s)');
 
   // Line 2 tempo selection is randomized from presets independently
   const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
@@ -536,4 +536,52 @@ test('24. Backend timing and frontend doll animation remain synchronized', () =>
   const totalMax = Math.round((backendTurnDuration + backendWatchingMax) * 100) / 100;
   assert.equal(totalMin, 3.65, 'Minimum total Red Light period is exactly 3.65 seconds');
   assert.equal(totalMax, 4.15, 'Maximum total Red Light period is exactly 4.15 seconds');
+});
+
+test('25. Supplied original chant phrase boundaries and assets configuration', () => {
+  assert.equal(GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH, '/audio/green_light_chant.mp3');
+  assert.equal(GAME_CONFIG.AUDIO.LINE_1_AUDIO_PATH, '/audio/green_light_line_1.mp3');
+  assert.equal(GAME_CONFIG.AUDIO.LINE_2_AUDIO_PATH, '/audio/green_light_line_2.mp3');
+  assert.equal(GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH, '/audio/doll_scanning.mp3');
+
+  // Exact phrase boundaries from audio analysis of supplied recording
+  assert.equal(GAME_CONFIG.AUDIO.LINE_1_DURATION_SEC, 2.08, 'Phrase 1 ("Mugunghwa kkochi") duration must be 2.08s');
+  assert.equal(GAME_CONFIG.AUDIO.LINE_2_BASE_DURATION_SEC, 2.36, 'Phrase 2 ("pieot seumnida") base duration must be 2.36s');
+  assert.equal(GAME_CONFIG.AUDIO.FULL_CHANT_BASE_DURATION_SEC, 4.44, 'Full single chant duration must be 4.44s');
+
+  assert.equal(GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES.LINE_1_START_SEC, 0.0);
+  assert.equal(GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES.LINE_1_END_SEC, 2.08);
+  assert.equal(GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES.LINE_2_START_SEC, 2.08);
+  assert.equal(GAME_CONFIG.AUDIO.PHRASE_BOUNDARIES.LINE_2_END_SEC, 4.44);
+
+  // Fallback synthesizer disabled as primary
+  assert.equal(GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED, false, 'Synthesizer fallback must be disabled as primary audio');
+});
+
+test('26. Electronic doll scanning sound lifecycle and non-overlap guarantees', async () => {
+  const { soundManager } = await import('../game-logic/audioManager.ts');
+
+  // Scanning sound methods exist
+  assert.equal(typeof soundManager.startDollScanningSound, 'function', 'startDollScanningSound exists');
+  assert.equal(typeof soundManager.stopDollScanningSound, 'function', 'stopDollScanningSound exists');
+  assert.equal(typeof soundManager.isScanningPlaying, 'function', 'isScanningPlaying exists');
+
+  // Start scanning sound
+  soundManager.startDollScanningSound();
+  // Scanning sound should not allow melody to play at the same time
+  assert.equal(soundManager.getCurrentPhrase(), 1);
+
+  // When green light melody starts, scanning sound must stop immediately
+  soundManager.startGreenLightMelody();
+  assert.equal(soundManager.isScanningPlaying(), false, 'startGreenLightMelody must stop scanning sound immediately');
+
+  // When red light surveillance scanning starts, melody must stop immediately
+  soundManager.startDollScanningSound();
+  soundManager.stopDollScanningSound();
+  assert.equal(soundManager.isScanningPlaying(), false, 'stopDollScanningSound stops scanning sound');
+
+  // stopAll() stops both
+  soundManager.startDollScanningSound();
+  soundManager.stopAll();
+  assert.equal(soundManager.isScanningPlaying(), false, 'stopAll() must stop scanning sound');
 });

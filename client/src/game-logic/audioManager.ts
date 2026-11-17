@@ -19,14 +19,18 @@ class SoundManager {
   private musicVolumePct: number = 60;
   private sfxVolumePct: number = 85;
 
-  // External audio playback (Option A: Single continuous file, Option B: Split stems)
+  // External audio playback (Supplied original recording and scanning sound)
   private externalAudio: HTMLAudioElement | null = null;
   private externalAudioLoaded: boolean = false;
   private externalLine1Audio: HTMLAudioElement | null = null;
   private externalLine2Audio: HTMLAudioElement | null = null;
   private externalStemsLoaded: boolean = false;
+  private scanningAudio: HTMLAudioElement | null = null;
+  private scanningAudioLoaded: boolean = false;
+  private isScanningSoundPlaying: boolean = false;
   private isCheckingExternalAudio: boolean = false;
   private isStemPlaying: boolean = false;
+  private audioLoadingError: string | null = null;
 
   // Fallback synthesized melody state
   private melodyTimeout: number | null = null;
@@ -75,6 +79,7 @@ class SoundManager {
 
   constructor() {
     this.checkExternalAudioSupport();
+    this.checkScanningAudioSupport();
   }
 
   /**
@@ -113,6 +118,36 @@ class SoundManager {
     }
   }
 
+  /**
+   * Probes for isolated electronic doll scanning sound
+   */
+  private checkScanningAudioSupport() {
+    if (typeof window === 'undefined') return;
+    try {
+      const scanAudio = new Audio();
+      scanAudio.src = GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH;
+      scanAudio.preload = 'metadata';
+      scanAudio.loop = true;
+
+      scanAudio.oncanplaythrough = () => {
+        this.scanningAudio = scanAudio;
+        this.scanningAudioLoaded = true;
+        this.updateAudioElementVolume();
+        console.log(`[AudioManager] Doll scanning audio loaded from ${GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH}`);
+      };
+
+      scanAudio.onerror = (e) => {
+        this.scanningAudioLoaded = false;
+        this.scanningAudio = null;
+        this.audioLoadingError = `Failed to load doll scanning audio from ${GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH}`;
+        console.error(`[AudioManager] ${this.audioLoadingError}`, e);
+      };
+    } catch (err) {
+      this.scanningAudioLoaded = false;
+      console.error('[AudioManager] Error probing doll scanning audio:', err);
+    }
+  }
+
   private probeSplitStems() {
     try {
       const line1 = new Audio();
@@ -145,17 +180,27 @@ class SoundManager {
         checkBoth();
       };
 
-      line1.onerror = () => {
+      line1.onerror = (e) => {
         this.externalStemsLoaded = false;
-        console.log(
-          `[AudioManager] No external authorized recording found at ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH} or stem paths. Using synthesized exact "Mugunghwa kkochi pieot seumnida" melody.`
-        );
+        if (!GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED) {
+          this.audioLoadingError = `Primary recording failed to load from ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH} and stems. Synthesizer fallback is disabled.`;
+          console.error(`[AudioManager] ${this.audioLoadingError}`, e);
+        } else {
+          console.log(
+            `[AudioManager] No external authorized recording found at ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH} or stem paths. Using synthesized exact "Mugunghwa kkochi pieot seumnida" melody.`
+          );
+        }
       };
-      line2.onerror = () => {
+      line2.onerror = (e) => {
         this.externalStemsLoaded = false;
+        if (!GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED) {
+          this.audioLoadingError = `Primary recording stem 2 failed to load from ${GAME_CONFIG.AUDIO.LINE_2_AUDIO_PATH}.`;
+          console.error(`[AudioManager] ${this.audioLoadingError}`, e);
+        }
       };
-    } catch {
+    } catch (err) {
       this.externalStemsLoaded = false;
+      console.error('[AudioManager] Error probing split stems:', err);
     }
   }
 
@@ -186,6 +231,7 @@ class SoundManager {
   private updateAudioElementVolume() {
     const masterFrac = Math.max(0, Math.min(1, this.masterVolumePct / 100));
     const musicFrac = Math.max(0, Math.min(1, this.musicVolumePct / 100));
+    const sfxFrac = Math.max(0, Math.min(1, this.sfxVolumePct / 100));
     const vol = masterFrac * musicFrac;
     if (this.externalAudio) {
       this.externalAudio.volume = vol;
@@ -195,6 +241,10 @@ class SoundManager {
     }
     if (this.externalLine2Audio) {
       this.externalLine2Audio.volume = vol;
+    }
+    if (this.scanningAudio) {
+      // Balanced electronic surveillance radar hum
+      this.scanningAudio.volume = Math.max(0, Math.min(1, masterFrac * sfxFrac * 0.9));
     }
   }
 
@@ -227,6 +277,8 @@ class SoundManager {
   public startGreenLightMelody(targetPhrase2Rate?: number) {
     this.initContext();
     this.stopGreenLightMelody();
+    // Scanning and singing must never overlap
+    this.stopDollScanningSound();
 
     this.forcedPhrase2Rate = typeof targetPhrase2Rate === 'number' ? targetPhrase2Rate : null;
 
@@ -244,11 +296,13 @@ class SoundManager {
       this.externalAudio.play().then(() => {
         this.startExternalPhraseTracking();
       }).catch((err) => {
-        console.warn('[AudioManager] External audio autoplay blocked or failed. Checking stems/synth:', err);
+        console.warn('[AudioManager] External audio autoplay blocked or failed. Checking stems:', err);
         if (this.externalStemsLoaded && this.externalLine1Audio && this.externalLine2Audio) {
           this.startSplitStemsPlayback();
-        } else {
+        } else if (GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED) {
           this.startSynthesizedFallback();
+        } else {
+          console.error('[AudioManager] Cannot play Green Light chant: supplied recording playback failed and synthesizer fallback is disabled.', err);
         }
       });
       return;
@@ -260,8 +314,14 @@ class SoundManager {
       return;
     }
 
-    // Option C: Fallback to synthesized melody playing exact "Mugunghwa kkochi pieot seumnida" notes
-    this.startSynthesizedFallback();
+    // Option C: Fallback to synthesized melody ONLY if explicitly enabled
+    if (GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED) {
+      this.startSynthesizedFallback();
+    } else {
+      console.error(
+        `[AudioManager] Cannot play Green Light melody: Primary recording not loaded from ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH} or stem paths, and synthesizer fallback is disabled.`
+      );
+    }
   }
 
   /**
@@ -269,7 +329,9 @@ class SoundManager {
    */
   private startSplitStemsPlayback() {
     if (!this.externalLine1Audio || !this.externalLine2Audio) {
-      this.startSynthesizedFallback();
+      if (GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED) {
+        this.startSynthesizedFallback();
+      }
       return;
     }
     this.isStemPlaying = true;
@@ -293,8 +355,10 @@ class SoundManager {
     };
 
     this.externalLine1Audio.play().catch((err) => {
-      console.warn('[AudioManager] Line 1 stem play blocked. Falling back to synth:', err);
-      this.startSynthesizedFallback();
+      console.warn('[AudioManager] Line 1 stem play blocked:', err);
+      if (GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED) {
+        this.startSynthesizedFallback();
+      }
     });
   }
 
@@ -313,8 +377,10 @@ class SoundManager {
     };
 
     this.externalLine2Audio.play().catch((err) => {
-      console.warn('[AudioManager] Line 2 stem play blocked. Falling back to synth:', err);
-      this.startSynthesizedFallback();
+      console.warn('[AudioManager] Line 2 stem play blocked:', err);
+      if (GAME_CONFIG.AUDIO.FALLBACK_SYNTHESIZER_ENABLED) {
+        this.startSynthesizedFallback();
+      }
     });
   }
 
@@ -754,10 +820,71 @@ class SoundManager {
   }
 
   /**
-   * Stop all active audio
+   * Starts playing the dedicated electronic doll scanning sound during surveillance.
+   * Plays after doll finishes turning towards contestants.
+   * Stops immediately when surveillance window ends.
+   */
+  public startDollScanningSound() {
+    this.initContext();
+    // Scanning sound and singing chant must NEVER overlap
+    this.stopGreenLightMelody();
+
+    if (this.scanningAudioLoaded && this.scanningAudio) {
+      try {
+        this.scanningAudio.currentTime = 0;
+        this.scanningAudio.loop = true;
+        this.updateAudioElementVolume();
+        this.scanningAudio.play().then(() => {
+          this.isScanningSoundPlaying = true;
+        }).catch((err) => {
+          console.warn('[AudioManager] Doll scanning audio play blocked or failed:', err);
+          this.isScanningSoundPlaying = false;
+        });
+      } catch (err) {
+        console.warn('[AudioManager] Error starting doll scanning audio:', err);
+      }
+    } else {
+      if (this.audioLoadingError) {
+        console.error('[AudioManager] Cannot play scanning sound:', this.audioLoadingError);
+      }
+    }
+  }
+
+  /**
+   * Stops playing the electronic doll scanning sound immediately.
+   */
+  public stopDollScanningSound() {
+    this.isScanningSoundPlaying = false;
+    if (this.scanningAudio) {
+      try {
+        this.scanningAudio.pause();
+        this.scanningAudio.currentTime = 0;
+      } catch {}
+    }
+  }
+
+  public isScanningPlaying(): boolean {
+    return this.isScanningSoundPlaying;
+  }
+
+  public hasSuppliedChantLoaded(): boolean {
+    return this.externalAudioLoaded || this.externalStemsLoaded;
+  }
+
+  public hasScanningAudioLoaded(): boolean {
+    return this.scanningAudioLoaded;
+  }
+
+  public getAudioLoadingError(): string | null {
+    return this.audioLoadingError;
+  }
+
+  /**
+   * Stop all active audio (singing melody and surveillance scanning sound)
    */
   public stopAll() {
     this.stopGreenLightMelody();
+    this.stopDollScanningSound();
   }
 }
 

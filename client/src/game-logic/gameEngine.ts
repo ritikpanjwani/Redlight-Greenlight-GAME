@@ -5,6 +5,7 @@ import { useGameStore } from '../store/useGameStore';
 
 class GameEngine {
   private phaseTimerId: number | null = null;
+  private scanTimerId: number | null = null;
   private countdownIntervalId: number | null = null;
   private matchTimerIntervalId: number | null = null;
 
@@ -101,20 +102,24 @@ class GameEngine {
     if (!this.isEngineRunning) return;
 
     this.clearPhaseTimer();
+    soundManager.stopDollScanningSound();
     const store = useGameStore.getState();
     store.setGamePhase('GREEN_LIGHT');
     movementDetector.exitRedLight();
 
     // Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50]
-    // Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.10s)
-    // Phrase 2 ("pieot seumnida") is 2.25s / rate
+    // Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.08s)
+    // Phrase 2 ("pieot seumnida") is 2.36s / rate
     const presets = GAME_CONFIG.AUDIO.TEMPO.PRESETS;
     const phrase2Rate = presets[Math.floor(Math.random() * presets.length)];
     soundManager.startGreenLightMelody(phrase2Rate);
 
     // Dynamic duration matching singing cycles
     const numCycles = Math.random() < 0.35 ? 2 : 1;
-    const singingDuration = (numCycles === 2 ? 4.35 : 0.0) + 2.10 + (2.25 / phrase2Rate);
+    const singingDuration =
+      (numCycles === 2 ? GAME_CONFIG.AUDIO.FULL_CHANT_BASE_DURATION_SEC : 0.0) +
+      GAME_CONFIG.AUDIO.LINE_1_DURATION_SEC +
+      (GAME_CONFIG.AUDIO.LINE_2_BASE_DURATION_SEC / phrase2Rate);
     const duration = Math.round(singingDuration * 100) / 100;
 
     this.phaseTimerId = window.setTimeout(() => {
@@ -136,8 +141,9 @@ class GameEngine {
     store.setGamePhase('RED_LIGHT');
     store.setRedLightTurnStartTime(now);
 
-    // Immediately stop singing and sound alarm cue
+    // Immediately stop singing, ensure scanning sound is quiet during turn, and sound alarm cue
     soundManager.stopGreenLightMelody();
+    soundManager.stopDollScanningSound();
     soundManager.playRedLightAlert();
 
     // Watching surveillance window strictly between 2.5 and 3.0 seconds (target average: 2.75s)
@@ -151,6 +157,15 @@ class GameEngine {
     );
     const totalRedDuration = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS + clampedWatching;
 
+    // Schedule dedicated electronic scanning sound to start when doll finishes turning (1.15s)
+    this.scanTimerId = window.setTimeout(() => {
+      if (!this.isEngineRunning) return;
+      const currentPhase = useGameStore.getState().gamePhase;
+      if (currentPhase === 'RED_LIGHT') {
+        soundManager.startDollScanningSound();
+      }
+    }, GAME_CONFIG.DOLL_TURN_DURATION_SECONDS * 1000);
+
     // Arm movement detector (activates after doll turn + 150ms settling grace period, disarms when surveillance ends)
     movementDetector.enterRedLight(
       now,
@@ -161,6 +176,7 @@ class GameEngine {
 
     this.phaseTimerId = window.setTimeout(() => {
       if (!this.isEngineRunning) return;
+      soundManager.stopDollScanningSound();
       this.transitionToGreenLight();
     }, totalRedDuration * 1000);
   }
@@ -264,6 +280,10 @@ class GameEngine {
     if (this.phaseTimerId) {
       clearTimeout(this.phaseTimerId);
       this.phaseTimerId = null;
+    }
+    if (this.scanTimerId) {
+      clearTimeout(this.scanTimerId);
+      this.scanTimerId = null;
     }
   }
 

@@ -41,8 +41,8 @@ POST_TURN_GRACE_PERIOD_SECONDS = 0.15  # 150ms settling grace period after turn 
 DOLL_WATCHING_MIN_SECONDS = 2.5
 DOLL_WATCHING_MAX_SECONDS = 3.0
 
-GREEN_LIGHT_MIN_SECONDS = 3.6  # Minimum 1 singing cycle at 1.5x
-GREEN_LIGHT_MAX_SECONDS = 9.5  # Maximum 2 singing cycles with slow phrase
+GREEN_LIGHT_MIN_SECONDS = 3.65  # Minimum 1 singing cycle at 1.5x (2.08 + 2.36/1.50)
+GREEN_LIGHT_MAX_SECONDS = 9.7   # Maximum 2 singing cycles with slow phrase (4.44 + 2.08 + 2.36/0.75)
 RED_LIGHT_MIN_SECONDS = 3.65  # 1.15s turn + 2.5s watching
 RED_LIGHT_MAX_SECONDS = 4.15  # 1.15s turn + 3.0s watching
 
@@ -609,15 +609,16 @@ class GameRoom:
         self.detection_armed = False
 
         # Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50]
-        # Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.10s base)
-        # Phrase 2 ("pieot seumnida") is 2.25s base / playback_rate
+        # Exact measured syllables from supplied audio:
+        # Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.08s base)
+        # Phrase 2 ("pieot seumnida") is 2.36s base / playback_rate
         phrase2_rate = random.choice(TEMPO_PRESETS)
         self.playback_rate = phrase2_rate
         self.phrase_index = 1
 
         # Sing 1 or 2 cycles
         num_cycles = 2 if random.random() < 0.35 else 1
-        singing_duration = (4.35 if num_cycles == 2 else 0.0) + 2.10 + (2.25 / phrase2_rate)
+        singing_duration = (4.44 if num_cycles == 2 else 0.0) + 2.08 + (2.36 / phrase2_rate)
         duration = round(singing_duration, 2)
         self.phase_ends_at = time.time() + duration
 
