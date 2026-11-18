@@ -299,7 +299,7 @@ class GameEngine {
       distanceRemaining: store.distanceToFinish,
       peakSpeed: store.peakSpeed,
       averageSpeed: Math.max(0.1, (GAME_CONFIG.START_Z - store.playerPosition[2]) / GAME_CONFIG.MATCH_DURATION_SECONDS),
-      eliminationReason: 'Five-minute match time expired before reaching safe zone.',
+      eliminationReason: 'Three-minute match time expired before reaching safe zone.',
       greenPhasesSurvived: this.greenPhasesSurvived,
     });
   }

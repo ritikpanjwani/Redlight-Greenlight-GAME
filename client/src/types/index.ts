@@ -115,6 +115,7 @@ export interface LeaderboardItem {
   number: number;
   status: MultiplayerPlayerStatus;
   finish_time?: number | null;
+  distance_traveled?: number | null;
   elimination_reason?: string | null;
 }
 

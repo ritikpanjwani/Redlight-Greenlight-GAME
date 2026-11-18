@@ -4,7 +4,7 @@ import { MovementDetector } from '../game-logic/movementDetector.ts';
 import { GAME_CONFIG, easeInOutCubic, getRandomRange } from '../game-logic/gameConfig.ts';
 
 test('1. Configuration values check (Fast Doll Turn, Watching Duration & Music Timing)', () => {
-  assert.equal(GAME_CONFIG.MATCH_DURATION_SECONDS, 300, 'Match duration should be 300 seconds (5 minutes)');
+  assert.equal(GAME_CONFIG.MATCH_DURATION_SECONDS, 180, 'Match duration should be 180 seconds (3 minutes)');
   assert.equal(GAME_CONFIG.PRE_GAME_COUNTDOWN_SECONDS, 3, 'Pre-game countdown should be 3 seconds');
   assert.equal(GAME_CONFIG.FINISH_LINE_Z, -104.0, 'Finish line should be at Z = -104.0 (140 meters playable track)');
   assert.equal(GAME_CONFIG.START_Z, 36.0, 'Start line should be at Z = 36.0');

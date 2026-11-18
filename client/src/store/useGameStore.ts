@@ -178,7 +178,7 @@ export const useGameStore = create<GameState>((set) => ({
   // Phase 2 Game Loop State
   gamePhase: 'WAITING',
   setGamePhase: (gamePhase) => set({ gamePhase }),
-  matchTimeRemaining: 300,
+  matchTimeRemaining: 180,
   setMatchTimeRemaining: (matchTimeRemaining) => set({ matchTimeRemaining }),
   countdownSeconds: 3,
   setCountdownSeconds: (countdownSeconds) => set({ countdownSeconds }),

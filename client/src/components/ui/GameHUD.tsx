@@ -66,6 +66,7 @@ export const GameHUD: React.FC = () => {
 
   // FPS Counter
   const [fps, setFps] = useState(60);
+  const [showFullLeaderboard, setShowFullLeaderboard] = useState(false);
 
   useEffect(() => {
     let frameCount = 0;
@@ -158,8 +159,9 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Top HUD Bar */}
-      <div className="absolute top-0 left-0 right-0 p-2 sm:p-4 pointer-events-none select-none z-30 flex items-start justify-between gap-2">
+      {/* 2. Top HUD Bar (Hidden during Cinematic Podium Presentation) */}
+      {gamePhase !== 'MATCH_OVER' && gamePhase !== 'TIME_UP' && (
+        <div className="absolute top-0 left-0 right-0 p-2 sm:p-4 pointer-events-none select-none z-30 flex items-start justify-between gap-2">
         {/* Left: Player Profile, Stamina Bar, and Multiplayer Roster */}
         <div className="flex flex-col gap-1.5 sm:gap-2 pointer-events-auto">
           <div className="flex items-center gap-2 sm:gap-2.5 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl shadow-lg">
@@ -422,6 +424,7 @@ export const GameHUD: React.FC = () => {
           </button>
         </div>
       </div>
+      )}
 
       {/* 3. MULTIPLAYER SPECTATOR BAR OVERLAY (Non-blocking) */}
       {gameMode === 'multiplayer' && isSpectating && (
@@ -596,86 +599,129 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* 6. MULTIPLAYER FINAL RESULTS & LEADERBOARD MODAL */}
-      {(gamePhase === 'MATCH_OVER' || activeModal === 'multiplayerResults') && multiplayerResults && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
-          <div className="relative w-full max-w-lg bg-neutral-900 border-2 border-neutral-700 rounded-3xl p-6 shadow-2xl text-neutral-100 flex flex-col max-h-[85vh]">
-            <div className="text-center mb-4">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto mb-2">
-                <Trophy className="w-6 h-6" />
+      {/* 6. CINEMATIC TOP 5 WINNERS PODIUM HUD & CONTROLS */}
+      {(gamePhase === 'MATCH_OVER' || activeModal === 'multiplayerResults') && (
+        <>
+          {/* Top Floating Cinematic Presentation Header (Non-blocking) */}
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none select-none flex flex-col items-center animate-in fade-in slide-in-from-top-4 duration-500">
+            <div className="flex items-center gap-2.5 px-5 py-2 rounded-2xl bg-neutral-950/80 border-2 border-amber-500/60 backdrop-blur-md shadow-[0_0_35px_rgba(245,158,11,0.35)] text-center">
+              <span className="text-rose-500 font-bold text-sm tracking-widest font-mono">○ △ □</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
+              <div className="flex flex-col items-center">
+                <span className="text-xs sm:text-base font-black font-mono tracking-wider text-amber-300 uppercase">
+                  🏆 TOP 5 WINNERS PODIUM
+                </span>
+                <span className="text-[9px] sm:text-[10px] font-mono text-neutral-300">
+                  {multiplayerResults
+                    ? `${multiplayerResults.winners_count} Survivors • ${multiplayerResults.eliminated_count} Eliminated • 3-Minute Match Concluded`
+                    : 'Match Completed • 3-Minute Match Concluded'}
+                </span>
               </div>
-              <span className="text-xs font-mono uppercase tracking-widest text-amber-400 font-bold">
-                TRIAL COMPLETED
-              </span>
-              <h2 className="text-2xl font-black uppercase text-white mt-0.5 tracking-tight">MATCH RESULTS</h2>
-              <p className="text-xs text-neutral-400 font-mono">
-                {multiplayerResults.winners_count} Survivors &bull; {multiplayerResults.eliminated_count} Eliminated
-              </p>
-            </div>
-
-            {/* Leaderboard Roster */}
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1 mb-4">
-              {multiplayerResults.leaderboard.map((entry, index) => {
-                const isFinisher = entry.status === 'finished';
-                return (
-                  <div
-                    key={entry.player_id || index}
-                    className={`flex items-center justify-between p-3 rounded-xl border ${
-                      isFinisher
-                        ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-                        : 'bg-neutral-950/50 border-neutral-800 text-neutral-400'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-bold text-xs ${
-                          isFinisher ? 'bg-emerald-500 text-black' : 'bg-neutral-800 text-neutral-400'
-                        }`}
-                      >
-                        {isFinisher ? `#${entry.rank}` : '✕'}
-                      </div>
-                      <div>
-                        <span className="text-sm font-semibold text-white block">
-                          {entry.name} <span className="text-xs text-neutral-400 font-mono">#{entry.number}</span>
-                        </span>
-                        <span className="text-[10px] text-neutral-400 block font-mono capitalize">
-                          {isFinisher ? `Finished in ${entry.finish_time}s` : entry.elimination_reason || 'Eliminated'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
-                        isFinisher ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
-                      }`}
-                    >
-                      {isFinisher ? 'SURVIVED' : 'ELIMINATED'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Rematch / Lobby Controls */}
-            <div className="flex flex-col gap-2 pt-2 border-t border-neutral-800">
-              {isHost && (
-                <button
-                  onClick={handleRestart}
-                  className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-red-950/40"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Start Rematch / Return Room to Lobby</span>
-                </button>
-              )}
-              <button
-                onClick={handleExitToMenu}
-                className="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-300 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer"
-              >
-                Leave Room & Return to Menu
-              </button>
+              <span className="text-rose-500 font-bold text-sm tracking-widest font-mono">○ △ □</span>
             </div>
           </div>
-        </div>
+
+          {/* Bottom Floating Action Bar: Rematch / Return to Lobby & Leaderboard Toggle */}
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-3 bg-neutral-950/85 border border-neutral-700/80 backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-500">
+            {isHost && (
+              <button
+                onClick={handleRestart}
+                className="px-4 py-2 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 active:scale-95 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-red-950/40"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Start Rematch / Return to Lobby</span>
+              </button>
+            )}
+
+            <button
+              onClick={handleExitToMenu}
+              className="px-4 py-2 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-200 bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition-all cursor-pointer flex items-center gap-2"
+            >
+              <LogOut className="w-4 h-4 text-neutral-400" />
+              <span>Return to Lobby</span>
+            </button>
+
+            {multiplayerResults?.leaderboard && multiplayerResults.leaderboard.length > 0 && (
+              <button
+                onClick={() => setShowFullLeaderboard(!showFullLeaderboard)}
+                className={`px-3.5 py-2 rounded-xl font-semibold text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer border ${
+                  showFullLeaderboard
+                    ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
+                    : 'bg-neutral-900 border-neutral-700 text-neutral-400 hover:text-white'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>{showFullLeaderboard ? 'Hide Full Roster' : 'View Full Roster'}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Optional Slide-Over Drawer for Full Roster (Right Side) */}
+          {showFullLeaderboard && multiplayerResults?.leaderboard && (
+            <div className="fixed top-20 right-4 bottom-24 w-80 sm:w-96 z-40 bg-neutral-950/90 border border-neutral-800 rounded-3xl p-4 shadow-2xl backdrop-blur-lg flex flex-col animate-in slide-in-from-right-4 duration-300 text-neutral-100">
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-800 mb-2">
+                <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4" />
+                  Full Contestant Leaderboard
+                </span>
+                <button
+                  onClick={() => setShowFullLeaderboard(false)}
+                  className="p-1 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-white text-xs cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 text-xs">
+                {multiplayerResults.leaderboard.map((entry, idx) => {
+                  const isFinisher = entry.status === 'finished';
+                  return (
+                    <div
+                      key={entry.player_id || idx}
+                      className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                        entry.rank === 1
+                          ? 'bg-amber-950/30 border-amber-500/50 text-amber-200'
+                          : isFinisher
+                          ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-200'
+                          : 'bg-neutral-900/60 border-neutral-800 text-neutral-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className={`w-6 h-6 rounded-md flex items-center justify-center font-mono font-bold text-[11px] ${
+                          entry.rank === 1
+                            ? 'bg-amber-500 text-black'
+                            : entry.rank === 2
+                            ? 'bg-slate-300 text-black'
+                            : entry.rank === 3
+                            ? 'bg-amber-700 text-white'
+                            : 'bg-neutral-800 text-neutral-400'
+                        }`}>
+                          #{entry.rank || idx + 1}
+                        </span>
+                        <div>
+                          <span className="font-semibold text-white block text-[11px]">
+                            {entry.name} <span className="text-neutral-400 font-mono">#{String(entry.number).padStart(3, '0')}</span>
+                          </span>
+                          <span className="text-[10px] text-neutral-400 block font-mono">
+                            {isFinisher
+                              ? `Finished in ${entry.finish_time?.toFixed(1)}s`
+                              : `${entry.distance_traveled?.toFixed(1) || '0.0'}m • ${entry.elimination_reason || 'Eliminated'}`}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                        isFinisher ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
+                      }`}>
+                        {isFinisher ? 'SURVIVED' : 'ELIMINATED'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* 7. Pause Menu Overlay */}

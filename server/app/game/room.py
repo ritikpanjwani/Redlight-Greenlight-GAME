@@ -39,7 +39,7 @@ ARENA_MAX_X = 17.5
 ARENA_MIN_Z = -116.5
 ARENA_MAX_Z = 41.5
 
-MATCH_DURATION_SECONDS = 300.0  # 5 minutes
+MATCH_DURATION_SECONDS = 180.0  # Exactly 3 minutes (180 seconds)
 PRE_GAME_COUNTDOWN_SECONDS = 3
 DOLL_TURN_DURATION_SECONDS = 0.30  # Fast mechanical 180° turn towards contestants: 0.30s (300ms)
 DOLL_TURN_AWAY_DURATION_SECONDS = 0.40  # Turn away towards tree: 0.40s (400ms)
@@ -395,6 +395,9 @@ class GameRoom:
 
     async def handle_player_transform(self, player_id: str, payload: PlayerTransformPayload):
         """Processes player transform update with server-side speed and boundary anti-cheat."""
+        if self.game_phase == "MATCH_OVER":
+            return
+
         player = self.players.get(player_id)
         if not player:
             return
@@ -921,51 +924,64 @@ class GameRoom:
                 p.speed = 0.0
                 p.is_moving = False
 
-        # Construct leaderboard
-        # Ranked finishers first, then eliminated
+        # Construct server-authoritative leaderboard & podium rankings:
+        # Rule 1: Players who crossed the finish line rank above players who did not.
+        # Rule 2: Among finishers, rank by fastest completion time (with number, id tie-breaker).
         finishers = sorted(
             [p for p in self.players.values() if p.status == PlayerStatus.FINISHED],
-            key=lambda p: (p.finish_rank or 999, p.finish_time or 999),
+            key=lambda p: (p.finish_time if p.finish_time is not None else 999.0, p.number, p.id),
         )
-        # Sort eliminated by proximity to finish line (-Z is closer to finish)
-        eliminated = sorted(
-            [p for p in self.players.values() if p.status == PlayerStatus.ELIMINATED],
-            key=lambda p: p.position[2],
+
+        # Rule 3: Among unfinished players, rank by greatest distance travelled (start Z=36.0 -> finish Z=-104.0).
+        # Smaller Z coordinate = closer to finish line = greater distance travelled.
+        # Rule 4: Consistent tie-breaker for equal results (p.position[2], p.number, p.id).
+        unfinished = sorted(
+            [p for p in self.players.values() if p.status != PlayerStatus.FINISHED],
+            key=lambda p: (p.position[2], p.number, p.id),
         )
 
         leaderboard: List[LeaderboardEntry] = []
+        current_rank = 1
+
         for p in finishers:
+            dist_traveled = round(max(0.0, START_Z - p.position[2]), 1)
+            p.finish_rank = current_rank
             leaderboard.append(
                 LeaderboardEntry(
-                    rank=p.finish_rank,
+                    rank=current_rank,
                     player_id=p.id,
                     name=p.name,
                     number=p.number,
                     status=p.status,
                     finish_time=p.finish_time,
+                    distance_traveled=dist_traveled,
                 )
             )
+            current_rank += 1
 
-        for p in eliminated:
+        for p in unfinished:
+            dist_traveled = round(max(0.0, START_Z - p.position[2]), 1)
             leaderboard.append(
                 LeaderboardEntry(
-                    rank=None,
+                    rank=current_rank,
                     player_id=p.id,
                     name=p.name,
                     number=p.number,
                     status=p.status,
-                    elimination_reason=p.elimination_reason or "Eliminated",
+                    distance_traveled=dist_traveled,
+                    elimination_reason=p.elimination_reason or ("Time expired" if reason == "TIME_EXPIRED" else "Eliminated"),
                 )
             )
+            current_rank += 1
 
         payload = MatchEndedPayload(
             reason=reason,
             leaderboard=leaderboard,
             winners_count=len(finishers),
-            eliminated_count=len(eliminated),
+            eliminated_count=len(unfinished),
         )
 
-        logger.info(f"[Room {self.room_code}] Match ENDED ({reason}). Winners: {len(finishers)}, Eliminated: {len(eliminated)}, Participants: {len(leaderboard)}")
+        logger.info(f"[Room {self.room_code}] Match ENDED ({reason}). Winners: {len(finishers)}, Eliminated: {len(unfinished)}, Participants: {len(leaderboard)}")
 
         self.schedule_task(
             self.broadcast({

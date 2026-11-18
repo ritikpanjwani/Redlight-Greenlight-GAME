@@ -80,7 +80,7 @@ class RoomStateUpdate(BaseModel):
     status: RoomStatus
     players: List[PlayerSummary]
     max_players: int = 12
-    match_time_remaining: float = 300.0
+    match_time_remaining: float = 180.0
     game_phase: str = "WAITING"
     phase_elapsed_seconds: Optional[float] = None
     scanning_start_time: Optional[float] = None
@@ -159,6 +159,7 @@ class LeaderboardEntry(BaseModel):
     number: int
     status: PlayerStatus
     finish_time: Optional[float] = None
+    distance_traveled: Optional[float] = None
     elimination_reason: Optional[str] = None
 
 

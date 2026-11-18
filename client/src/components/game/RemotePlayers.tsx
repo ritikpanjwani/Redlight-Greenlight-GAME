@@ -4,9 +4,10 @@ import { RemotePlayer } from './RemotePlayer';
 
 export const RemotePlayers: React.FC = () => {
   const remotePlayers = useGameStore((state) => state.remotePlayers);
+  const gamePhase = useGameStore((state) => state.gamePhase);
   const playerList = Object.values(remotePlayers);
 
-  if (playerList.length === 0) {
+  if (playerList.length === 0 || gamePhase === 'MATCH_OVER') {
     return null;
   }
 

@@ -15,6 +15,12 @@ export function useKeyboardControls() {
         return;
       }
 
+      // Drop all movement and interaction keys after match ends
+      const currentPhase = useGameStore.getState().gamePhase;
+      if (currentPhase === 'MATCH_OVER' || currentPhase === 'TIME_UP') {
+        return;
+      }
+
       switch (e.code) {
         case 'KeyW':
         case 'ArrowUp':

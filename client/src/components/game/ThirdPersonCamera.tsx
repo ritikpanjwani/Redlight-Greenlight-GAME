@@ -12,6 +12,7 @@ export const ThirdPersonCamera: React.FC = () => {
   const invertY = useGameStore((state) => state.settings.invertY);
   const setCameraRotation = useGameStore((state) => state.setCameraRotation);
   const screen = useGameStore((state) => state.screen);
+  const gamePhase = useGameStore((state) => state.gamePhase);
   const isSpectating = useGameStore((state) => state.isSpectating);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
   const remotePlayers = useGameStore((state) => state.remotePlayers);
@@ -103,6 +104,29 @@ export const ThirdPersonCamera: React.FC = () => {
 
     // Keep store updated with current camera rotation
     setCameraRotation(yaw.current, pitch.current);
+
+    // 0. Cinematic Winners' Stage Camera on Match Completion
+    if (gamePhase === 'MATCH_OVER' || gamePhase === 'TIME_UP' || gamePhase === 'PLAYER_WON') {
+      const podiumTarget = new THREE.Vector3(0, 1.9, -108.2);
+      const time = performance.now() * 0.0006;
+      // Gentle cinematic sweeping arc, responding smoothly to user yaw interaction
+      const sweepAngle = Math.sin(time) * 0.18 + yaw.current;
+      const camDist = 8.6;
+      const camHeight = 3.2 + Math.sin(time * 0.6) * 0.2;
+
+      const camX = podiumTarget.x + Math.sin(sweepAngle) * camDist;
+      const camY = Math.max(1.2, camHeight + pitch.current * 3.0);
+      const camZ = podiumTarget.z + Math.cos(sweepAngle) * camDist;
+
+      const desiredPos = new THREE.Vector3(camX, camY, camZ);
+
+      currentCameraPos.current.lerp(desiredPos, 4.0 * dt);
+      camera.position.copy(currentCameraPos.current);
+
+      currentLookAt.current.lerp(podiumTarget, 5.0 * dt);
+      camera.lookAt(currentLookAt.current);
+      return;
+    }
 
     // Determine focus target (local player or spectated contestant)
     let focusX = playerPosition[0];

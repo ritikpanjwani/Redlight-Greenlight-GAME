@@ -5,7 +5,7 @@
 
 export const GAME_CONFIG = {
   // Match Timing
-  MATCH_DURATION_SECONDS: 300, // 5 minutes total match time
+  MATCH_DURATION_SECONDS: 180, // Exactly 3 minutes (180 seconds) total match time
   PRE_GAME_COUNTDOWN_SECONDS: 3, // 3, 2, 1 countdown
 
   // Green Light Duration Range (Seconds - calibrated for single playback of the 2-phrase chant)

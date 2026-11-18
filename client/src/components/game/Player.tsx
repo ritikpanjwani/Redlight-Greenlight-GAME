@@ -565,6 +565,10 @@ export const Player: React.FC = () => {
     }
   });
 
+  if (gamePhase === 'MATCH_OVER') {
+    return null;
+  }
+
   return (
     <group ref={playerRootRef} position={[0, 0, GAME_CONFIG.START_Z]}>
       {/* Overhead Floating Nametag in Multiplayer */}
