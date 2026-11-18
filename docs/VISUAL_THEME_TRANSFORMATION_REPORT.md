@@ -120,3 +120,24 @@ pytest server/tests -k "not trio"
 npm run build --prefix client
 ```
 - **Result**: Clean build with **0 TypeScript errors** and **0 lint warnings**.
+
+### 4.4. Visual Theme Browser Inspection Evidence
+Browser subagent inspection at `http://127.0.0.1:5173/` verified:
+- Starting contestant in teal tracksuit #456 positioned on sand pod `006`.
+- Golden playground sand with ripple dunes and perimeter wheat mural walls.
+- Distant gnarled tree, Young-hee doll in yellow shirt & orange dress, flanking cottages, and sentry Pink Guards.
+- Dual traffic light signals with sun visor hoods and dynamic Red/Green emissive illumination.
+- Red Light surveillance transition, 180° doll turn, red scanner beams, and elimination blood pools.
+- Full 140m traverse towards the finish line, verified at 12.1m close-up with the tree, doll, cottages, and sentry guards.
+
+Screenshot artifacts:
+- **Starting Line Overview**: `browser_evidence/squid_game_theme/step_8.png`
+- **Red Light Surveillance Active**: `browser_evidence/squid_game_theme/step_8_shot_1.png`
+- **Close-up (12.1m) of Tree, Doll & Guards**: `browser_evidence/squid_game_theme/step_182_shot_1_doll_tree_closeup.png`
+- **Elimination Violation at 0.1m**: `browser_evidence/squid_game_theme/step_184_shot_1_finish_line_cleared.png`
+
+---
+
+## 5. Conclusion
+
+The visual theme transformation is complete, fully aligned with the provided reference image, and verified in both automated test suites and live browser rendering. All existing multiplayer networking, physics, collision detection, and audio systems remain intact.
