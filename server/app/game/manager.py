@@ -160,6 +160,11 @@ class RoomManager:
                 return
 
             room = self.rooms[room_code]
+            player = room.players.get(player_id)
+            if player and player.websocket != websocket:
+                # Player has already reconnected with a newer socket; ignore stale disconnect event
+                return
+
             status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
             if status_val == "in_progress":
                 # Match in progress: allow 20-second grace period for player reconnection

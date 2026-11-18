@@ -199,9 +199,17 @@ async def test_reconnect_resilience():
         }))
 
         # Host checks snapshots
-        snap_msg = await recv_event(ws_host, "PLAYER_SNAPSHOTS", timeout=4.0, skip_types=())
+        snap_msg = None
+        for _ in range(40):
+            msg = await recv_event(ws_host, "PLAYER_SNAPSHOTS", timeout=4.0, skip_types=())
+            players = {p["id"]: p for p in msg["payload"]["snapshots"]}
+            if contestant_id in players:
+                p = players[contestant_id]
+                if p.get("is_connected") and p["position"][2] < 35.0:
+                    snap_msg = msg
+                    break
+        assert snap_msg is not None, "Did not receive updated snapshot for reconnected player"
         players = {p["id"]: p for p in snap_msg["payload"]["snapshots"]}
-        assert contestant_id in players, "Reconnected player missing from snapshot"
         reconnected_p = players[contestant_id]
         print(f"Contestant in snapshot: is_connected={reconnected_p.get('is_connected')}, z={reconnected_p['position'][2]:.2f}")
         assert reconnected_p["position"][2] < 35.0, "Position was not updated correctly"

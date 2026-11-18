@@ -105,6 +105,7 @@ export interface RemotePlayerState {
   is_jumping: boolean;
   status: MultiplayerPlayerStatus;
   finish_rank?: number | null;
+  interaction_role?: 'attacker' | 'target' | 'stumbling' | null;
 }
 
 export interface LeaderboardItem {

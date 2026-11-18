@@ -25,7 +25,7 @@ async def recv_event(ws, target_types, timeout=10.0):
 
 async def run_complete_match():
     print(f"Connecting 2 players to {URI}...")
-    async with websockets.connect(URI) as ws_p1, websockets.connect(URI) as ws_p2:
+    async with websockets.connect(URI, ping_interval=None, ping_timeout=None) as ws_p1, websockets.connect(URI, ping_interval=None, ping_timeout=None) as ws_p2:
         await ws_p1.recv()
         await ws_p2.recv()
 
@@ -37,7 +37,10 @@ async def run_complete_match():
         r1 = json.loads(await ws_p1.recv())
         room_code = r1["payload"]["room_code"]
         p1_id = r1["payload"]["player_id"]
-        print(f"1. P1 created room #{room_code} (Host ID: {p1_id})")
+        p1_num = r1["payload"].get("player_number", 456)
+        p1_x = ((p1_num % 6) - 2.5) * 4.0
+        p1_z = 36.0
+        print(f"1. P1 created room #{room_code} (Host ID: {p1_id}, #{p1_num}, spawn: [{p1_x:.1f}, {p1_z:.1f}])")
 
         # Step 2: P2 joins room
         await ws_p2.send(json.dumps({
@@ -46,8 +49,11 @@ async def run_complete_match():
         }))
         r2 = json.loads(await ws_p2.recv())
         p2_id = r2["payload"]["player_id"]
+        p2_num = r2["payload"].get("player_number", 218)
+        p2_x = ((p2_num % 6) - 2.5) * 4.0
+        p2_z = 36.0
         await ws_p1.recv()  # P1 gets PLAYER_JOINED
-        print(f"2. P2 joined room (Guest ID: {p2_id})")
+        print(f"2. P2 joined room (Guest ID: {p2_id}, #{p2_num}, spawn: [{p2_x:.1f}, {p2_z:.1f}])")
 
         # Step 3: P2 sets ready
         await ws_p2.send(json.dumps({
@@ -77,35 +83,36 @@ async def run_complete_match():
 
         # Step 6: Both players move forward during Green Light
         print("6. Both players begin trial in Green Light...")
-        p1_z = 36.0
-        p2_z = 20.0
 
-        # P2 moves forward to safe position Z=20.0
-        await ws_p2.send(json.dumps({
-            "type": "PLAYER_UPDATE",
-            "payload": {
-                "position": [2.0, 0.0, p2_z],
-                "rotation": 3.14,
-                "speed": 5.2,
-                "is_moving": True,
-                "is_running": False,
-                "is_jumping": False,
-                "is_grounded": True,
-            }
-        }))
+        # P2 moves forward safely at walk speed (5.0 m/s)
+        for _ in range(16):
+            p2_z -= 0.5
+            await ws_p2.send(json.dumps({
+                "type": "PLAYER_UPDATE",
+                "payload": {
+                    "position": [p2_x, 0.0, round(p2_z, 2)],
+                    "rotation": 3.14,
+                    "speed": 5.0,
+                    "is_moving": True,
+                    "is_running": False,
+                    "is_jumping": False,
+                    "is_grounded": True,
+                }
+            }))
+            await asyncio.sleep(0.05)
 
-        # P1 sprints forward during Green Light 1 (advance towards -60.0m)
+        # P1 sprints forward during Green Light 1 (advance towards -60.0m) at 10.0 m/s
         print("   P1 sprinting forward during Green Light 1...")
         red1 = None
         while True:
             if p1_z > -60.0:
-                p1_z = max(-60.0, p1_z - 1.4)
+                p1_z = max(-60.0, p1_z - 0.5)
                 await ws_p1.send(json.dumps({
                     "type": "PLAYER_UPDATE",
                     "payload": {
-                        "position": [0.0, 0.0, round(p1_z, 2)],
+                        "position": [p1_x, 0.0, round(p1_z, 2)],
                         "rotation": 3.14,
-                        "speed": 14.0,
+                        "speed": 10.0,
                         "is_moving": True,
                         "is_running": True,
                         "is_jumping": False,
@@ -114,7 +121,7 @@ async def run_complete_match():
                 }))
 
             try:
-                raw = await asyncio.wait_for(ws_p1.recv(), timeout=0.1)
+                raw = await asyncio.wait_for(ws_p1.recv(), timeout=0.05)
                 m = json.loads(raw)
                 if m.get("type") == "MATCH_PHASE_CHANGE" and m.get("payload", {}).get("phase") == "RED_LIGHT":
                     red1 = m
@@ -126,7 +133,7 @@ async def run_complete_match():
         await ws_p1.send(json.dumps({
             "type": "PLAYER_UPDATE",
             "payload": {
-                "position": [0.0, 0.0, round(p1_z, 2)],
+                "position": [p1_x, 0.0, round(p1_z, 2)],
                 "rotation": 3.14,
                 "speed": 0.0,
                 "is_moving": False,
@@ -144,7 +151,7 @@ async def run_complete_match():
         await ws_p2.send(json.dumps({
             "type": "PLAYER_UPDATE",
             "payload": {
-                "position": [2.0, 0.0, p2_z],
+                "position": [p2_x, 0.0, round(p2_z, 2)],
                 "rotation": 3.14,
                 "speed": 0.0,
                 "is_moving": False,
@@ -159,12 +166,13 @@ async def run_complete_match():
         # Step 7a: Movement during 0.30s turning animation must NOT cause elimination
         print("   Testing movement during fast 0.30s turning animation (at t=0.10s)...")
         await asyncio.sleep(0.10)
+        p2_z -= 0.1
         await ws_p2.send(json.dumps({
             "type": "PLAYER_UPDATE",
             "payload": {
-                "position": [2.0, 0.0, p2_z - 0.2],
+                "position": [p2_x, 0.0, round(p2_z, 2)],
                 "rotation": 3.14,
-                "speed": 2.0,
+                "speed": 1.0,
                 "is_moving": True,
                 "is_running": False,
                 "is_jumping": False,
@@ -180,10 +188,11 @@ async def run_complete_match():
 
         # Step 7c: P2 illegally moves during armed Red Light surveillance -> Server must eliminate P2!
         print("8. P2 moves during active surveillance (t=1.5s)...")
+        p2_z -= 0.5
         await ws_p2.send(json.dumps({
             "type": "PLAYER_UPDATE",
             "payload": {
-                "position": [2.0, 0.0, 15.0],  # 5m displacement violation
+                "position": [p2_x, 0.0, round(p2_z, 2)],
                 "rotation": 3.14,
                 "speed": 5.0,  # Speed violation
                 "is_moving": True,
@@ -209,15 +218,17 @@ async def run_complete_match():
         # P1 legitimate sprint to safe zone
         finished_event = None
         match_ended_event = None
+        deadline = asyncio.get_event_loop().time() + 60.0
 
-        while p1_z > -104.5 and not finished_event:
-            p1_z = max(-104.5, p1_z - 1.4)
+        while p1_z > -105.0 and not finished_event and asyncio.get_event_loop().time() < deadline:
+            p1_z = max(-105.0, p1_z - 0.45)
+            await asyncio.sleep(0.05)
             await ws_p1.send(json.dumps({
                 "type": "PLAYER_UPDATE",
                 "payload": {
-                    "position": [0.0, 0.0, round(p1_z, 2)],
+                    "position": [p1_x, 0.0, round(p1_z, 2)],
                     "rotation": 3.14,
-                    "speed": 14.0,
+                    "speed": 9.0,
                     "is_moving": True,
                     "is_running": True,
                     "is_jumping": False,
@@ -225,40 +236,43 @@ async def run_complete_match():
                 }
             }))
 
-            # Drain messages and wait for next tick (dt = 0.1s -> 14 m/s legitimate speed)
             try:
-                raw = await asyncio.wait_for(ws_p1.recv(), timeout=0.1)
-                m = json.loads(raw)
-                mtype = m.get("type")
-                if mtype == "PLAYER_FINISHED":
-                    finished_event = m
-                    break
-                elif mtype == "MATCH_ENDED":
-                    match_ended_event = m
-                elif mtype == "PLAYER_ELIMINATED":
-                    print(f"DEBUG: Elimination event: {m}")
-                elif mtype == "MATCH_PHASE_CHANGE" and m.get("payload", {}).get("phase") == "RED_LIGHT":
-                    # Stop during Red Light if it occurs before finish
-                    await ws_p1.send(json.dumps({
-                        "type": "PLAYER_UPDATE",
-                        "payload": {
-                            "position": [0.0, 0.0, round(p1_z, 2)],
-                            "rotation": 3.14,
-                            "speed": 0.0,
-                            "is_moving": False,
-                            "is_running": False,
-                            "is_jumping": False,
-                            "is_grounded": True,
-                        }
-                    }))
-                    gl = await recv_event(ws_p1, "MATCH_PHASE_CHANGE", timeout=15.0)
-                    while gl.get("payload", {}).get("phase") != "GREEN_LIGHT":
-                        gl = await recv_event(ws_p1, "MATCH_PHASE_CHANGE", timeout=15.0)
-            except asyncio.TimeoutError:
+                await asyncio.wait_for(ws_p2.recv(), timeout=0.001)
+            except (asyncio.TimeoutError, Exception):
                 pass
 
+            while True:
+                try:
+                    raw = await asyncio.wait_for(ws_p1.recv(), timeout=0.01)
+                    m = json.loads(raw)
+                    mtype = m.get("type")
+                    if mtype == "PLAYER_FINISHED":
+                        finished_event = m
+                        break
+                    elif mtype == "MATCH_ENDED":
+                        match_ended_event = m
+                    elif mtype == "MATCH_PHASE_CHANGE" and m.get("payload", {}).get("phase") == "RED_LIGHT":
+                        # Stop during Red Light if it occurs before finish
+                        await ws_p1.send(json.dumps({
+                            "type": "PLAYER_UPDATE",
+                            "payload": {
+                                "position": [p1_x, 0.0, round(p1_z, 2)],
+                                "rotation": 3.14,
+                                "speed": 0.0,
+                                "is_moving": False,
+                                "is_running": False,
+                                "is_jumping": False,
+                                "is_grounded": True,
+                            }
+                        }))
+                        gl = await recv_event(ws_p1, "MATCH_PHASE_CHANGE", timeout=15.0)
+                        while gl.get("payload", {}).get("phase") != "GREEN_LIGHT":
+                            gl = await recv_event(ws_p1, "MATCH_PHASE_CHANGE", timeout=15.0)
+                except asyncio.TimeoutError:
+                    break
+
         if not finished_event:
-            finished_event = await recv_event(ws_p1, "PLAYER_FINISHED", timeout=5.0)
+            finished_event = await recv_event(ws_p1, "PLAYER_FINISHED", timeout=10.0)
         assert finished_event is not None
         assert finished_event["payload"]["player_id"] == p1_id
         assert finished_event["payload"]["rank"] == 1

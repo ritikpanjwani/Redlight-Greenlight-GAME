@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { validateGuestName, generateSuggestedGuestName } from '../../utils/nameValidator';
+import { multiplayerService } from '../../services/multiplayerService';
 import type { GraphicsQuality } from '../../types';
-import { X, Sliders, Monitor, Volume2, Gamepad2, Check } from 'lucide-react';
+import { X, Sliders, Monitor, Volume2, Gamepad2, Check, User, Dices } from 'lucide-react';
 
 export const SettingsModal: React.FC = () => {
   const activeModal = useGameStore((state) => state.activeModal);
@@ -9,17 +11,50 @@ export const SettingsModal: React.FC = () => {
   const settings = useGameStore((state) => state.settings);
   const updateSettings = useGameStore((state) => state.updateSettings);
   const setGraphicsQuality = useGameStore((state) => state.setGraphicsQuality);
+  const playerName = useGameStore((state) => state.playerName);
+  const setPlayerName = useGameStore((state) => state.setPlayerName);
+  const multiplayerRoom = useGameStore((state) => state.multiplayerRoom);
+
+  const [guestNameInput, setGuestNameInput] = useState(playerName);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   if (activeModal !== 'settings') return null;
 
   const qualityOptions: GraphicsQuality[] = ['low', 'medium', 'high'];
+
+  const handleGuestNameChange = (val: string) => {
+    setGuestNameInput(val);
+    const res = validateGuestName(val);
+    if (!res.isValid) {
+      setProfileError(res.error || 'Invalid name');
+    } else {
+      setProfileError(null);
+    }
+  };
+
+  const handleShuffleName = () => {
+    const suggested = generateSuggestedGuestName();
+    setGuestNameInput(suggested);
+    setProfileError(null);
+  };
+
+  const handleSaveAndClose = () => {
+    const res = validateGuestName(guestNameInput);
+    if (res.isValid) {
+      setPlayerName(res.sanitized);
+      if (multiplayerRoom) {
+        multiplayerService.updatePlayerName(res.sanitized);
+      }
+    }
+    setActiveModal('none');
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-lg bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl p-6 text-neutral-100 max-h-[90vh] overflow-y-auto">
         {/* Close Button */}
         <button
-          onClick={() => setActiveModal('none')}
+          onClick={handleSaveAndClose}
           className="absolute top-5 right-5 p-1.5 rounded-lg border border-neutral-800 bg-neutral-800/60 hover:bg-neutral-700 text-neutral-400 hover:text-white transition-all"
         >
           <X className="w-5 h-5" />
@@ -36,6 +71,52 @@ export const SettingsModal: React.FC = () => {
         </div>
 
         <div className="space-y-6">
+          {/* Contestant Guest Profile */}
+          <div>
+            <div className="flex items-center gap-2 mb-3 text-xs font-mono text-neutral-400 uppercase">
+              <User className="w-4 h-4 text-emerald-400" />
+              <span>Contestant Profile (Guest)</span>
+            </div>
+
+            <div className="bg-neutral-950/70 border border-neutral-800 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between text-xs text-neutral-300">
+                <span>Guest Username</span>
+                <span className={`font-mono text-[11px] ${guestNameInput.length > 16 || guestNameInput.length < 2 ? 'text-red-400' : 'text-neutral-500'}`}>
+                  {guestNameInput.length}/16
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className={`flex-1 flex items-center bg-neutral-900 border rounded-lg px-3 py-2 transition-all ${
+                  profileError ? 'border-red-500' : 'border-neutral-700 focus-within:border-emerald-500'
+                }`}>
+                  <input
+                    type="text"
+                    value={guestNameInput}
+                    onChange={(e) => handleGuestNameChange(e.target.value)}
+                    maxLength={16}
+                    placeholder="Guest username..."
+                    className="bg-transparent border-none outline-none text-xs font-mono font-bold text-white w-full"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleShuffleName}
+                  title="Randomize Guest Name"
+                  className="p-2 rounded-lg border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-emerald-400 transition-all flex items-center justify-center shrink-0"
+                >
+                  <Dices className="w-4 h-4" />
+                </button>
+              </div>
+
+              {profileError ? (
+                <p className="text-[11px] font-mono text-red-400">&bull; {profileError}</p>
+              ) : (
+                <p className="text-[10px] font-mono text-neutral-500">&bull; Saved locally. 2–16 alphanumeric characters, dashes, underscores.</p>
+              )}
+            </div>
+          </div>
+
           {/* Graphics Settings */}
           <div>
             <div className="flex items-center gap-2 mb-3 text-xs font-mono text-neutral-400 uppercase">
@@ -201,7 +282,7 @@ export const SettingsModal: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setActiveModal('none')}
+          onClick={handleSaveAndClose}
           className="w-full mt-6 py-3 rounded-xl font-bold text-sm uppercase tracking-wider text-white bg-neutral-800 hover:bg-neutral-700 transition-all border border-neutral-700"
         >
           Save & Close

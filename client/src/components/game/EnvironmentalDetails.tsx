@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useLayoutEffect, useRef } from 'react';
+import * as THREE from 'three';
 
 export const EnvironmentalDetails: React.FC = () => {
   // Watchtower corner coordinates (Extended arena corners and mid-field towers)
@@ -36,6 +37,50 @@ export const EnvironmentalDetails: React.FC = () => {
     }
     return trees;
   }, []);
+
+  const trunkRef = useRef<THREE.InstancedMesh>(null);
+  const foliage1Ref = useRef<THREE.InstancedMesh>(null);
+  const foliage2Ref = useRef<THREE.InstancedMesh>(null);
+  const foliage3Ref = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const dummy = new THREE.Object3D();
+    const count = outsideTrees.length;
+
+    for (let i = 0; i < count; i++) {
+      const t = outsideTrees[i];
+
+      // Trunk
+      dummy.position.set(t.x, 2.5 * t.scale, t.z);
+      dummy.scale.set(t.scale, t.scale, t.scale);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      trunkRef.current?.setMatrixAt(i, dummy.matrix);
+
+      // Tier 1 Cone
+      dummy.position.set(t.x, 5.5 * t.scale, t.z);
+      dummy.scale.set(t.scale, t.scale, t.scale);
+      dummy.updateMatrix();
+      foliage1Ref.current?.setMatrixAt(i, dummy.matrix);
+
+      // Tier 2 Cone
+      dummy.position.set(t.x, 8.0 * t.scale, t.z);
+      dummy.scale.set(t.scale, t.scale, t.scale);
+      dummy.updateMatrix();
+      foliage2Ref.current?.setMatrixAt(i, dummy.matrix);
+
+      // Tier 3 Cone
+      dummy.position.set(t.x, 10.2 * t.scale, t.z);
+      dummy.scale.set(t.scale, t.scale, t.scale);
+      dummy.updateMatrix();
+      foliage3Ref.current?.setMatrixAt(i, dummy.matrix);
+    }
+
+    if (trunkRef.current) trunkRef.current.instanceMatrix.needsUpdate = true;
+    if (foliage1Ref.current) foliage1Ref.current.instanceMatrix.needsUpdate = true;
+    if (foliage2Ref.current) foliage2Ref.current.instanceMatrix.needsUpdate = true;
+    if (foliage3Ref.current) foliage3Ref.current.instanceMatrix.needsUpdate = true;
+  }, [outsideTrees]);
 
   return (
     <group>
@@ -112,29 +157,23 @@ export const EnvironmentalDetails: React.FC = () => {
         </React.Fragment>
       ))}
 
-      {/* 3. Outer Environmental Foliage & Trees (Optimized without redundant shadow passes GRAPH-001) */}
-      {outsideTrees.map((t, idx) => (
-        <group key={idx} position={[t.x, 0, t.z]} scale={[t.scale, t.scale, t.scale]}>
-          {/* Trunk */}
-          <mesh position={[0, 2.5, 0]}>
-            <cylinderGeometry args={[0.35, 0.55, 5, 6]} />
-            <meshStandardMaterial color="#3e2723" roughness={0.9} />
-          </mesh>
-          {/* Foliage Cones / Canopies */}
-          <mesh position={[0, 5.5, 0]}>
-            <coneGeometry args={[2.4, 4.5, 7]} />
-            <meshStandardMaterial color="#1b4332" roughness={0.8} />
-          </mesh>
-          <mesh position={[0, 8, 0]}>
-            <coneGeometry args={[1.9, 3.8, 7]} />
-            <meshStandardMaterial color="#2d6a4f" roughness={0.8} />
-          </mesh>
-          <mesh position={[0, 10.2, 0]}>
-            <coneGeometry args={[1.3, 3.0, 7]} />
-            <meshStandardMaterial color="#40916c" roughness={0.8} />
-          </mesh>
-        </group>
-      ))}
+      {/* 3. Outer Environmental Foliage & Trees (Instanced rendering GRAPH-001: 288 individual meshes -> 4 instanced draw calls) */}
+      <instancedMesh ref={trunkRef} args={[undefined, undefined, outsideTrees.length]}>
+        <cylinderGeometry args={[0.35, 0.55, 5, 6]} />
+        <meshStandardMaterial color="#3e2723" roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh ref={foliage1Ref} args={[undefined, undefined, outsideTrees.length]}>
+        <coneGeometry args={[2.4, 4.5, 7]} />
+        <meshStandardMaterial color="#1b4332" roughness={0.8} />
+      </instancedMesh>
+      <instancedMesh ref={foliage2Ref} args={[undefined, undefined, outsideTrees.length]}>
+        <coneGeometry args={[1.9, 3.8, 7]} />
+        <meshStandardMaterial color="#2d6a4f" roughness={0.8} />
+      </instancedMesh>
+      <instancedMesh ref={foliage3Ref} args={[undefined, undefined, outsideTrees.length]}>
+        <coneGeometry args={[1.3, 3.0, 7]} />
+        <meshStandardMaterial color="#40916c" roughness={0.8} />
+      </instancedMesh>
     </group>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { multiplayerService } from '../../services/multiplayerService';
+import { validateGuestName } from '../../utils/nameValidator';
 import {
   Users,
   Copy,
@@ -13,6 +14,8 @@ import {
   CircleCheck,
   CircleAlert,
   Loader2,
+  Pencil,
+  X as CloseIcon,
 } from 'lucide-react';
 
 export const LobbyScreen: React.FC = () => {
@@ -24,6 +27,9 @@ export const LobbyScreen: React.FC = () => {
 
   const [copied, setCopied] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [editedName, setEditedName] = useState('');
+  const [nameEditError, setNameEditError] = useState<string | null>(null);
 
   if (!multiplayerRoom) {
     return (
@@ -68,17 +74,19 @@ export const LobbyScreen: React.FC = () => {
       {/* Top Bar: Room Code & Server Connection Status */}
       <header className="relative z-10 w-full max-w-5xl flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-500 font-black">
-            LS
+          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500/20 to-red-500/20 border border-neutral-700 flex items-center justify-center font-black text-xs text-neutral-200 shadow-[0_0_15px_rgba(239,68,68,0.2)]">
+            <span className="text-emerald-400">GL</span>
+            <span className="text-neutral-500">/</span>
+            <span className="text-red-400">RL</span>
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-wider text-neutral-100 flex items-center gap-2">
-              CONTESTANT LOBBY
+              GREEN LIGHT AND RED LIGHT
               <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-400 font-mono">
                 ROOM #{roomCode}
               </span>
             </h1>
-            <p className="text-xs text-neutral-400">All players must prepare for synchronization</p>
+            <p className="text-xs text-neutral-400">Contestant Lobby &bull; All players synchronize here</p>
           </div>
         </div>
 
@@ -156,21 +164,85 @@ export const LobbyScreen: React.FC = () => {
                     </div>
 
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-neutral-100 flex items-center gap-1.5">
-                          {p.name}
+                      {isMe && isEditingName ? (
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={editedName}
+                              onChange={(e) => {
+                                setEditedName(e.target.value);
+                                setNameEditError(null);
+                              }}
+                              maxLength={16}
+                              className="bg-neutral-950 border border-neutral-600 rounded px-2 py-0.5 text-xs font-mono font-bold text-white w-28 outline-none focus:border-emerald-400"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const res = validateGuestName(editedName);
+                                if (!res.isValid) {
+                                  setNameEditError(res.error || 'Invalid name');
+                                  return;
+                                }
+                                setNameEditError(null);
+                                setIsEditingName(false);
+                                useGameStore.getState().setPlayerName(res.sanitized);
+                                multiplayerService.updatePlayerName(res.sanitized);
+                              }}
+                              className="p-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white"
+                              title="Save Name"
+                            >
+                              <Check className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsEditingName(false);
+                                setNameEditError(null);
+                              }}
+                              className="p-1 rounded bg-neutral-700 hover:bg-neutral-600 text-neutral-300"
+                              title="Cancel"
+                            >
+                              <CloseIcon className="w-3 h-3" />
+                            </button>
+                          </div>
+                          {nameEditError && (
+                            <span className="text-[10px] text-red-400 font-mono">{nameEditError}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-neutral-100 flex items-center gap-1.5">
+                            {p.name}
+                            {isMe && (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-700 text-neutral-300 uppercase font-mono">
+                                YOU
+                              </span>
+                            )}
+                          </span>
                           {isMe && (
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-700 text-neutral-300 uppercase font-mono">
-                              YOU
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditedName(p.name);
+                                setNameEditError(null);
+                                setIsEditingName(true);
+                              }}
+                              className="p-1 rounded hover:bg-neutral-700 text-neutral-400 hover:text-white transition-colors"
+                              title="Edit Guest Name"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                          )}
+                          {p.is_host && (
+                            <span className="flex items-center gap-0.5 text-[10px] font-bold text-amber-400 bg-amber-400/10 border border-amber-400/30 px-1.5 py-0.5 rounded">
+                              <Shield className="w-2.5 h-2.5" /> HOST
                             </span>
                           )}
-                        </span>
-                        {p.is_host && (
-                          <span className="flex items-center gap-0.5 text-[10px] font-bold text-amber-400 bg-amber-400/10 border border-amber-400/30 px-1.5 py-0.5 rounded">
-                            <Shield className="w-2.5 h-2.5" /> HOST
-                          </span>
-                        )}
-                      </div>
+                        </div>
+                      )}
                       <p className="text-xs text-neutral-400 flex items-center gap-1 mt-0.5">
                         <Clock className="w-3 h-3 text-neutral-500" />
                         Status: <span className="text-neutral-300 capitalize">{p.status}</span>
@@ -280,7 +352,7 @@ export const LobbyScreen: React.FC = () => {
 
       {/* Footer Branding */}
       <footer className="relative z-10 text-neutral-500 text-xs tracking-widest uppercase font-mono">
-        LAST STEP &bull; Multi-Contestant Synchronized Survival
+        GREEN LIGHT AND RED LIGHT &bull; Multi-Contestant Synchronized Survival
       </footer>
     </div>
   );

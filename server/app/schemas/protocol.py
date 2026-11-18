@@ -17,6 +17,7 @@ class WebSocketAction(str, Enum):
     RECONNECTED = "RECONNECTED"
     SET_READY = "SET_READY"
     START_MATCH = "START_MATCH"
+    UPDATE_NAME = "UPDATE_NAME"
 
     # Room Events (Server -> Client)
     ROOM_JOINED = "ROOM_JOINED"
@@ -34,6 +35,16 @@ class WebSocketAction(str, Enum):
     PLAYER_FINISHED = "PLAYER_FINISHED"
     MATCH_ENDED = "MATCH_ENDED"
     ROOM_RESET = "ROOM_RESET"
+
+    # Grab & Throw Interaction Events (Phase 3)
+    GRAB_REQUEST = "GRAB_REQUEST"
+    GRAB_ACCEPTED = "GRAB_ACCEPTED"
+    GRAB_REJECTED = "GRAB_REJECTED"
+    GRAB_STATE_UPDATE = "GRAB_STATE_UPDATE"
+    THROW_REQUEST = "THROW_REQUEST"
+    THROW_RESULT = "THROW_RESULT"
+    INTERACTION_CANCELLED = "INTERACTION_CANCELLED"
+    INTERACTION_COMPLETED = "INTERACTION_COMPLETED"
 
 
 class PlayerStatus(str, Enum):
@@ -104,6 +115,7 @@ class PlayerSnapshotItem(BaseModel):
     is_connected: bool = True
     status: PlayerStatus
     finish_rank: Optional[int] = None
+    interaction_role: Optional[str] = None
 
 
 class MatchPhaseChangePayload(BaseModel):
@@ -155,3 +167,46 @@ class MatchEndedPayload(BaseModel):
     leaderboard: List[LeaderboardEntry]
     winners_count: int
     eliminated_count: int
+
+
+# Phase 3: Multiplayer Grab and Throw Schemas
+class GrabRequestPayload(BaseModel):
+    target_id: str
+
+
+class GrabAcceptedPayload(BaseModel):
+    interaction_id: str
+    attacker_id: str
+    target_id: str
+    attacker_name: str
+    target_name: str
+    duration: float = 2.0
+    expires_at: float
+
+
+class GrabRejectedPayload(BaseModel):
+    target_id: str
+    reason: str
+
+
+class ThrowRequestPayload(BaseModel):
+    interaction_id: str
+    throw_direction: Optional[Tuple[float, float, float]] = None
+
+
+class ThrowResultPayload(BaseModel):
+    interaction_id: str
+    attacker_id: str
+    target_id: str
+    impulse: Tuple[float, float, float]
+    stumble_duration: float = 0.8
+
+
+class InteractionCancelledPayload(BaseModel):
+    interaction_id: str
+    reason: str
+
+
+class InteractionCompletedPayload(BaseModel):
+    interaction_id: str
+

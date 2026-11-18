@@ -15,15 +15,15 @@ logger = logging.getLogger("last_step")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info(f"Starting LAST STEP Game Server (Env: {settings.ENVIRONMENT})")
+    logger.info(f"Starting GREEN LIGHT AND RED LIGHT Game Server (Env: {settings.ENVIRONMENT})")
     logger.info(f"Allowed CORS origins: {settings.cors_origin_list}")
     yield
-    logger.info("Shutting down LAST STEP Game Server...")
+    logger.info("Shutting down GREEN LIGHT AND RED LIGHT Game Server...")
 
 
 app = FastAPI(
-    title="LAST STEP - Survival Game Server",
-    description="Backend API and WebSocket Gateway for the LAST STEP 3D Multiplayer Game",
+    title="GREEN LIGHT AND RED LIGHT - Survival Game Server",
+    description="Backend API and WebSocket Gateway for the GREEN LIGHT AND RED LIGHT 3D Multiplayer Game",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -44,7 +44,7 @@ app.include_router(api_router, prefix="/api")
 @app.get("/")
 async def root():
     return {
-        "game": "LAST STEP",
+        "game": "GREEN LIGHT AND RED LIGHT",
         "status": "online",
         "docs_url": "/docs",
         "health_check": "/api/health",

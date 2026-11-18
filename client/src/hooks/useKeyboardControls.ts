@@ -40,6 +40,10 @@ export function useKeyboardControls() {
           e.preventDefault();
           setInput({ jump: true });
           break;
+        case 'KeyE':
+        case 'KeyF':
+          setInput({ grab: true, throw: true });
+          break;
         case 'Escape':
           setScreen('paused');
           break;
@@ -73,6 +77,10 @@ export function useKeyboardControls() {
         case 'Space':
           setInput({ jump: false });
           break;
+        case 'KeyE':
+        case 'KeyF':
+          setInput({ grab: false, throw: false });
+          break;
         default:
           break;
       }
@@ -87,6 +95,8 @@ export function useKeyboardControls() {
         right: false,
         sprint: false,
         jump: false,
+        grab: false,
+        throw: false,
       });
     };
 

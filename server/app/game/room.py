@@ -22,6 +22,12 @@ from server.app.schemas.protocol import (
     LeaderboardEntry,
 )
 from server.app.config import settings
+from server.app.game.cover import (
+    evaluate_player_visibility,
+    VisibilityState,
+    STATIC_OBSTACLES,
+    intersect_segment_aabb,
+)
 
 logger = logging.getLogger("last_step.room")
 
@@ -48,7 +54,16 @@ GREEN_LIGHT_MAX_SECONDS = 5.23  # Single chant playback at 0.75x (2.08 + 2.36/0.
 RED_LIGHT_MIN_SECONDS = 3.20   # 0.30s turn + 2.5s watching + 0.40s turn away
 RED_LIGHT_MAX_SECONDS = 3.70   # 0.30s turn + 3.0s watching + 0.40s turn away
 
-MAX_ALLOWED_SPEED = 15.0  # Max sprint (10.4 m/s) + network latency jitter buffer
+# Speed limit & movement anti-cheat thresholds (PHYS-001)
+# Walk speed is 5.2 m/s; max sprint is 10.5 m/s.
+MAX_SPRINT_SPEED = 10.8  # m/s (allows 10.5 m/s + 3% margin for float/sub-step math)
+WALK_SPEED = 5.2  # m/s
+EXHAUSTED_SPEED = 6.0  # m/s (cap when server-side stamina is depleted)
+MAX_BURST_CREDIT = 1.6  # meters (~150ms buffer to absorb network jitter/bursts without rubberbanding)
+MAX_TELEPORT_DISTANCE = 8.0  # meters in single update; any displacement > 8m is rejected outright
+STAMINA_DRAIN_PER_SEC = 24.0
+STAMINA_RECOVER_PER_SEC = 16.0
+MAX_ALLOWED_SPEED = MAX_SPRINT_SPEED  # Backward-compatible alias
 ELIMINATION_SPEED_THRESHOLD = 0.15
 ELIMINATION_DISPLACEMENT_THRESHOLD = 0.04
 
@@ -81,9 +96,11 @@ class RoomPlayer:
         self.is_jumping = False
         self.is_grounded = True
 
-        # Anti-cheat & surveillance tracking
+        # Anti-cheat & surveillance tracking (PHYS-001)
         self.last_update_server_time = time.time()
         self.red_armed_position = [offset_x, 0.0, START_Z]
+        self.burst_credit = MAX_BURST_CREDIT
+        self.server_stamina = 100.0
 
         # Results
         self.finish_rank: Optional[int] = None
@@ -102,6 +119,8 @@ class RoomPlayer:
         self.is_grounded = True
         self.last_update_server_time = time.time()
         self.red_armed_position = [offset_x, 0.0, START_Z]
+        self.burst_credit = MAX_BURST_CREDIT
+        self.server_stamina = 100.0
         self.finish_rank = None
         self.finish_time = None
         self.elimination_reason = None
@@ -116,6 +135,8 @@ class RoomPlayer:
         self.is_moving = False
         self.is_running = False
         self.is_jumping = False
+        self.burst_credit = MAX_BURST_CREDIT
+        self.server_stamina = 100.0
         self.finish_rank = None
         self.finish_time = None
         self.elimination_reason = None
@@ -134,7 +155,7 @@ class RoomPlayer:
             elimination_reason=self.elimination_reason,
         )
 
-    def to_snapshot(self) -> PlayerSnapshotItem:
+    def to_snapshot(self, interaction_role: Optional[str] = None) -> PlayerSnapshotItem:
         return PlayerSnapshotItem(
             id=self.id,
             name=self.name,
@@ -148,6 +169,7 @@ class RoomPlayer:
             is_connected=self.is_connected,
             status=self.status,
             finish_rank=self.finish_rank,
+            interaction_role=interaction_role,
         )
 
 
@@ -172,6 +194,12 @@ class GameRoom:
         self.surveillance_end_time = 0.0
         self.watching_duration = 2.75
         self.detection_armed = False
+
+        # Grab & Throw Interaction Management (Phase 3)
+        self.active_interactions: Dict[str, Dict[str, Any]] = {}
+        self.player_active_interaction: Dict[str, str] = {}
+        self.player_grab_cooldowns: Dict[str, float] = {}
+        self.player_stumble_until: Dict[str, float] = {}
 
         self.finished_count = 0
         self.game_loop_task: Optional[asyncio.Task] = None
@@ -241,6 +269,10 @@ class GameRoom:
         if player_id not in self.players:
             return None
 
+        # Clean up any active grab interaction involving this player
+        if player_id in self.player_active_interaction:
+            self.schedule_task(self.cancel_player_interaction(player_id, "Player left room"))
+
         leaving_player = self.players.pop(player_id)
         new_host_id: Optional[str] = None
 
@@ -263,6 +295,8 @@ class GameRoom:
         if player:
             player.is_connected = False
             player.disconnected_at = time.time()
+            if player_id in self.player_active_interaction:
+                self.schedule_task(self.cancel_player_interaction(player_id, "Player disconnected"))
             logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) disconnected (status={player.status.value})")
 
     def reconnect_player(self, player_id: str, new_websocket: WebSocket) -> Optional[RoomPlayer]:
@@ -273,6 +307,9 @@ class GameRoom:
         player.websocket = new_websocket
         player.is_connected = True
         player.disconnected_at = None
+        player.last_update_server_time = time.time()
+        player.last_transform_server_time = time.time()
+        player.burst_credit = MAX_BURST_CREDIT
         logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) reconnected (status={player.status.value})")
         return player
 
@@ -380,6 +417,22 @@ class GameRoom:
         if player.status != PlayerStatus.ALIVE:
             return
 
+        # Grab restraint enforcement: grabbed target position is server-constrained to attacker front
+        if player_id in self.player_active_interaction:
+            iid = self.player_active_interaction[player_id]
+            inter = self.active_interactions.get(iid)
+            if inter and inter.get("target_id") == player_id:
+                attacker = self.players.get(inter["attacker_id"])
+                if attacker:
+                    att_rot = attacker.rotation
+                    payload.position = (
+                        attacker.position[0] + math.sin(att_rot) * 0.9,
+                        attacker.position[1],
+                        attacker.position[2] + math.cos(att_rot) * 0.9,
+                    )
+                else:
+                    payload.position = player.position
+
         # Anti-cheat: Speed & Displacement validation (PHYS-001)
         prev_pos = player.position
         new_x, new_y, new_z = payload.position
@@ -387,22 +440,54 @@ class GameRoom:
         dx = new_x - prev_pos[0]
         dz = new_z - prev_pos[2]
         horizontal_dist = math.hypot(dx, dz)
-        implied_speed = horizontal_dist / dt
 
-        if implied_speed > MAX_ALLOWED_SPEED:
+        # 1. Extreme teleportation check (> MAX_TELEPORT_DISTANCE meters in single step)
+        if horizontal_dist > MAX_TELEPORT_DISTANCE:
             logger.warning(
-                f"[Anti-Cheat PHYS-001] Speed limit violation by {player.name} "
-                f"({implied_speed:.1f} m/s > {MAX_ALLOWED_SPEED}, dt={dt:.3f}s). Clamping."
+                f"[Anti-Cheat PHYS-001] Extreme teleport leap ({horizontal_dist:.2f}m > {MAX_TELEPORT_DISTANCE}m) "
+                f"by {player.name}. Completely rejecting displacement."
             )
-            if horizontal_dist > 8.0:
-                # Extreme teleportation jump -> completely reject displacement
-                new_x = prev_pos[0]
-                new_z = prev_pos[2]
+            new_x = prev_pos[0]
+            new_z = prev_pos[2]
+            player.burst_credit = 0.0
+        else:
+            # 2. Server-authoritative stamina tracking
+            # Determine if movement pace constitutes sprinting (> walk speed + margin)
+            is_sprinting = horizontal_dist > (WALK_SPEED + 0.6) * dt
+            if is_sprinting:
+                stamina_drain = STAMINA_DRAIN_PER_SEC * dt
+                player.server_stamina = max(0.0, player.server_stamina - stamina_drain)
             else:
-                max_allowed_dist = MAX_ALLOWED_SPEED * dt
-                ratio = max_allowed_dist / max(0.0001, horizontal_dist)
-                new_x = prev_pos[0] + dx * ratio
-                new_z = prev_pos[2] + dz * ratio
+                stamina_recover = STAMINA_RECOVER_PER_SEC * dt
+                player.server_stamina = min(100.0, player.server_stamina + stamina_recover)
+
+            # Cap max sustained speed by stamina status (exhaustion drops speed to walk level)
+            max_sustained = MAX_SPRINT_SPEED if player.server_stamina > 0.0 else EXHAUSTED_SPEED
+            base_allowed = max_sustained * dt
+
+            # 3. Jitter burst credit allowance
+            if horizontal_dist > base_allowed:
+                excess = horizontal_dist - base_allowed
+                if excess <= player.burst_credit:
+                    # Legitimate burst or network jitter: absorbed by credit
+                    player.burst_credit -= excess
+                else:
+                    # Speed limit violation! Clamp to allowable distance + remaining credit
+                    allowed_dist = base_allowed + player.burst_credit
+                    player.burst_credit = 0.0
+                    ratio = allowed_dist / max(0.0001, horizontal_dist)
+                    new_x = prev_pos[0] + dx * ratio
+                    new_z = prev_pos[2] + dz * ratio
+                    implied_speed = horizontal_dist / dt
+                    logger.warning(
+                        f"[Anti-Cheat PHYS-001] Speed limit violation by {player.name} "
+                        f"({implied_speed:.1f} m/s > {max_sustained} m/s, dt={dt:.3f}s, stamina={player.server_stamina:.1f}). Clamping."
+                    )
+            else:
+                # Moving within speed allowance: regenerate burst credit slowly
+                unused_speed = base_allowed - horizontal_dist
+                credit_regen = min(unused_speed, 4.0 * dt)
+                player.burst_credit = min(MAX_BURST_CREDIT, player.burst_credit + credit_regen)
 
         # Boundary & height clamping (PHYS-001)
         clamped_x = max(ARENA_MIN_X, min(ARENA_MAX_X, new_x))
@@ -418,17 +503,86 @@ class GameRoom:
             and (self.detection_armed_time == 0.0 or now >= self.detection_armed_time)
             and (self.surveillance_end_time == 0.0 or now < self.surveillance_end_time)
         ):
-            disp_from_arm = math.hypot(
+            # 1. Horizontal metrics
+            h_disp_from_arm = math.hypot(
                 clamped_x - player.red_armed_position[0],
                 clamped_z - player.red_armed_position[2],
             )
-            if disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD or payload.speed > ELIMINATION_SPEED_THRESHOLD:
-                # Elimination!
-                await self._eliminate_player(
-                    player,
-                    f"Movement detected during surveillance ({payload.speed:.2f} m/s, {disp_from_arm:.3f}m disp)",
+            h_speed = payload.speed
+
+            # 2. Vertical metrics & jump detection (detects vertical jump takeoff & remaining airborne)
+            v_disp_from_arm = abs(clamped_y - player.red_armed_position[1])
+            v_step_dist = abs(clamped_y - prev_pos[1])
+            implied_v_speed = v_step_dist / dt if dt > 0.001 else 0.0
+
+            # Jump indicators distinguishing intentional jumping from physics settling:
+            # - Client-reported jump flag: payload.is_jumping
+            # - Upward takeoff / vertical rise from baseline exceeding settling threshold (> 0.05m)
+            # - Airborne motion above ground level (clamped_y > 0.08m) with vertical velocity
+            # - Rapid step displacement (> 0.04m) with high implied vertical speed (> 0.25 m/s)
+            is_jumping_action = (
+                payload.is_jumping
+                or (v_disp_from_arm > 0.05 and (clamped_y > 0.06 or implied_v_speed > 0.20))
+                or (v_step_dist > 0.04 and implied_v_speed > 0.25)
+                or (clamped_y > 0.08 and (not payload.is_grounded or implied_v_speed > 0.15))
+            )
+
+            is_horizontal_violation = (
+                h_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD
+                or h_speed > ELIMINATION_SPEED_THRESHOLD
+            )
+            is_vertical_violation = is_jumping_action and (
+                v_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD
+                or implied_v_speed > ELIMINATION_SPEED_THRESHOLD
+                or payload.is_jumping
+            )
+
+            if is_horizontal_violation or is_vertical_violation:
+                # Authoritative Environmental Cover & Shadow Visibility Evaluation
+                other_alive = [
+                    (p.id, (p.position[0], p.position[1], p.position[2]))
+                    for p in self.players.values()
+                    if p.id != player.id and p.status == PlayerStatus.ALIVE
+                ]
+                vis = evaluate_player_visibility(
+                    (clamped_x, clamped_y, clamped_z),
+                    other_alive,
+                    doll_facing_players=True,
                 )
-                return
+
+                if vis.visibility == VisibilityState.FULLY_CONCEALED:
+                    # Player is fully concealed behind environmental cover!
+                    logger.info(
+                        f"[Room {self.room_code}] Player {player.name} moved during surveillance "
+                        f"but is FULLY_CONCEALED behind {vis.occluding_obstacle_id}. Sparing from elimination."
+                    )
+                elif vis.visibility == VisibilityState.PLAYER_OCCLUDED and not vis.is_shadow_visible:
+                    # Player is shielded behind another contestant and shadow is not exposed
+                    logger.info(
+                        f"[Room {self.room_code}] Player {player.name} shielded behind contestant {vis.occluding_player_id}."
+                    )
+                elif vis.visibility == VisibilityState.SHADOW_EXPOSED:
+                    # Body was occluded, but ground shadow was exposed to doll surveillance!
+                    reason = (
+                        f"Moving shadow detected by surveillance while behind cover "
+                        f"({vis.shadow_exposed_reason or 'shadow exposed to surveillance'})"
+                    )
+                    await self._eliminate_player(player, reason)
+                    return
+                else:
+                    # Directly visible or exposed outside cover
+                    if is_vertical_violation and not is_horizontal_violation:
+                        reason = (
+                            f"Jumping detected during surveillance "
+                            f"(v_speed={implied_v_speed:.2f} m/s, v_disp={v_disp_from_arm:.3f}m, y={clamped_y:.2f}m)"
+                        )
+                    else:
+                        reason = (
+                            f"Movement detected during surveillance "
+                            f"({h_speed:.2f} m/s, {h_disp_from_arm:.3f}m disp)"
+                        )
+                    await self._eliminate_player(player, reason)
+                    return
 
         # Update player transform
         player.position = [clamped_x, clamped_y, clamped_z]
@@ -443,6 +597,255 @@ class GameRoom:
         # Finish line validation (Z <= FINISH_LINE_Z)
         if player.position[2] <= FINISH_LINE_Z and player.status == PlayerStatus.ALIVE:
             await self._finish_player(player)
+
+    async def handle_grab_request(self, attacker_id: str, target_id: str):
+        """Authoritative grab initiation validation and execution (Phase 3)."""
+        now = time.time()
+        attacker = self.players.get(attacker_id)
+        if not attacker:
+            return
+
+        async def reject(reason: str):
+            if attacker.websocket:
+                try:
+                    await attacker.websocket.send_text(
+                        json.dumps({
+                            "type": WebSocketAction.GRAB_REJECTED,
+                            "payload": {"target_id": target_id, "reason": reason},
+                        })
+                    )
+                except Exception:
+                    pass
+
+        # 1. Match state check
+        status_str = self.status.value if hasattr(self.status, "value") else str(self.status)
+        if status_str != "in_progress":
+            await reject("Match is not in progress")
+            return
+
+        # 2. Phase check: Grabbing only permitted when doll is looking away (GREEN_LIGHT)
+        if self.game_phase != "GREEN_LIGHT":
+            await reject("Cannot grab during Red Light surveillance")
+            return
+
+        # 3. Attacker state check
+        if attacker.status != PlayerStatus.ALIVE:
+            await reject("Only active alive contestants can initiate grabs")
+            return
+
+        if attacker_id in self.player_active_interaction:
+            await reject("You are already engaged in an active interaction")
+            return
+
+        # Cooldown check (5.0s)
+        if now < self.player_grab_cooldowns.get(attacker_id, 0.0):
+            rem = self.player_grab_cooldowns[attacker_id] - now
+            await reject(f"Grab ability is on cooldown ({rem:.1f}s remaining)")
+            return
+
+        # 4. Target validation
+        target = self.players.get(target_id)
+        if not target:
+            await reject("Target player does not exist in room")
+            return
+
+        if target_id == attacker_id:
+            await reject("Cannot grab yourself")
+            return
+
+        if target.status != PlayerStatus.ALIVE:
+            await reject("Target is eliminated or finished")
+            return
+
+        if target_id in self.player_active_interaction:
+            await reject("Target is already being held or interacting")
+            return
+
+        # 5. Authoritative distance check (1.0m to 1.6m range, with 0.8m - 1.8m network tolerance)
+        ax, ay, az = attacker.position
+        tx, ty, tz = target.position
+        dist = math.hypot(tx - ax, tz - az)
+
+        if dist < 0.8:
+            await reject("Too close to target (minimum 0.8m)")
+            return
+        if dist > 1.8:
+            await reject(f"Target out of grab range ({dist:.2f}m > 1.8m)")
+            return
+
+        # 6. Direction & Rear Orientation check
+        dir_to_target_x = (tx - ax) / dist
+        dir_to_target_z = (tz - az) / dist
+
+        att_forward_x = math.sin(attacker.rotation)
+        att_forward_z = math.cos(attacker.rotation)
+        att_facing_dot = att_forward_x * dir_to_target_x + att_forward_z * dir_to_target_z
+
+        if att_facing_dot < 0.40:
+            await reject("You must be facing towards the target to grab them")
+            return
+
+        # Target facing direction
+        tgt_forward_x = math.sin(target.rotation)
+        tgt_forward_z = math.cos(target.rotation)
+        tgt_rear_dot = tgt_forward_x * dir_to_target_x + tgt_forward_z * dir_to_target_z
+
+        # Both facing in a similar forward direction means attacker is behind target's back
+        if tgt_rear_dot < 0.20:
+            await reject("Must grab target from behind their back")
+            return
+
+        # 7. Environmental line of sight check (no wall between attacker and target)
+        for box in STATIC_OBSTACLES:
+            if intersect_segment_aabb((ax, 1.0, az), (tx, 1.0, tz), box):
+                await reject("Cannot grab through an obstacle or barrier")
+                return
+
+        # All checks passed! Create authoritative interaction
+        interaction_id = f"grab_{int(now * 1000)}_{random.randint(1000, 9999)}"
+        duration = 2.0  # Maximum 2.0s hold duration
+        expires_at = now + duration
+
+        interaction = {
+            "id": interaction_id,
+            "attacker_id": attacker_id,
+            "target_id": target_id,
+            "started_at": now,
+            "expires_at": expires_at,
+        }
+
+        self.active_interactions[interaction_id] = interaction
+        self.player_active_interaction[attacker_id] = interaction_id
+        self.player_active_interaction[target_id] = interaction_id
+
+        # Schedule automatic hold timeout (auto-throw forward on 2.0s expiry)
+        async def auto_expire():
+            try:
+                await asyncio.sleep(duration)
+                if interaction_id in self.active_interactions:
+                    await self.handle_throw_request(attacker_id, interaction_id, None)
+            except asyncio.CancelledError:
+                pass
+
+        task = self.schedule_task(auto_expire())
+        interaction["task"] = task
+
+        # Broadcast GRAB_ACCEPTED to room
+        await self.broadcast({
+            "type": WebSocketAction.GRAB_ACCEPTED,
+            "payload": {
+                "interaction_id": interaction_id,
+                "attacker_id": attacker_id,
+                "target_id": target_id,
+                "attacker_name": attacker.name,
+                "target_name": target.name,
+                "duration": duration,
+                "expires_at": expires_at,
+            },
+        })
+        logger.info(f"[Room {self.room_code}] Grab accepted: {attacker.name} grabbed {target.name} (id={interaction_id})")
+
+    async def handle_throw_request(
+        self,
+        attacker_id: str,
+        interaction_id: str,
+        throw_dir: Optional[List[float]] = None,
+    ):
+        """Authoritative throw execution applying controlled server impulse (Phase 3)."""
+        now = time.time()
+        interaction = self.active_interactions.get(interaction_id)
+        if not interaction:
+            return
+
+        if interaction["attacker_id"] != attacker_id:
+            logger.warning(f"[Room {self.room_code}] Unauthorized throw attempt by {attacker_id}")
+            return
+
+        # Cancel auto-expire task
+        task = interaction.get("task")
+        if task and not task.done():
+            task.cancel()
+
+        target_id = interaction["target_id"]
+        attacker = self.players.get(attacker_id)
+        target = self.players.get(target_id)
+
+        # Clear active interaction references
+        self.active_interactions.pop(interaction_id, None)
+        self.player_active_interaction.pop(attacker_id, None)
+        self.player_active_interaction.pop(target_id, None)
+
+        # 5.0s interaction cooldown on attacker
+        self.player_grab_cooldowns[attacker_id] = now + 5.0
+
+        if not target or target.status != PlayerStatus.ALIVE:
+            await self.broadcast({
+                "type": WebSocketAction.INTERACTION_COMPLETED,
+                "payload": {"interaction_id": interaction_id},
+            })
+            return
+
+        # Calculate controlled throw impulse
+        att_rot = attacker.rotation if attacker else math.pi
+        forward_x = math.sin(att_rot)
+        forward_z = math.cos(att_rot)
+
+        if throw_dir and len(throw_dir) >= 3:
+            tdx, _, tdz = throw_dir[0], 0.0, throw_dir[2]
+            tlen = math.hypot(tdx, tdz)
+            if tlen > 0.1:
+                tdx /= tlen
+                tdz /= tlen
+                dot = forward_x * tdx + forward_z * tdz
+                if dot > 0.20:
+                    forward_x = tdx
+                    forward_z = tdz
+
+        throw_speed = 6.0  # Controlled 6.0 m/s throw velocity
+        throw_impulse = (forward_x * throw_speed, 1.5, forward_z * throw_speed)
+        stumble_duration = 0.8
+        self.player_stumble_until[target_id] = now + stumble_duration
+
+        await self.broadcast({
+            "type": WebSocketAction.THROW_RESULT,
+            "payload": {
+                "interaction_id": interaction_id,
+                "attacker_id": attacker_id,
+                "target_id": target_id,
+                "impulse": throw_impulse,
+                "stumble_duration": stumble_duration,
+            },
+        })
+        logger.info(f"[Room {self.room_code}] Throw completed: {attacker_id} threw {target_id} impulse={throw_impulse}")
+
+    async def cancel_interaction(self, interaction_id: str, reason: str):
+        """Cancels active grab interaction and releases both players."""
+        interaction = self.active_interactions.pop(interaction_id, None)
+        if not interaction:
+            return
+
+        task = interaction.get("task")
+        if task and not task.done():
+            task.cancel()
+
+        self.player_active_interaction.pop(interaction["attacker_id"], None)
+        self.player_active_interaction.pop(interaction["target_id"], None)
+
+        await self.broadcast({
+            "type": WebSocketAction.INTERACTION_CANCELLED,
+            "payload": {"interaction_id": interaction_id, "reason": reason},
+        })
+        logger.info(f"[Room {self.room_code}] Interaction {interaction_id} cancelled: {reason}")
+
+    async def cancel_player_interaction(self, player_id: str, reason: str):
+        interaction_id = self.player_active_interaction.get(player_id)
+        if interaction_id:
+            await self.cancel_interaction(interaction_id, reason)
+
+    async def cleanup_all_interactions(self, reason: str = "Phase changed"):
+        ids = list(self.active_interactions.keys())
+        for i_id in ids:
+            await self.cancel_interaction(i_id, reason)
 
     async def _eliminate_player(self, player: RoomPlayer, reason: str):
         player.status = PlayerStatus.ELIMINATED
@@ -588,6 +991,11 @@ class GameRoom:
         self.detection_armed_time = 0.0
         self.surveillance_end_time = 0.0
 
+        # Reset interactions and cooldowns (Phase 3)
+        self.active_interactions.clear()
+        self.player_active_interaction.clear()
+        self.player_grab_cooldowns.clear()
+
         for player in self.players.values():
             player.reset_for_lobby()
 
@@ -678,7 +1086,18 @@ class GameRoom:
                 # Broadcast snapshots periodically
                 if now - last_snapshot_time >= snapshot_interval:
                     last_snapshot_time = now
-                    snapshots = [p.to_snapshot().model_dump() for p in self.players.values()]
+                    snapshots = []
+                    for p in self.players.values():
+                        role = None
+                        if p.id in self.player_active_interaction:
+                            iid = self.player_active_interaction[p.id]
+                            inter = self.active_interactions.get(iid)
+                            if inter:
+                                role = "attacker" if inter.get("attacker_id") == p.id else "target"
+                        elif now < self.player_stumble_until.get(p.id, 0.0):
+                            role = "stumbling"
+                        snapshots.append(p.to_snapshot(interaction_role=role).model_dump())
+
                     await self.broadcast({
                         "type": WebSocketAction.PLAYER_SNAPSHOTS,
                         "payload": {
@@ -734,6 +1153,9 @@ class GameRoom:
         })
 
     async def _transition_to_red_light(self):
+        # Cancel any active grab interactions immediately when Red Light begins (Phase 3)
+        await self.cleanup_all_interactions("Surveillance began")
+
         self.game_phase = "RED_LIGHT"
         now = time.time()
         self.red_light_turn_start = now

@@ -14,6 +14,16 @@ import type {
   SniperShotEffect,
 } from '../types';
 import { soundManager } from '../game-logic/audioManager.ts';
+import { getStoredGuestName, saveStoredGuestName } from '../utils/nameValidator.ts';
+import type { VisibilityState } from '../game-logic/coverSystem.ts';
+
+export interface ActiveInteractionState {
+  id: string;
+  role: 'attacker' | 'target';
+  otherPlayerId: string;
+  otherPlayerName?: string;
+  expiresAt: number;
+}
 
 interface MoveInput {
   forward: boolean;
@@ -22,6 +32,8 @@ interface MoveInput {
   right: boolean;
   sprint: boolean;
   jump: boolean;
+  grab: boolean;
+  throw: boolean;
   // Mobile virtual joystick vector (-1 to 1)
   joystickX: number;
   joystickY: number;
@@ -128,6 +140,20 @@ interface GameState {
     originPos?: [number, number, number]
   ) => void;
   clearSniperShots: () => void;
+
+  // Environmental Cover & Visibility
+  playerVisibility: VisibilityState;
+  setPlayerVisibility: (vis: VisibilityState) => void;
+
+  // Multiplayer Grab & Throw System
+  activeInteraction: ActiveInteractionState | null;
+  setActiveInteraction: (interaction: ActiveInteractionState | null) => void;
+  canGrabTarget: { targetId: string; targetName: string } | null;
+  setCanGrabTarget: (target: { targetId: string; targetName: string } | null) => void;
+  grabCooldownUntil: number;
+  setGrabCooldownUntil: (time: number) => void;
+  stumbleUntil: number;
+  setStumbleUntil: (time: number) => void;
 }
 
 const defaultSettings: GameSettings = {
@@ -167,8 +193,11 @@ export const useGameStore = create<GameState>((set) => ({
   redLightWatchingDuration: 2.75,
   setRedLightWatchingDuration: (redLightWatchingDuration) => set({ redLightWatchingDuration }),
 
-  playerName: 'Contestant 456',
-  setPlayerName: (playerName) => set({ playerName }),
+  playerName: getStoredGuestName(),
+  setPlayerName: (playerName) => {
+    saveStoredGuestName(playerName);
+    set({ playerName });
+  },
   playerNumber: 456,
   setPlayerNumber: (playerNumber) => set({ playerNumber }),
   playerPosition: [0, 0, 36], // Near start line (Z = 36 is starting pod)
@@ -205,6 +234,8 @@ export const useGameStore = create<GameState>((set) => ({
     right: false,
     sprint: false,
     jump: false,
+    grab: false,
+    throw: false,
     joystickX: 0,
     joystickY: 0,
     cameraDeltaX: 0,
@@ -223,6 +254,8 @@ export const useGameStore = create<GameState>((set) => ({
         right: false,
         sprint: false,
         jump: false,
+        grab: false,
+        throw: false,
         joystickX: 0,
         joystickY: 0,
         cameraDeltaX: 0,
@@ -320,4 +353,18 @@ export const useGameStore = create<GameState>((set) => ({
       return { recentSniperShots: updated };
     }),
   clearSniperShots: () => set({ recentSniperShots: [] }),
+
+  // Environmental Cover & Visibility
+  playerVisibility: 'DIRECTLY_VISIBLE',
+  setPlayerVisibility: (playerVisibility) => set({ playerVisibility }),
+
+  // Multiplayer Grab & Throw
+  activeInteraction: null,
+  setActiveInteraction: (activeInteraction) => set({ activeInteraction }),
+  canGrabTarget: null,
+  setCanGrabTarget: (canGrabTarget) => set({ canGrabTarget }),
+  grabCooldownUntil: 0,
+  setGrabCooldownUntil: (grabCooldownUntil) => set({ grabCooldownUntil }),
+  stumbleUntil: 0,
+  setStumbleUntil: (stumbleUntil) => set({ stumbleUntil }),
 }));

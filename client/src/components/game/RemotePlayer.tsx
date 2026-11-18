@@ -69,6 +69,36 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       if (rightArmRef.current) rightArmRef.current.rotation.set(2.4, 0, 0);
       if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
       if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
+    } else if (player.interaction_role === 'attacker') {
+      // Attacker holding contestant forward posture
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-1.4, 0.2, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(-1.4, -0.2, 0);
+      if (torsoRef.current) {
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.25, 12 * dt);
+        torsoRef.current.rotation.y = 0;
+        torsoRef.current.rotation.z = 0;
+      }
+    } else if (player.interaction_role === 'target') {
+      // Restrained target posture
+      const struggle = Math.sin(clock.getElapsedTime() * 16) * 0.05;
+      if (leftArmRef.current) leftArmRef.current.rotation.set(0.65, 0.25, -0.2);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(0.65, -0.25, 0.2);
+      if (torsoRef.current) {
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, -0.15 + struggle, 12 * dt);
+      }
+      if (headRef.current) {
+        headRef.current.rotation.y = Math.sin(clock.getElapsedTime() * 12) * 0.2;
+      }
+    } else if (player.interaction_role === 'stumbling') {
+      // Stumbling off-balance posture
+      const t = clock.getElapsedTime();
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-1.1 + Math.sin(t * 22) * 0.6, 0.4, 0.3);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(0.5 + Math.cos(t * 22) * 0.6, -0.4, -0.3);
+      if (leftLegRef.current) leftLegRef.current.rotation.set(Math.sin(t * 25) * 0.7, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(-Math.sin(t * 25) * 0.7, 0, 0);
+      if (torsoRef.current) {
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.45, 16 * dt);
+      }
     } else if (player.speed > 0.2) {
       // Walking / Sprinting animation cycle
       const isSprinting = player.is_running || player.speed > 6.0;

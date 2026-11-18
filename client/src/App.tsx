@@ -10,6 +10,7 @@ import { RoomModals } from './components/ui/RoomModals';
 import { HowToPlayModal } from './components/ui/HowToPlayModal';
 import { SettingsModal } from './components/ui/SettingsModal';
 import { multiplayerService } from './services/multiplayerService';
+import { disposeTextures } from './utils/textures';
 import { RotateCw } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -41,6 +42,13 @@ export const App: React.FC = () => {
     multiplayerService.init();
     return () => {
       multiplayerService.cleanup();
+    };
+  }, []);
+
+  // Complete GPU texture cleanup on application unmount / session exit (GRAPH-002)
+  useEffect(() => {
+    return () => {
+      disposeTextures();
     };
   }, []);
 

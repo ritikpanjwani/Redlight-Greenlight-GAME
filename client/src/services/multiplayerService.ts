@@ -94,6 +94,38 @@ export class MultiplayerService {
     });
   }
 
+  public updatePlayerName(newName: string): void {
+    const store = useGameStore.getState();
+    store.setPlayerName(newName);
+
+    if (socketClient.isConnected) {
+      socketClient.send({
+        type: 'UPDATE_NAME',
+        payload: { player_name: newName },
+      });
+    }
+  }
+
+  // Phase 3: Grab and Throw Actions
+  public sendGrabRequest(targetId: string): void {
+    if (!socketClient.isConnected) return;
+    socketClient.send({
+      type: 'GRAB_REQUEST',
+      payload: { target_id: targetId },
+    });
+  }
+
+  public sendThrowRequest(interactionId: string, throwDirection?: [number, number, number]): void {
+    if (!socketClient.isConnected) return;
+    socketClient.send({
+      type: 'THROW_REQUEST',
+      payload: {
+        interaction_id: interactionId,
+        throw_direction: throwDirection,
+      },
+    });
+  }
+
   public startMatch() {
     socketClient.send({
       type: 'START_MATCH',
@@ -384,6 +416,7 @@ export class MultiplayerService {
             is_jumping: snap.is_jumping,
             status: snap.status,
             finish_rank: snap.finish_rank,
+            interaction_role: snap.interaction_role,
           };
         }
         store.setRemotePlayers(currentRemote);
@@ -475,6 +508,64 @@ export class MultiplayerService {
         store.setSpectateTargetId(null);
         store.setMultiplayerResults(null);
         store.setActiveModal('none');
+        break;
+      }
+
+      // Phase 3: Grab and Throw WebSocket Handlers
+      case 'GRAB_ACCEPTED': {
+        const myId = store.myPlayerId;
+        if (payload.attacker_id === myId) {
+          store.setActiveInteraction({
+            id: payload.interaction_id,
+            role: 'attacker',
+            otherPlayerId: payload.target_id,
+            otherPlayerName: payload.target_name,
+            expiresAt: payload.expires_at,
+          });
+        } else if (payload.target_id === myId) {
+          store.setActiveInteraction({
+            id: payload.interaction_id,
+            role: 'target',
+            otherPlayerId: payload.attacker_id,
+            otherPlayerName: payload.attacker_name,
+            expiresAt: payload.expires_at,
+          });
+        }
+        break;
+      }
+
+      case 'GRAB_REJECTED': {
+        if (store.canGrabTarget?.targetId === payload.target_id) {
+          store.setCanGrabTarget(null);
+        }
+        break;
+      }
+
+      case 'THROW_RESULT': {
+        const myId = store.myPlayerId;
+        if (payload.target_id === myId) {
+          // Local player thrown: apply stumble duration
+          const stumbleDurationMs = (payload.stumble_duration || 0.8) * 1000;
+          store.setStumbleUntil(performance.now() + stumbleDurationMs);
+          store.setActiveInteraction(null);
+        } else if (payload.attacker_id === myId) {
+          // Attacker completed throw: set 5.0s cooldown
+          store.setGrabCooldownUntil(performance.now() + 5000);
+          store.setActiveInteraction(null);
+        } else {
+          // If neither, check if active interaction matches
+          if (store.activeInteraction?.id === payload.interaction_id) {
+            store.setActiveInteraction(null);
+          }
+        }
+        break;
+      }
+
+      case 'INTERACTION_CANCELLED':
+      case 'INTERACTION_COMPLETED': {
+        if (store.activeInteraction?.id === payload.interaction_id) {
+          store.setActiveInteraction(null);
+        }
         break;
       }
 

@@ -1,4 +1,4 @@
-# LAST STEP — 3D Multiplayer Survival Elimination Game
+# GREEN LIGHT AND RED LIGHT — 3D Multiplayer Survival Elimination Game
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19.0+-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
@@ -6,7 +6,7 @@
 [![Vite](https://img.shields.io/badge/Vite-8.0+-646CFF.svg?logo=vite&logoColor=white)](https://vitejs.dev)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind-4.0+-38B2AC.svg?logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
 
-**LAST STEP** is a 3D multiplayer survival elimination game inspired by the tense Red Light, Green Light concept. Contestants must traverse an open hazard field while a giant mechanical surveillance automaton watches every step.
+**GREEN LIGHT AND RED LIGHT** is a 3D multiplayer survival elimination game inspired by the tense Red Light, Green Light concept. Contestants must traverse an open hazard field while a giant mechanical surveillance automaton watches every step.
 
 ---
 

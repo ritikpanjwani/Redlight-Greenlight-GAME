@@ -9,7 +9,7 @@ def test_root_endpoint():
     response = client.get("/")
     assert response.status_code == 200
     data = response.json()
-    assert data["game"] == "LAST STEP"
+    assert data["game"] == "GREEN LIGHT AND RED LIGHT"
     assert data["status"] == "online"
 
 
@@ -27,7 +27,7 @@ def test_info_endpoint():
     response = client.get("/api/info")
     assert response.status_code == 200
     data = response.json()
-    assert data["title"] == "LAST STEP Game Server"
+    assert data["title"] == "GREEN LIGHT AND RED LIGHT Game Server"
     assert data["phase"] == 1
 
 

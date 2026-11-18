@@ -7,6 +7,12 @@ import { movementDetector } from '../../game-logic/movementDetector';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { multiplayerService } from '../../services/multiplayerService';
 import { soundManager } from '../../game-logic/audioManager';
+import {
+  resolveObstacleCollision,
+  evaluatePlayerVisibility,
+  intersectSegmentAABB,
+  STATIC_OBSTACLES,
+} from '../../game-logic/coverSystem';
 import { Text } from '@react-three/drei';
 
 export const Player: React.FC = () => {
@@ -28,6 +34,12 @@ export const Player: React.FC = () => {
   const setSpeed = useGameStore((state) => state.setSpeed);
   const setDistanceToFinish = useGameStore((state) => state.setDistanceToFinish);
   const setPlayerMovingAlert = useGameStore((state) => state.setPlayerMovingAlert);
+  const setPlayerVisibility = useGameStore((state) => state.setPlayerVisibility);
+  const activeInteraction = useGameStore((state) => state.activeInteraction);
+  const canGrabTarget = useGameStore((state) => state.canGrabTarget);
+  const setCanGrabTarget = useGameStore((state) => state.setCanGrabTarget);
+  const grabCooldownUntil = useGameStore((state) => state.grabCooldownUntil);
+  const stumbleUntil = useGameStore((state) => state.stumbleUntil);
 
   // Character hierarchy refs for procedural animations
   const playerRootRef = useRef<THREE.Group>(null);
@@ -47,6 +59,8 @@ export const Player: React.FC = () => {
   const targetRotation = useRef(Math.PI);
   const animTime = useRef(0);
   const currentSpeed = useRef(0);
+  const frameCount = useRef(0);
+  const cachedVisibilityResult = useRef<ReturnType<typeof evaluatePlayerVisibility> | null>(null);
 
   // Sync internal ref when store player position resets (e.g. restart)
   useEffect(() => {
@@ -80,9 +94,39 @@ export const Player: React.FC = () => {
 
     const dt = Math.min(delta, 0.05);
 
-    // 1. Check if movement controls are allowed
+    // 1. Check if movement controls are allowed (Phase 3 & 4: Restraint and Stumble)
+    const isTargetRestrained = activeInteraction?.role === 'target';
+    const isStumbling = performance.now() < stumbleUntil;
     const canAcceptMovementInput =
-      gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT';
+      (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT') &&
+      !isTargetRestrained &&
+      !isStumbling;
+
+    // Handle target player being physically restrained by attacker
+    if (isTargetRestrained && activeInteraction) {
+      const remotePlayersObj = useGameStore.getState().remotePlayers;
+      const attacker = remotePlayersObj?.[activeInteraction.otherPlayerId];
+      if (attacker) {
+        const attRot = attacker.rotation;
+        const targetAnchorX = attacker.position[0] + Math.sin(attRot) * 0.9;
+        const targetAnchorZ = attacker.position[2] + Math.cos(attRot) * 0.9;
+        position.current.x = THREE.MathUtils.lerp(position.current.x, targetAnchorX, 16 * dt);
+        position.current.z = THREE.MathUtils.lerp(position.current.z, targetAnchorZ, 16 * dt);
+        currentRotation.current = attRot;
+        targetRotation.current = attRot;
+        currentSpeed.current = 0;
+      }
+    }
+
+    // Handle thrown stumble momentum
+    if (isStumbling) {
+      const rem = Math.max(0, (stumbleUntil - performance.now()) / 800);
+      const fwdX = Math.sin(currentRotation.current);
+      const fwdZ = Math.cos(currentRotation.current);
+      position.current.x += fwdX * 5.5 * rem * dt;
+      position.current.z += fwdZ * 5.5 * rem * dt;
+      currentSpeed.current = 5.5 * rem;
+    }
 
     // 2. Calculate direction vector from Keyboard and Mobile inputs
     let moveForward = 0;
@@ -210,6 +254,15 @@ export const Player: React.FC = () => {
       currentSpeed.current = THREE.MathUtils.lerp(currentSpeed.current, 0, 10 * dt);
     }
 
+    // Environmental Tactical Cover Obstacle Collisions
+    const obstacleCollision = resolveObstacleCollision(
+      position.current.x,
+      position.current.z,
+      0.45
+    );
+    position.current.x = obstacleCollision.x;
+    position.current.z = obstacleCollision.z;
+
     position.current.x = THREE.MathUtils.clamp(
       position.current.x,
       GAME_CONFIG.ARENA_MIN_X,
@@ -221,14 +274,112 @@ export const Player: React.FC = () => {
       GAME_CONFIG.ARENA_MAX_Z
     );
 
-    // 7. Movement Detection during RED LIGHT (PHYS-003: Decouple vertical jump from horizontal violation)
+    // Grab & Throw Targeting and Input Handling (Phase 3 & 4)
+    if (gameMode === 'multiplayer' && gamePhase === 'GREEN_LIGHT') {
+      // Scan for grab target when free
+      if (!activeInteraction && !isStumbling && performance.now() >= grabCooldownUntil) {
+        const remotePlayersObj = useGameStore.getState().remotePlayers;
+        let bestTarget: { targetId: string; targetName: string; dist: number } | null = null;
+        const myPos: [number, number, number] = [position.current.x, position.current.y, position.current.z];
+
+        if (remotePlayersObj) {
+          const attFwdX = Math.sin(currentRotation.current);
+          const attFwdZ = Math.cos(currentRotation.current);
+
+          for (const remote of Object.values(remotePlayersObj)) {
+            if (remote.status !== 'alive') continue;
+
+            const toX = remote.position[0] - position.current.x;
+            const toZ = remote.position[2] - position.current.z;
+            const dist = Math.hypot(toX, toZ);
+
+            if (dist >= 0.8 && dist <= 1.8) {
+              const dotAttacker = (toX * attFwdX + toZ * attFwdZ) / dist;
+              const tarFwdX = Math.sin(remote.rotation);
+              const tarFwdZ = Math.cos(remote.rotation);
+              const dotTarget = (toX * tarFwdX + toZ * tarFwdZ) / dist;
+
+              // Must be facing target from behind
+              if (dotAttacker > 0.40 && dotTarget > 0.20) {
+                const hasObstacle = STATIC_OBSTACLES.some((obs) =>
+                  intersectSegmentAABB(myPos, remote.position, obs)
+                );
+                if (!hasObstacle) {
+                  if (!bestTarget || dist < bestTarget.dist) {
+                    bestTarget = { targetId: remote.id, targetName: remote.name, dist };
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (bestTarget) {
+          if (canGrabTarget?.targetId !== bestTarget.targetId) {
+            setCanGrabTarget({ targetId: bestTarget.targetId, targetName: bestTarget.targetName });
+          }
+        } else if (canGrabTarget) {
+          setCanGrabTarget(null);
+        }
+      } else if (canGrabTarget) {
+        setCanGrabTarget(null);
+      }
+
+      // Execute Grab or Throw action inputs
+      if (input.grab || input.throw) {
+        if (activeInteraction?.role === 'attacker') {
+          // Attacker holding contestant: Trigger Throw
+          multiplayerService.sendThrowRequest(activeInteraction.id);
+          useGameStore.getState().setInput({ grab: false, throw: false });
+        } else if (input.grab && canGrabTarget && performance.now() >= grabCooldownUntil && !isStumbling) {
+          // Free attacker in range: Initiate Grab
+          multiplayerService.sendGrabRequest(canGrabTarget.targetId);
+          useGameStore.getState().setInput({ grab: false });
+        }
+      }
+    }
+
+    // Evaluate Environmental Visibility & Shadow Occlusion (Throttled for Performance - Phase 5)
+    frameCount.current += 1;
+    const remotePlayersObj = useGameStore.getState().remotePlayers;
+    const remoteList = remotePlayersObj
+      ? Object.entries(remotePlayersObj)
+          .filter(([_, rp]) => rp.status !== 'eliminated')
+          .map(([id, rp]) => ({ id, pos: rp.position }))
+      : [];
+
+    const shouldEvaluateVisibility =
+      frameCount.current % 4 === 0 || !cachedVisibilityResult.current || gamePhase === 'RED_LIGHT';
+
+    let visibilityResult = cachedVisibilityResult.current;
+    if (shouldEvaluateVisibility) {
+      const isDollFacing = gamePhase === 'RED_LIGHT';
+      visibilityResult = evaluatePlayerVisibility(
+        [position.current.x, position.current.y, position.current.z],
+        remoteList,
+        isDollFacing
+      );
+      cachedVisibilityResult.current = visibilityResult;
+      setPlayerVisibility(visibilityResult.visibility);
+    }
+
+    // 7. Movement Detection during RED LIGHT
+    // Track both horizontal locomotion and vertical jumping/airborne physics
+    const isJumpingActive = !isGrounded.current || (input.jump && canAcceptMovementInput);
+    const hasAnyActionInput = hasMoveInput || (input.jump && canAcceptMovementInput) || input.grab || input.throw;
+
     const detectionSample = {
       x: position.current.x,
       y: position.current.y,
       z: position.current.z,
       speed: currentSpeed.current,
-      hasInput: hasMoveInput,
+      velocityY: velocityY.current,
+      hasInput: hasAnyActionInput,
+      isJumping: isJumpingActive,
+      isGrounded: isGrounded.current,
       timestamp: performance.now(),
+      visibilityResult: visibilityResult!,
+      otherPlayers: remoteList,
     };
 
     const detectionResult = movementDetector.evaluate(detectionSample);
@@ -270,13 +421,14 @@ export const Player: React.FC = () => {
 
     // In multiplayer mode, broadcast player transform to server
     if (gameMode === 'multiplayer' && (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT' || gamePhase === 'COUNTDOWN')) {
+      const isAirborneOrJumping = !isGrounded.current || (input.jump && canAcceptMovementInput);
       multiplayerService.sendTransform(
         [position.current.x, position.current.y, position.current.z],
         currentRotation.current,
         currentSpeed.current,
-        currentSpeed.current > 0.2,
+        currentSpeed.current > 0.2 || isAirborneOrJumping,
         canSprint && currentSpeed.current > 6.0,
-        !isGrounded.current,
+        isAirborneOrJumping,
         isGrounded.current
       );
     }
@@ -303,6 +455,37 @@ export const Player: React.FC = () => {
       if (rightArmRef.current) rightArmRef.current.rotation.set(2.4, 0, 0);
       if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
       if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
+    } else if (activeInteraction?.role === 'attacker') {
+      // Attacker holding contestant forward posture (Phase 4)
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-1.4, 0.2, 0);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(-1.4, -0.2, 0);
+      if (torsoRef.current) {
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.28, 14 * dt);
+        torsoRef.current.rotation.y = 0;
+        torsoRef.current.rotation.z = 0;
+      }
+    } else if (isTargetRestrained) {
+      // Restrained target posture (Phase 4)
+      const struggle = Math.sin(clock.getElapsedTime() * 16) * 0.05;
+      if (leftArmRef.current) leftArmRef.current.rotation.set(0.65, 0.25, -0.2);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(0.65, -0.25, 0.2);
+      if (torsoRef.current) {
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, -0.15 + struggle, 14 * dt);
+      }
+      if (headRef.current) {
+        headRef.current.rotation.y = Math.sin(clock.getElapsedTime() * 12) * 0.2;
+      }
+    } else if (isStumbling) {
+      // Stumble off-balance posture after being thrown (Phase 4)
+      const rem = Math.max(0, (stumbleUntil - performance.now()) / 800);
+      const t = clock.getElapsedTime();
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-1.1 + Math.sin(t * 22) * 0.6, 0.4, 0.3);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(0.5 + Math.cos(t * 22) * 0.6, -0.4, -0.3);
+      if (leftLegRef.current) leftLegRef.current.rotation.set(Math.sin(t * 25) * 0.7, 0, 0);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(-Math.sin(t * 25) * 0.7, 0, 0);
+      if (torsoRef.current) {
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.42 * rem, 16 * dt);
+      }
     } else if (isGrounded.current) {
       if (currentSpeed.current > 0.2) {
         // Moving animation cycle (Walk / Sprint)

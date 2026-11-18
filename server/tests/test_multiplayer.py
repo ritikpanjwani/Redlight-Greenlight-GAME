@@ -435,3 +435,41 @@ def test_doll_surveillance_timing_and_turn_disarm():
 
         room.cleanup()
 
+
+def test_update_guest_name_in_lobby():
+    with client.websocket_connect("/api/ws") as ws1, client.websocket_connect("/api/ws") as ws2:
+        ws1.receive_json()
+        ws2.receive_json()
+
+        # Create room as Player101
+        ws1.send_json({"type": WebSocketAction.CREATE_ROOM, "payload": {"player_name": "Player101"}})
+        room_data = ws1.receive_json()["payload"]
+        room_code = room_data["room_code"]
+
+        # Join room as Player202
+        ws2.send_json({"type": WebSocketAction.JOIN_ROOM, "payload": {"room_code": room_code, "player_name": "Player202"}})
+        ws2.receive_json()  # ROOM_JOINED
+        ws1.receive_json()  # PLAYER_JOINED broadcast
+
+        # Update name for Player101 to ApexRunner_99
+        ws1.send_json({"type": WebSocketAction.UPDATE_NAME, "payload": {"player_name": "ApexRunner_99"}})
+
+        # Both clients receive ROOM_STATE_UPDATE
+        update1 = ws1.receive_json()
+        update2 = ws2.receive_json()
+        assert update1["type"] == WebSocketAction.ROOM_STATE_UPDATE
+        assert update2["type"] == WebSocketAction.ROOM_STATE_UPDATE
+
+        p1_state = next(p for p in update1["payload"]["players"] if p["id"] == room_data["player_id"])
+        assert p1_state["name"] == "ApexRunner_99"
+
+        # Attempt invalid name with special characters
+        ws1.send_json({"type": WebSocketAction.UPDATE_NAME, "payload": {"player_name": "Invalid Name!"}})
+        err = ws1.receive_json()
+        assert err["type"] == WebSocketAction.ERROR
+
+        room = room_manager.get_room(room_code)
+        if room:
+            room.cleanup()
+
+

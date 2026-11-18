@@ -627,3 +627,186 @@ test('27. Song plays strictly ONCE per cycle with duplicate playback protection'
   soundManager.stopGreenLightMelody();
   assert.equal(soundManager.getCurrentPlaybackRate(), 1.0);
 });
+
+// =========================================================================
+// JUMP DETECTION DURING RED LIGHT TESTS
+// =========================================================================
+
+test('28. Standing still during Red Light — no elimination', () => {
+  const detector = new MovementDetector();
+  const redStartTime = 10000;
+  detector.enterRedLight(redStartTime, 0.30, 2.75, 0.15);
+
+  // Baseline at t=10450ms (armed)
+  const base = detector.evaluate({
+    x: 0,
+    y: 0,
+    z: 10,
+    speed: 0,
+    velocityY: 0,
+    hasInput: false,
+    isJumping: false,
+    isGrounded: true,
+    timestamp: 10450,
+  });
+  assert.equal(base.isDetectionArmed, true);
+  assert.equal(base.violation, false);
+
+  // Standing still at t=10600ms
+  const still = detector.evaluate({
+    x: 0,
+    y: 0,
+    z: 10,
+    speed: 0,
+    velocityY: 0,
+    hasInput: false,
+    isJumping: false,
+    isGrounded: true,
+    timestamp: 10600,
+  });
+  assert.equal(still.violation, false, 'Standing still must NOT cause elimination');
+});
+
+test('29. Walking, running, and sprinting during Red Light — elimination', () => {
+  const detector = new MovementDetector();
+  detector.enterRedLight(10000, 0.30, 2.75, 0.15);
+  detector.evaluate({ x: 0, y: 0, z: 10, speed: 0, timestamp: 10450, hasInput: false });
+
+  // Walking (5.2 m/s)
+  const walk = detector.evaluate({ x: 0, y: 0, z: 9.7, speed: 5.2, hasInput: true, timestamp: 10550 });
+  assert.equal(walk.violation, true, 'Walking during Red Light must be eliminated');
+
+  detector.reset();
+  detector.enterRedLight(10000, 0.30, 2.75, 0.15);
+  detector.evaluate({ x: 0, y: 0, z: 10, speed: 0, timestamp: 10450, hasInput: false });
+
+  // Sprinting (10.5 m/s)
+  const sprint = detector.evaluate({ x: 0, y: 0, z: 9.4, speed: 10.5, hasInput: true, timestamp: 10550 });
+  assert.equal(sprint.violation, true, 'Sprinting during Red Light must be eliminated');
+});
+
+test('30. Jumping vertically during Red Light (zero horizontal speed) — elimination', () => {
+  const detector = new MovementDetector();
+  detector.enterRedLight(10000, 0.30, 2.75, 0.15);
+
+  // Baseline at arm time (t=10450ms)
+  detector.evaluate({
+    x: 0,
+    y: 0,
+    z: 10,
+    speed: 0,
+    velocityY: 0,
+    hasInput: false,
+    isJumping: false,
+    isGrounded: true,
+    timestamp: 10450,
+  });
+
+  // Jump takeoff at t=10550ms: horizontal speed is strictly 0.0, but vertical takeoff velocity is 7.8 m/s
+  const jumpResult = detector.evaluate({
+    x: 0,
+    y: 0.35, // Moved upward by 35cm
+    z: 10, // Zero horizontal displacement
+    speed: 0.0, // Strictly zero horizontal velocity
+    velocityY: 7.8,
+    hasInput: true,
+    isJumping: true,
+    isGrounded: false,
+    timestamp: 10550,
+  });
+
+  assert.equal(jumpResult.isDetectionArmed, true);
+  assert.equal(jumpResult.violation, true, 'Vertical jumping during Red Light MUST be eliminated even with zero horizontal speed');
+  assert.ok(jumpResult.reason?.includes('Jumping detected'), 'Violation reason should indicate jumping');
+});
+
+test('31. Jumping while moving horizontally during Red Light — elimination', () => {
+  const detector = new MovementDetector();
+  detector.enterRedLight(10000, 0.30, 2.75, 0.15);
+  detector.evaluate({ x: 0, y: 0, z: 10, speed: 0, timestamp: 10450, hasInput: false, isGrounded: true });
+
+  const jumpMove = detector.evaluate({
+    x: 0,
+    y: 0.50,
+    z: 9.6,
+    speed: 5.2,
+    velocityY: 6.5,
+    hasInput: true,
+    isJumping: true,
+    isGrounded: false,
+    timestamp: 10550,
+  });
+  assert.equal(jumpMove.violation, true, 'Jumping while moving horizontally must be eliminated');
+});
+
+test('32. Jump during 0.15s grace period: disarmed during grace, eliminated if still moving/airborne when armed', () => {
+  const detector = new MovementDetector();
+  const scanStartTime = 10300;
+  detector.startScanning(scanStartTime, 2.75, 0.15);
+
+  // Jump initiated at 80ms into scanning (inside 150ms grace period)
+  const jumpInGrace = detector.evaluate({
+    x: 0,
+    y: 0.30,
+    z: 10,
+    speed: 0,
+    velocityY: 7.0,
+    hasInput: true,
+    isJumping: true,
+    isGrounded: false,
+    timestamp: scanStartTime + 80, // t=10380 < 10450
+  });
+
+  assert.equal(jumpInGrace.isDetectionArmed, false, 'Detection must be disabled during the 150ms grace period');
+  assert.equal(jumpInGrace.violation, false, 'No elimination during grace period');
+
+  // Next sample when detection arms (t=10460ms > 10450ms) and player is still in the air / moving
+  const airborneWhenArmed = detector.evaluate({
+    x: 0,
+    y: 0.65, // Continuing parabolic trajectory in mid-air
+    z: 10,
+    speed: 0,
+    velocityY: 5.5,
+    hasInput: false,
+    isJumping: true,
+    isGrounded: false,
+    timestamp: scanStartTime + 160,
+  });
+
+  assert.equal(airborneWhenArmed.isDetectionArmed, true, 'Detection armed after grace period expires');
+  assert.equal(airborneWhenArmed.violation, true, 'Remaining airborne / moving after grace period ends MUST be eliminated');
+});
+
+test('33. Normal gravity settling without jump input — no false elimination', () => {
+  const detector = new MovementDetector();
+  detector.enterRedLight(10000, 0.30, 2.75, 0.15);
+
+  // Baseline at ground
+  detector.evaluate({
+    x: 0,
+    y: 0.0,
+    z: 10,
+    speed: 0,
+    velocityY: 0,
+    hasInput: false,
+    isJumping: false,
+    isGrounded: true,
+    timestamp: 10450,
+  });
+
+  // Micro physics settling (y remains at 0.0, gravity pulls against floor)
+  const settlingResult = detector.evaluate({
+    x: 0,
+    y: 0.0,
+    z: 10,
+    speed: 0,
+    velocityY: 0,
+    hasInput: false,
+    isJumping: false,
+    isGrounded: true,
+    timestamp: 10550,
+  });
+
+  assert.equal(settlingResult.violation, false, 'Normal ground gravity contact must NOT cause elimination');
+});
+

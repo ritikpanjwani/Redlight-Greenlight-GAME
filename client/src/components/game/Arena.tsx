@@ -1,18 +1,32 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import {
   createGrassTexture,
+  releaseGrassTexture,
   createConcreteTexture,
+  releaseConcreteTexture,
   createHazardTexture,
+  releaseHazardTexture,
   createFinishLineTexture,
+  releaseFinishLineTexture,
 } from '../../utils/textures';
 import { Text } from '@react-three/drei';
+import { EnvironmentalCovers } from './EnvironmentalCovers';
 
 export const Arena: React.FC = () => {
-  // Generate procedural textures once
+  // Safe procedural texture lifecycle management with reference counting (GRAPH-002)
   const grassTexture = useMemo(() => createGrassTexture(), []);
   const concreteTexture = useMemo(() => createConcreteTexture(), []);
   const hazardTexture = useMemo(() => createHazardTexture(), []);
   const finishTexture = useMemo(() => createFinishLineTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      releaseGrassTexture();
+      releaseConcreteTexture();
+      releaseHazardTexture();
+      releaseFinishLineTexture();
+    };
+  }, []);
 
   // Distance markers along the extended 140m field (every 10 meters from Z=36 to Z=-104)
   const distanceMarkers = useMemo(() => [
@@ -297,6 +311,9 @@ export const Arena: React.FC = () => {
           </group>
         </group>
       ))}
+
+      {/* 6. Environmental Tactical Covers and Shadow Casters */}
+      <EnvironmentalCovers />
     </group>
   );
 };

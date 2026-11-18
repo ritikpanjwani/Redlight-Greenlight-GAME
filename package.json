@@ -1,7 +1,7 @@
 {
-  "name": "last-step-game",
-  "version": "1.0.0",
-  "description": "LAST STEP - 3D Multiplayer Survival Game inspired by Red Light, Green Light",
+  "name": "green-light-red-light",
+  "version": "1.1.0",
+  "description": "GREEN LIGHT AND RED LIGHT - 3D Multiplayer Survival Game",
   "private": true,
   "scripts": {
     "dev": "npm run dev --prefix client",
@@ -21,6 +21,6 @@
     "survival-game",
     "3d"
   ],
-  "author": "LAST STEP Team",
+  "author": "GREEN LIGHT AND RED LIGHT Team",
   "license": "MIT"
 }

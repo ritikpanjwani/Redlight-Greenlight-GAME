@@ -1,5 +1,6 @@
 import logging
 import time
+import ipaddress
 from datetime import datetime, timezone
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException
 from server.app.schemas.room import (
@@ -43,7 +44,7 @@ async def health_check():
 @router.get("/info")
 async def server_info():
     return {
-        "title": "LAST STEP Game Server",
+        "title": "GREEN LIGHT AND RED LIGHT Game Server",
         "version": "1.0.0",
         "phase": 1,
         "multiplayer_phase": 3,
@@ -107,15 +108,34 @@ async def preview_join_room(req: JoinRoomRequest):
     }
 
 
+def extract_client_ip(websocket: WebSocket) -> str:
+    """Extracts rate-limit client IP using peer host by default,
+    only reading X-Forwarded-For if connection originates from an explicitly configured trusted proxy (SEC-003).
+    """
+    peer_ip = "127.0.0.1"
+    if websocket.client and websocket.client.host:
+        peer_ip = websocket.client.host
+
+    # Only inspect X-Forwarded-For if immediate peer is an explicitly configured trusted proxy
+    if peer_ip in settings.trusted_proxy_list:
+        forwarded = websocket.headers.get("x-forwarded-for")
+        if forwarded:
+            # Parse comma-separated list and validate each candidate IP address
+            for candidate in forwarded.split(","):
+                clean_ip = candidate.strip()
+                if clean_ip:
+                    try:
+                        ipaddress.ip_address(clean_ip)
+                        return clean_ip
+                    except ValueError:
+                        continue
+
+    return peer_ip
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    forwarded = websocket.headers.get("x-forwarded-for")
-    if forwarded:
-        client_ip = forwarded.split(",")[0].strip()
-    elif websocket.client and websocket.client.host:
-        client_ip = websocket.client.host
-    else:
-        client_ip = "127.0.0.1"
+    client_ip = extract_client_ip(websocket)
 
     now = time.time()
     history = _ws_connection_timestamps.setdefault(client_ip, [])
@@ -133,7 +153,7 @@ async def websocket_endpoint(websocket: WebSocket):
     await manager.send_personal_message(
         {
             "type": "CONNECTION_ESTABLISHED",
-            "message": "Connected to LAST STEP game gateway",
+            "message": "Connected to GREEN LIGHT AND RED LIGHT game gateway",
             "active_clients": manager.connection_count,
         },
         websocket,
@@ -305,6 +325,30 @@ async def websocket_endpoint(websocket: WebSocket):
                             "payload": room.get_room_state_update().model_dump(),
                         })
 
+            elif msg_type == WebSocketAction.UPDATE_NAME or msg_type == "UPDATE_NAME":
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    if room:
+                        raw_name = payload.get("player_name", "")
+                        try:
+                            clean_name = validate_player_name(raw_name)
+                            player = room.players.get(player_id)
+                            if player:
+                                player.name = clean_name
+                                await room.broadcast({
+                                    "type": WebSocketAction.ROOM_STATE_UPDATE,
+                                    "payload": room.get_room_state_update().model_dump(),
+                                })
+                        except ValueError as ve:
+                            await manager.send_personal_message(
+                                {
+                                    "type": WebSocketAction.ERROR,
+                                    "payload": {"message": str(ve), "code": "INVALID_PLAYER_NAME"},
+                                },
+                                websocket,
+                            )
+
             elif msg_type == WebSocketAction.START_MATCH:
                 player_id = room_manager.get_player_id_by_ws(websocket)
                 if not player_id:
@@ -341,6 +385,23 @@ async def websocket_endpoint(websocket: WebSocket):
                             await room.handle_player_transform(player_id, transform)
                         except Exception as e:
                             logger.debug(f"Invalid transform payload: {e}")
+
+            elif msg_type == WebSocketAction.GRAB_REQUEST or msg_type == "GRAB_REQUEST":
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    if room:
+                        target_id = payload.get("target_id", "")
+                        await room.handle_grab_request(player_id, target_id)
+
+            elif msg_type == WebSocketAction.THROW_REQUEST or msg_type == "THROW_REQUEST":
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    if room:
+                        interaction_id = payload.get("interaction_id", "")
+                        throw_dir = payload.get("throw_direction")
+                        await room.handle_throw_request(player_id, interaction_id, throw_dir)
 
             elif msg_type == "REMATCH_REQUEST" or msg_type == "RESET_TO_LOBBY":
                 player_id = room_manager.get_player_id_by_ws(websocket)

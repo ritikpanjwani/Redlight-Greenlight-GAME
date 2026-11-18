@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { multiplayerService } from '../../services/multiplayerService';
 import { fetchAvailableRooms } from '../../services/api';
+import { validateGuestName } from '../../utils/nameValidator';
 import type { RoomPreview } from '../../types';
 import {
   X,
@@ -56,19 +57,26 @@ export const RoomModals: React.FC = () => {
     setLoadingRooms(false);
   };
 
-  const getCleanName = () => {
-    const trimmed = nameInput.trim();
-    return trimmed.length > 0 ? trimmed : 'Contestant 456';
+  const validateInputName = (): { ok: boolean; name: string; error?: string } => {
+    const res = validateGuestName(nameInput);
+    if (!res.isValid) {
+      return { ok: false, name: '', error: res.error || 'Please enter a valid guest username (2-16 characters).' };
+    }
+    return { ok: true, name: res.sanitized };
   };
 
   const handleCreateRoom = async () => {
+    const checked = validateInputName();
+    if (!checked.ok) {
+      setCreateError(checked.error || 'Please enter a valid guest username (2-16 characters).');
+      return;
+    }
     setCreateLoading(true);
     setCreateError(null);
-    const validName = getCleanName();
-    setPlayerName(validName);
+    setPlayerName(checked.name);
 
     try {
-      await multiplayerService.createRoom(validName, maxPlayers);
+      await multiplayerService.createRoom(checked.name, maxPlayers);
       // Socket event ROOM_JOINED will close modal and open lobby
     } catch (e: any) {
       setCreateError(e.message || 'Unable to create room. Please verify backend connection.');
@@ -77,6 +85,11 @@ export const RoomModals: React.FC = () => {
   };
 
   const handleJoinSubmit = async (codeToJoin?: string) => {
+    const checked = validateInputName();
+    if (!checked.ok) {
+      setJoinError(checked.error || 'Please enter a valid guest username (2-16 characters).');
+      return;
+    }
     const code = (codeToJoin || inputCode).trim().toUpperCase();
     if (!code || code.length < 4) {
       setJoinError('Please enter a valid 6-character room code.');
@@ -84,11 +97,10 @@ export const RoomModals: React.FC = () => {
     }
     setJoinError(null);
     setJoinLoading(true);
-    const validName = getCleanName();
-    setPlayerName(validName);
+    setPlayerName(checked.name);
 
     try {
-      await multiplayerService.joinRoom(code, validName);
+      await multiplayerService.joinRoom(code, checked.name);
       // Socket event ROOM_JOINED will close modal and open lobby
     } catch (e: any) {
       setJoinError(e.message || 'Unable to join room. Check the code and try again.');

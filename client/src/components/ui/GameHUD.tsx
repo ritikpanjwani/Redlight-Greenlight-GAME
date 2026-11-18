@@ -23,6 +23,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Trophy,
+  Hand,
+  Shield,
 } from 'lucide-react';
 
 export const GameHUD: React.FC = () => {
@@ -57,6 +59,9 @@ export const GameHUD: React.FC = () => {
   const setSpectateTargetId = useGameStore((state) => state.setSpectateTargetId);
   const isHost = useGameStore((state) => state.isHost);
   const multiplayerResults = useGameStore((state) => state.multiplayerResults);
+  const playerVisibility = useGameStore((state) => state.playerVisibility);
+  const canGrabTarget = useGameStore((state) => state.canGrabTarget);
+  const activeInteraction = useGameStore((state) => state.activeInteraction);
 
   // FPS Counter
   const [fps, setFps] = useState(60);
@@ -221,6 +226,24 @@ export const GameHUD: React.FC = () => {
               </span>
             </span>
           </div>
+
+          {/* Subtle Shadow Cover Indicator (local player only) */}
+          {playerVisibility === 'FULLY_CONCEALED' && (
+            <div className="flex items-center gap-1.5 sm:gap-2 bg-emerald-950/85 border border-emerald-600/70 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max shadow-[0_0_15px_rgba(16,185,129,0.3)]">
+              <Shield className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-emerald-300 font-bold">
+                IN COVER • CONCEALED
+              </span>
+            </div>
+          )}
+          {playerVisibility === 'SHADOW_EXPOSED' && (
+            <div className="flex items-center gap-1.5 sm:gap-2 bg-amber-950/85 border border-amber-600/70 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max shadow-[0_0_15px_rgba(245,158,11,0.3)]">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-amber-300 font-bold">
+                COVER WARNING • SHADOW EXPOSED
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Center: Prominent GREEN LIGHT / RED LIGHT Phase Banner & 5-Min Timer */}
@@ -440,6 +463,40 @@ export const GameHUD: React.FC = () => {
             >
               Exit
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Contextual Grab / Throw Interaction Prompt (Phase 4) */}
+      {gameMode === 'multiplayer' && canGrabTarget && !activeInteraction && gamePhase === 'GREEN_LIGHT' && !isSpectating && (
+        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 pointer-events-none animate-bounce z-40">
+          <div className="px-4 py-2 rounded-xl bg-amber-950/90 border-2 border-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.6)] backdrop-blur-md flex items-center gap-2 text-white">
+            <Hand className="w-5 h-5 text-amber-300" />
+            <span className="font-mono text-xs sm:text-sm font-bold tracking-wider">
+              PRESS <span className="bg-amber-500 text-black px-1.5 py-0.5 rounded font-black">[E]</span> TO GRAB {canGrabTarget.targetName.toUpperCase()}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {gameMode === 'multiplayer' && activeInteraction?.role === 'attacker' && !isSpectating && (
+        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 pointer-events-none animate-pulse z-40">
+          <div className="px-5 py-2.5 rounded-xl bg-red-950/90 border-2 border-red-500 shadow-[0_0_30px_rgba(239,68,68,0.7)] backdrop-blur-md flex items-center gap-2 text-white">
+            <Hand className="w-5 h-5 text-red-400" />
+            <span className="font-mono text-xs sm:text-sm font-bold tracking-wider">
+              HOLDING CONTESTANT • PRESS <span className="bg-red-500 text-white px-1.5 py-0.5 rounded font-black">[E]</span> TO THROW
+            </span>
+          </div>
+        </div>
+      )}
+
+      {gameMode === 'multiplayer' && activeInteraction?.role === 'target' && !isSpectating && (
+        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 pointer-events-none z-40 animate-pulse">
+          <div className="px-4 py-2 rounded-xl bg-neutral-900/90 border-2 border-amber-500 shadow-xl backdrop-blur-md flex items-center gap-2 text-amber-300">
+            <Hand className="w-5 h-5 text-amber-400" />
+            <span className="font-mono text-xs sm:text-sm font-bold tracking-wider">
+              GRABBED BY {activeInteraction.otherPlayerName?.toUpperCase() || 'OPPONENT'}!
+            </span>
           </div>
         </div>
       )}

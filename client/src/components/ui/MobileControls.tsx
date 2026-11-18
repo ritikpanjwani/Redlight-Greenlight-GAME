@@ -1,10 +1,13 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
-import { Zap, ArrowUp } from 'lucide-react';
+import { Zap, ArrowUp, Hand } from 'lucide-react';
 
 export const MobileControls: React.FC = () => {
   const setInput = useGameStore((state) => state.setInput);
   const input = useGameStore((state) => state.input);
+  const gameMode = useGameStore((state) => state.gameMode);
+  const canGrabTarget = useGameStore((state) => state.canGrabTarget);
+  const activeInteraction = useGameStore((state) => state.activeInteraction);
 
   // Joystick state
   const joystickBaseRef = useRef<HTMLDivElement>(null);
@@ -165,8 +168,38 @@ export const MobileControls: React.FC = () => {
         </div>
       </div>
 
-      {/* Right Bottom: Action Buttons (Sprint & Jump) */}
-      <div className="absolute bottom-6 right-6 pointer-events-auto flex flex-col gap-4 items-end">
+      {/* Right Bottom: Action Buttons (Sprint & Jump & Grab/Throw) */}
+      <div className="absolute bottom-6 right-6 pointer-events-auto flex flex-col gap-3 items-end">
+        {/* Grab / Throw Button (Multiplayer) */}
+        {gameMode === 'multiplayer' && (
+          <button
+            onTouchStart={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setInput({ grab: true, throw: true });
+            }}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setInput({ grab: false, throw: false });
+            }}
+            onMouseDown={() => setInput({ grab: true, throw: true })}
+            onMouseUp={() => setInput({ grab: false, throw: false })}
+            className={`w-16 h-16 rounded-full border-2 flex flex-col items-center justify-center backdrop-blur-md transition-all active:scale-95 ${
+              activeInteraction?.role === 'attacker'
+                ? 'border-red-500 bg-red-600/70 shadow-[0_0_20px_rgba(239,68,68,0.8)] text-white animate-pulse'
+                : canGrabTarget
+                ? 'border-amber-400 bg-amber-600/60 shadow-[0_0_20px_rgba(245,158,11,0.8)] text-white animate-bounce'
+                : 'border-white/20 bg-black/30 text-neutral-400'
+            }`}
+          >
+            <Hand className="w-6 h-6" />
+            <span className="text-[10px] uppercase font-bold tracking-wider mt-0.5">
+              {activeInteraction?.role === 'attacker' ? 'Throw' : 'Grab'}
+            </span>
+          </button>
+        )}
+
         {/* Sprint Button */}
         <button
           onTouchStart={(e) => {

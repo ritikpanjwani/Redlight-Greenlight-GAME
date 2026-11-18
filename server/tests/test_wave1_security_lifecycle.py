@@ -35,12 +35,12 @@ def test_sec_001_cors_allowed_and_rejected():
 
 
 def test_sec_002_player_name_validation():
-    """SEC-002: Player name 1-16 chars, alphanumeric/spaces/underscores/hyphens, no scripts."""
+    """SEC-002: Player name 2-16 chars, alphanumeric/spaces/underscores/hyphens, no scripts."""
     # Valid names
     assert validate_player_name("ApexRunner") == "ApexRunner"
     assert validate_player_name("  Player_01  ") == "Player_01"  # Trimmed
     assert validate_player_name("A-B_C 123") == "A-B_C 123"
-    assert validate_player_name("X") == "X"
+    assert validate_player_name("PX") == "PX"
     assert validate_player_name("1234567890123456") == "1234567890123456"
 
     # Invalid names
@@ -48,7 +48,9 @@ def test_sec_002_player_name_validation():
         validate_player_name("   ")
     with pytest.raises(ValueError, match="cannot be empty"):
         validate_player_name("")
-    with pytest.raises(ValueError, match="between 1 and 16 characters"):
+    with pytest.raises(ValueError, match="between 2 and 16 characters"):
+        validate_player_name("X")
+    with pytest.raises(ValueError, match="between 2 and 16 characters"):
         validate_player_name("ThisNameIsWayTooLongForGame")
     with pytest.raises(ValueError, match="may only contain"):
         validate_player_name("<script>")
