@@ -35,6 +35,7 @@ class SoundManager {
   private isScanningSoundPlaying: boolean = false;
   private isCheckingExternalAudio: boolean = false;
   private isStemPlaying: boolean = false;
+  private isSingingPlaying: boolean = false;
   private audioLoadingError: string | null = null;
   private currentPlaybackCycleId: number = 0;
   private onSongCompletedCallback: (() => void) | null = null;
@@ -87,6 +88,39 @@ class SoundManager {
   constructor() {
     this.checkExternalAudioSupport();
     this.checkScanningAudioSupport();
+
+    if (typeof window !== 'undefined') {
+      const unlockHandler = () => {
+        this.unlockAudio();
+        window.removeEventListener('pointerdown', unlockHandler);
+        window.removeEventListener('keydown', unlockHandler);
+        window.removeEventListener('touchstart', unlockHandler);
+      };
+      window.addEventListener('pointerdown', unlockHandler, { once: true, passive: true });
+      window.addEventListener('keydown', unlockHandler, { once: true, passive: true });
+      window.addEventListener('touchstart', unlockHandler, { once: true, passive: true });
+    }
+  }
+
+  /**
+   * Unlocks AudioContext and primes HTMLAudioElements during user interaction gestures
+   */
+  public unlockAudio() {
+    this.initContext();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.externalAudio && this.externalAudio.paused && !this.isSingingPlaying) {
+      const p = this.externalAudio.play();
+      if (p) {
+        p.then(() => {
+          if (!this.isSingingPlaying) {
+            this.externalAudio?.pause();
+            if (this.externalAudio) this.externalAudio.currentTime = 0;
+          }
+        }).catch(() => {});
+      }
+    }
   }
 
   /**
@@ -102,23 +136,32 @@ class SoundManager {
       // 1. Probe single continuous audio file
       const audio = new Audio();
       audio.src = GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH;
-      audio.preload = 'metadata';
+      audio.preload = 'auto';
       audio.loop = false; // Strictly single playback: never loop!
+      this.externalAudio = audio;
 
-      audio.oncanplaythrough = () => {
-        this.externalAudio = audio;
+      const onLoaded = () => {
         this.externalAudioLoaded = true;
         this.applyPitchPreservation();
         this.updateAudioElementVolume();
         console.log(`[AudioManager] External audio loaded from ${GAME_CONFIG.AUDIO.LICENSED_CHANT_PATH}`);
       };
 
+      audio.addEventListener('canplay', onLoaded, { once: true });
+      audio.addEventListener('canplaythrough', onLoaded, { once: true });
+      audio.addEventListener('loadeddata', onLoaded, { once: true });
+
       audio.onerror = () => {
-        this.externalAudioLoaded = false;
-        this.externalAudio = null;
-        // Probe split stems if single continuous recording is not present
-        this.probeSplitStems();
+        const errCode = audio.error ? audio.error.code : 0;
+        console.warn(`[AudioManager] External audio loading issue: code ${errCode}`);
+        if (errCode === 4) { // MEDIA_ERR_SRC_NOT_SUPPORTED
+          this.externalAudioLoaded = false;
+          this.externalAudio = null;
+          this.probeSplitStems();
+        }
       };
+
+      audio.load();
     } catch {
       this.externalAudioLoaded = false;
       this.probeSplitStems();
@@ -133,22 +176,31 @@ class SoundManager {
     try {
       const scanAudio = new Audio();
       scanAudio.src = GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH;
-      scanAudio.preload = 'metadata';
+      scanAudio.preload = 'auto';
       scanAudio.loop = true;
+      this.scanningAudio = scanAudio;
 
-      scanAudio.oncanplaythrough = () => {
-        this.scanningAudio = scanAudio;
+      const onLoaded = () => {
         this.scanningAudioLoaded = true;
         this.updateAudioElementVolume();
         console.log(`[AudioManager] Doll scanning audio loaded from ${GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH}`);
       };
 
+      scanAudio.addEventListener('canplay', onLoaded, { once: true });
+      scanAudio.addEventListener('canplaythrough', onLoaded, { once: true });
+      scanAudio.addEventListener('loadeddata', onLoaded, { once: true });
+
       scanAudio.onerror = (e) => {
-        this.scanningAudioLoaded = false;
-        this.scanningAudio = null;
-        this.audioLoadingError = `Failed to load doll scanning audio from ${GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH}`;
-        console.error(`[AudioManager] ${this.audioLoadingError}`, e);
+        const errCode = scanAudio.error ? scanAudio.error.code : 0;
+        if (errCode === 4) {
+          this.scanningAudioLoaded = false;
+          this.scanningAudio = null;
+          this.audioLoadingError = `Failed to load doll scanning audio from ${GAME_CONFIG.AUDIO.SCANNING_AUDIO_PATH}`;
+          console.error(`[AudioManager] ${this.audioLoadingError}`, e);
+        }
       };
+
+      scanAudio.load();
     } catch (err) {
       this.scanningAudioLoaded = false;
       console.error('[AudioManager] Error probing doll scanning audio:', err);
@@ -156,21 +208,22 @@ class SoundManager {
   }
 
   private probeSplitStems() {
+    if (typeof window === 'undefined') return;
     try {
       const line1 = new Audio();
       const line2 = new Audio();
       line1.src = GAME_CONFIG.AUDIO.LINE_1_AUDIO_PATH;
       line2.src = GAME_CONFIG.AUDIO.LINE_2_AUDIO_PATH;
-      line1.preload = 'metadata';
-      line2.preload = 'metadata';
+      line1.preload = 'auto';
+      line2.preload = 'auto';
+      this.externalLine1Audio = line1;
+      this.externalLine2Audio = line2;
 
       let loaded1 = false;
       let loaded2 = false;
 
       const checkBoth = () => {
         if (loaded1 && loaded2) {
-          this.externalLine1Audio = line1;
-          this.externalLine2Audio = line2;
           this.externalStemsLoaded = true;
           this.applyPitchPreservation();
           this.updateAudioElementVolume();
@@ -178,14 +231,10 @@ class SoundManager {
         }
       };
 
-      line1.oncanplaythrough = () => {
-        loaded1 = true;
-        checkBoth();
-      };
-      line2.oncanplaythrough = () => {
-        loaded2 = true;
-        checkBoth();
-      };
+      line1.addEventListener('canplay', () => { loaded1 = true; checkBoth(); }, { once: true });
+      line2.addEventListener('canplay', () => { loaded2 = true; checkBoth(); }, { once: true });
+      line1.addEventListener('loadeddata', () => { loaded1 = true; checkBoth(); }, { once: true });
+      line2.addEventListener('loadeddata', () => { loaded2 = true; checkBoth(); }, { once: true });
 
       line1.onerror = (e) => {
         this.externalStemsLoaded = false;
@@ -205,6 +254,9 @@ class SoundManager {
           console.error(`[AudioManager] ${this.audioLoadingError}`, e);
         }
       };
+
+      line1.load();
+      line2.load();
     } catch (err) {
       this.externalStemsLoaded = false;
       console.error('[AudioManager] Error probing split stems:', err);
@@ -333,7 +385,8 @@ class SoundManager {
     this.applyPlaybackRate(GAME_CONFIG.AUDIO.TEMPO.LINE_1_RATE);
 
     // Option A: Play external single continuous audio file if available
-    if (this.externalAudioLoaded && this.externalAudio) {
+    if (this.externalAudio) {
+      this.isSingingPlaying = true;
       this.externalAudio.loop = false;
       this.externalAudio.currentTime = 0;
       this.applyPitchPreservation();
@@ -346,6 +399,7 @@ class SoundManager {
       this.externalAudio.play().then(() => {
         this.startExternalPhraseTracking();
       }).catch((err) => {
+        if (err.name === 'AbortError') return;
         console.warn('[AudioManager] External audio autoplay blocked or failed. Checking stems:', err);
         if (this.externalStemsLoaded && this.externalLine1Audio && this.externalLine2Audio) {
           this.startSplitStemsPlayback();
@@ -668,6 +722,7 @@ class SoundManager {
    * and clears phrase tracking, resetting rate back to 1.0x
    */
   public stopGreenLightMelody() {
+    this.isSingingPlaying = false;
     this.forcedPhrase2Rate = null;
     // 1. Clear dynamic tempo timers
     this.clearTempoTimers();
@@ -903,7 +958,7 @@ class SoundManager {
     // Scanning sound and singing chant must NEVER overlap
     this.stopGreenLightMelody();
 
-    if (this.scanningAudioLoaded && this.scanningAudio) {
+    if (this.scanningAudio) {
       try {
         this.scanningAudio.currentTime = 0;
         this.scanningAudio.loop = true;
@@ -911,6 +966,7 @@ class SoundManager {
         this.scanningAudio.play().then(() => {
           this.isScanningSoundPlaying = true;
         }).catch((err) => {
+          if (err.name === 'AbortError') return;
           console.warn('[AudioManager] Doll scanning audio play blocked or failed:', err);
           this.isScanningSoundPlaying = false;
         });
@@ -942,11 +998,11 @@ class SoundManager {
   }
 
   public hasSuppliedChantLoaded(): boolean {
-    return this.externalAudioLoaded || this.externalStemsLoaded;
+    return this.externalAudioLoaded || this.externalStemsLoaded || (this.externalAudio !== null && this.externalAudio.readyState >= 1);
   }
 
   public hasScanningAudioLoaded(): boolean {
-    return this.scanningAudioLoaded;
+    return this.scanningAudioLoaded || (this.scanningAudio !== null && this.scanningAudio.readyState >= 1);
   }
 
   /**

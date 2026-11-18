@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { multiplayerService } from '../../services/multiplayerService';
+import { soundManager } from '../../game-logic/audioManager';
 import { validateGuestName } from '../../utils/nameValidator';
 import {
   Users,
@@ -53,10 +54,12 @@ export const LobbyScreen: React.FC = () => {
   };
 
   const handleToggleReady = () => {
+    soundManager.unlockAudio();
     multiplayerService.setReady(!isReady);
   };
 
   const handleStartMatch = () => {
+    soundManager.unlockAudio();
     if (!canStart) return;
     setStarting(true);
     multiplayerService.startMatch();
@@ -74,19 +77,17 @@ export const LobbyScreen: React.FC = () => {
       {/* Top Bar: Room Code & Server Connection Status */}
       <header className="relative z-10 w-full max-w-5xl flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500/20 to-red-500/20 border border-neutral-700 flex items-center justify-center font-black text-xs text-neutral-200 shadow-[0_0_15px_rgba(239,68,68,0.2)]">
-            <span className="text-emerald-400">GL</span>
-            <span className="text-neutral-500">/</span>
-            <span className="text-red-400">RL</span>
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-500/20 to-emerald-500/20 border border-rose-500/30 flex items-center justify-center font-black text-xs text-rose-300 shadow-[0_0_15px_rgba(244,63,94,0.3)]">
+            <span className="text-sm font-black tracking-tighter">○△□</span>
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-wider text-neutral-100 flex items-center gap-2">
               GREEN LIGHT AND RED LIGHT
-              <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-400 font-mono">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-rose-950/60 border border-rose-600/40 text-rose-300 font-mono font-bold">
                 ROOM #{roomCode}
               </span>
             </h1>
-            <p className="text-xs text-neutral-400">Contestant Lobby &bull; All players synchronize here</p>
+            <p className="text-xs text-neutral-400">Contestant Assembly • Synchronize before trial starts</p>
           </div>
         </div>
 

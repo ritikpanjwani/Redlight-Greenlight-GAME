@@ -586,136 +586,205 @@ export const Player: React.FC = () => {
       {/* Dynamic Player Shadow Disk on Ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <circleGeometry args={[0.55, 24]} />
-        <meshBasicMaterial color="#000000" opacity={0.45} transparent />
+        <meshBasicMaterial color="#000000" opacity={0.42} transparent />
       </mesh>
+
+      {/* Elimination Blood Pool on Sand (Panel 8 Reference) */}
+      {gamePhase === 'PLAYER_ELIMINATED' && (
+        <group position={[0, 0.025, 0]}>
+          {/* Main irregular dark crimson blood pool */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.85, 28]} />
+            <meshBasicMaterial color="#7f1d1d" transparent opacity={0.88} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.2, 0, 0.15]}>
+            <circleGeometry args={[0.55, 20]} />
+            <meshBasicMaterial color="#991b1b" transparent opacity={0.75} />
+          </mesh>
+          {/* Blood droplet splatters */}
+          {[-0.6, 0.7, -0.4, 0.5].map((bx, i) => (
+            <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[bx, 0, (i % 2 === 0 ? 0.6 : -0.6)]}>
+              <circleGeometry args={[0.12, 12]} />
+              <meshBasicMaterial color="#7f1d1d" transparent opacity={0.75} />
+            </mesh>
+          ))}
+        </group>
+      )}
 
       {/* Rotating Body Wrapper */}
       <group ref={bodyRef}>
         {/* 1. Torso & Upper Body */}
         <group ref={torsoRef} position={[0, 1.05, 0]}>
-          {/* Main Contestant Tracksuit Jacket (Teal-Green) */}
+          {/* Authentic Contestant Tracksuit Jacket (Deep Teal-Green) */}
           <mesh castShadow receiveShadow>
             <boxGeometry args={[0.62, 0.65, 0.36]} />
-            <meshStandardMaterial color="#0d5c48" roughness={0.7} metalness={0.1} />
+            <meshStandardMaterial color="#115243" roughness={0.68} metalness={0.08} />
           </mesh>
 
           {/* White Center Zipper Stripe */}
           <mesh position={[0, 0, 0.185]}>
-            <planeGeometry args={[0.06, 0.64]} />
-            <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
-          </mesh>
-
-          {/* White Shoulder/Arm Trim Stripes */}
-          <mesh position={[-0.315, 0, 0]}>
-            <boxGeometry args={[0.02, 0.64, 0.1]} />
-            <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
-          </mesh>
-          <mesh position={[0.315, 0, 0]}>
-            <boxGeometry args={[0.02, 0.64, 0.1]} />
-            <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
-          </mesh>
-
-          {/* Front Contestant Number Badge */}
-          <mesh position={[0.15, 0.12, 0.186]}>
-            <planeGeometry args={[0.22, 0.14]} />
+            <planeGeometry args={[0.05, 0.64]} />
             <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+          </mesh>
+
+          {/* White Shoulder Trim Stripes */}
+          <mesh position={[-0.315, 0.05, 0]}>
+            <boxGeometry args={[0.02, 0.55, 0.12]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+          </mesh>
+          <mesh position={[0.315, 0.05, 0]}>
+            <boxGeometry args={[0.02, 0.55, 0.12]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+          </mesh>
+
+          {/* Front Contestant Number Badge (Left Chest) */}
+          <mesh position={[0.15, 0.12, 0.186]}>
+            <planeGeometry args={[0.20, 0.13]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.3} />
           </mesh>
           <Text
             position={[0.15, 0.12, 0.188]}
-            fontSize={0.08}
+            fontSize={0.075}
             color="#0f172a"
             anchorX="center"
             anchorY="middle"
+            letterSpacing={0.05}
           >
             {String(playerNumber).padStart(3, '0')}
           </Text>
 
-          {/* Back Contestant Number Badge */}
+          {/* Back Contestant Number Badge (Panel 5 Reference: Bold Black Numbers on White) */}
           <mesh position={[0, 0.1, -0.186]} rotation={[0, Math.PI, 0]}>
-            <planeGeometry args={[0.34, 0.22]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+            <planeGeometry args={[0.36, 0.24]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.3} />
           </mesh>
           <Text
             position={[0, 0.1, -0.188]}
             rotation={[0, Math.PI, 0]}
-            fontSize={0.13}
-            color="#0f172a"
+            fontSize={0.14}
+            color="#09090b"
             anchorX="center"
             anchorY="middle"
+            letterSpacing={0.08}
           >
             {String(playerNumber).padStart(3, '0')}
           </Text>
 
           {/* Neck Collar */}
           <mesh position={[0, 0.36, 0]} castShadow>
-            <cylinderGeometry args={[0.14, 0.16, 0.12, 12]} />
-            <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+            <cylinderGeometry args={[0.14, 0.16, 0.12, 14]} />
+            <meshStandardMaterial color="#eec8a3" roughness={0.55} />
           </mesh>
 
-          {/* Head & Hair */}
+          {/* Head & Natural Hair Style */}
           <group ref={headRef} position={[0, 0.54, 0]}>
+            {/* Natural Skin Head */}
             <mesh castShadow>
-              <sphereGeometry args={[0.22, 16, 16]} />
-              <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+              <sphereGeometry args={[0.22, 20, 20]} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.55} metalness={0.02} />
             </mesh>
+            {/* Sculpted Dark Hair with Natural Hairline */}
             <mesh position={[0, 0.08, -0.04]} castShadow>
-              <sphereGeometry args={[0.23, 16, 16]} />
-              <meshStandardMaterial color="#171717" roughness={0.8} />
+              <sphereGeometry args={[0.23, 20, 20]} />
+              <meshStandardMaterial color="#18181b" roughness={0.65} />
+            </mesh>
+            {/* Ear Contours (Left & Right) */}
+            <mesh position={[-0.22, -0.02, 0]} rotation={[0, 0, 0.2]}>
+              <sphereGeometry args={[0.05, 8, 8]} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.6} />
+            </mesh>
+            <mesh position={[0.22, -0.02, 0]} rotation={[0, 0, -0.2]}>
+              <sphereGeometry args={[0.05, 8, 8]} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.6} />
             </mesh>
           </group>
 
-          {/* Left Arm Hierarchy */}
+          {/* Left Arm with White Sleeve Stripe */}
           <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
             <mesh position={[0, -0.22, 0]} castShadow>
-              <capsuleGeometry args={[0.1, 0.35, 8, 8]} />
-              <meshStandardMaterial color="#0d5c48" roughness={0.7} />
+              <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
+              <meshStandardMaterial color="#115243" roughness={0.68} />
             </mesh>
+            {/* White Arm Stripe */}
+            <mesh position={[-0.09, -0.22, 0]}>
+              <planeGeometry args={[0.03, 0.4]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            </mesh>
+            {/* Hand */}
             <mesh position={[0, -0.46, 0]} castShadow>
-              <sphereGeometry args={[0.08, 8, 8]} />
-              <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+              <sphereGeometry args={[0.08, 10, 10]} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.55} />
             </mesh>
           </group>
 
-          {/* Right Arm Hierarchy */}
+          {/* Right Arm with White Sleeve Stripe */}
           <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
             <mesh position={[0, -0.22, 0]} castShadow>
-              <capsuleGeometry args={[0.1, 0.35, 8, 8]} />
-              <meshStandardMaterial color="#0d5c48" roughness={0.7} />
+              <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
+              <meshStandardMaterial color="#115243" roughness={0.68} />
             </mesh>
+            {/* White Arm Stripe */}
+            <mesh position={[0.09, -0.22, 0]}>
+              <planeGeometry args={[0.03, 0.4]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            </mesh>
+            {/* Hand */}
             <mesh position={[0, -0.46, 0]} castShadow>
-              <sphereGeometry args={[0.08, 8, 8]} />
-              <meshStandardMaterial color="#e0a97c" roughness={0.6} />
+              <sphereGeometry args={[0.08, 10, 10]} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.55} />
             </mesh>
           </group>
         </group>
 
-        {/* 2. Pelvis / Hips */}
+        {/* 2. Pelvis / Tracksuit Pants Hips */}
         <mesh position={[0, 0.72, 0]} castShadow>
           <boxGeometry args={[0.54, 0.22, 0.32]} />
-          <meshStandardMaterial color="#0b4839" roughness={0.7} />
+          <meshStandardMaterial color="#0d4639" roughness={0.7} />
         </mesh>
 
-        {/* 3. Left Leg Hierarchy */}
+        {/* 3. Left Leg with White Outer Stripe & White Canvas Shoes */}
         <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
           <mesh position={[0, -0.3, 0]} castShadow>
-            <cylinderGeometry args={[0.11, 0.09, 0.58, 10]} />
-            <meshStandardMaterial color="#0d5c48" roughness={0.7} />
+            <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
+            <meshStandardMaterial color="#115243" roughness={0.7} />
           </mesh>
+          {/* White Outer Leg Stripe */}
+          <mesh position={[-0.10, -0.3, 0]}>
+            <planeGeometry args={[0.03, 0.55]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+          </mesh>
+          {/* White Canvas Slip-On Shoe (Vans style) */}
           <mesh position={[0, -0.6, 0.06]} castShadow>
             <boxGeometry args={[0.14, 0.12, 0.3]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
+          </mesh>
+          {/* Dark Rubber Sole Trim */}
+          <mesh position={[0, -0.65, 0.06]}>
+            <boxGeometry args={[0.145, 0.02, 0.305]} />
+            <meshStandardMaterial color="#27272a" roughness={0.6} />
           </mesh>
         </group>
 
-        {/* 4. Right Leg Hierarchy */}
+        {/* 4. Right Leg with White Outer Stripe & White Canvas Shoes */}
         <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
           <mesh position={[0, -0.3, 0]} castShadow>
-            <cylinderGeometry args={[0.11, 0.09, 0.58, 10]} />
-            <meshStandardMaterial color="#0d5c48" roughness={0.7} />
+            <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
+            <meshStandardMaterial color="#115243" roughness={0.7} />
           </mesh>
+          {/* White Outer Leg Stripe */}
+          <mesh position={[0.10, -0.3, 0]}>
+            <planeGeometry args={[0.03, 0.55]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+          </mesh>
+          {/* White Canvas Slip-On Shoe */}
           <mesh position={[0, -0.6, 0.06]} castShadow>
             <boxGeometry args={[0.14, 0.12, 0.3]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
+          </mesh>
+          {/* Dark Rubber Sole Trim */}
+          <mesh position={[0, -0.65, 0.06]}>
+            <boxGeometry args={[0.145, 0.02, 0.305]} />
+            <meshStandardMaterial color="#27272a" roughness={0.6} />
           </mesh>
         </group>
       </group>

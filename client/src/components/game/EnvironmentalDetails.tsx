@@ -1,5 +1,6 @@
 import React, { useMemo, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { PinkGuard } from './PinkGuard';
 
 export const EnvironmentalDetails: React.FC = () => {
   // Watchtower corner coordinates (Extended arena corners and mid-field towers)
@@ -157,7 +158,53 @@ export const EnvironmentalDetails: React.FC = () => {
         </React.Fragment>
       ))}
 
-      {/* 3. Outer Environmental Foliage & Trees (Instanced rendering GRAPH-001: 288 individual meshes -> 4 instanced draw calls) */}
+      {/* 3. Pink Guard Sentries Stationed Around Arena (Panel 2, 8, 9 Reference) */}
+      {/* Sentries Flanking the Left Cottage */}
+      <PinkGuard position={[-12.8, 0, -110]} rotation={[0, 0.1, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[-10.2, 0, -110]} rotation={[0, -0.1, 0]} symbol="circle" hasRifle={true} />
+
+      {/* Sentries Flanking the Right Cottage */}
+      <PinkGuard position={[10.2, 0, -110]} rotation={[0, 0.1, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[12.8, 0, -110]} rotation={[0, -0.1, 0]} symbol="triangle" hasRifle={true} />
+
+      {/* Sentry Stationed Under the Digital Countdown Scoreboard (Panel 9 Reference) */}
+      <PinkGuard position={[16.2, 0, -95]} rotation={[0, -Math.PI / 2, 0]} symbol="square" hasRifle={true} />
+
+      {/* Wall Perimeter Sentries */}
+      <PinkGuard position={[-17.6, 0, -50]} rotation={[0, Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[17.6, 0, -50]} rotation={[0, -Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[-17.6, 0, 0]} rotation={[0, Math.PI / 2, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[17.6, 0, 0]} rotation={[0, -Math.PI / 2, 0]} symbol="triangle" hasRifle={true} />
+
+      {/* 4. Realistic Dry Grass Tufts Along Boundary Perimeter */}
+      {[-90, -70, -50, -30, -10, 10, 30].map((z) => (
+        <React.Fragment key={z}>
+          {/* West boundary dry grass cluster */}
+          <group position={[-17.2, 0, z]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+              <planeGeometry args={[1.2, 2.5]} />
+              <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.7} transparent />
+            </mesh>
+            <mesh position={[0, 0.35, 0]} rotation={[0, 0.3, 0]}>
+              <coneGeometry args={[0.3, 0.7, 5]} />
+              <meshStandardMaterial color="#ba8d38" roughness={0.9} />
+            </mesh>
+          </group>
+          {/* East boundary dry grass cluster */}
+          <group position={[17.2, 0, z]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+              <planeGeometry args={[1.2, 2.5]} />
+              <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.7} transparent />
+            </mesh>
+            <mesh position={[0, 0.35, 0]} rotation={[0, -0.3, 0]}>
+              <coneGeometry args={[0.3, 0.7, 5]} />
+              <meshStandardMaterial color="#ba8d38" roughness={0.9} />
+            </mesh>
+          </group>
+        </React.Fragment>
+      ))}
+
+      {/* 5. Outer Environmental Foliage & Trees (Instanced rendering GRAPH-001) */}
       <instancedMesh ref={trunkRef} args={[undefined, undefined, outsideTrees.length]}>
         <cylinderGeometry args={[0.35, 0.55, 5, 6]} />
         <meshStandardMaterial color="#3e2723" roughness={0.9} />

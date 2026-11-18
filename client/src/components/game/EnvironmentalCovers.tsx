@@ -1,36 +1,44 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
+import * as THREE from 'three';
 import { ENVIRONMENTAL_OBSTACLES, type ObstacleData } from '../../game-logic/coverSystem';
+import { createWoodPlankTexture, releaseWoodPlankTexture } from '../../utils/textures';
 
 interface ObstacleProps {
   data: ObstacleData;
+  woodTexture?: THREE.CanvasTexture;
 }
 
-const CrateObstacle: React.FC<ObstacleProps> = ({ data }) => {
+const CrateObstacle: React.FC<ObstacleProps> = ({ data, woodTexture }) => {
   const [w, h, d] = data.size;
   return (
     <group position={data.pos}>
-      {/* Main wooden crate block */}
+      {/* Main realistic wooden crate block */}
       <mesh castShadow receiveShadow>
         <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color="#8b5a2b" roughness={0.8} metalness={0.1} />
+        <meshStandardMaterial
+          map={woodTexture}
+          color="#9c6d3e"
+          roughness={0.85}
+          metalness={0.05}
+        />
       </mesh>
       {/* Wooden corner/edge trim reinforcements */}
       <mesh position={[0, 0, d * 0.505]} castShadow>
         <boxGeometry args={[w * 0.9, h * 0.9, 0.02]} />
-        <meshStandardMaterial color="#6b421a" roughness={0.9} />
+        <meshStandardMaterial color="#6b441f" roughness={0.9} />
       </mesh>
       <mesh position={[0, 0, -d * 0.505]} castShadow>
         <boxGeometry args={[w * 0.9, h * 0.9, 0.02]} />
-        <meshStandardMaterial color="#6b421a" roughness={0.9} />
+        <meshStandardMaterial color="#6b441f" roughness={0.9} />
       </mesh>
-      {/* Metal corner brackets */}
+      {/* Metal corner bracket straps */}
       <mesh position={[0, h * 0.48, 0]}>
         <boxGeometry args={[w * 1.01, h * 0.06, d * 1.01]} />
-        <meshStandardMaterial color="#2d3748" roughness={0.4} metalness={0.7} />
+        <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.7} />
       </mesh>
       <mesh position={[0, -h * 0.48, 0]}>
         <boxGeometry args={[w * 1.01, h * 0.06, d * 1.01]} />
-        <meshStandardMaterial color="#2d3748" roughness={0.4} metalness={0.7} />
+        <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.7} />
       </mesh>
     </group>
   );
@@ -150,13 +158,20 @@ const WallObstacle: React.FC<ObstacleProps> = ({ data }) => {
 
 export const EnvironmentalCovers: React.FC = () => {
   const obstacles = useMemo(() => ENVIRONMENTAL_OBSTACLES, []);
+  const woodTexture = useMemo(() => createWoodPlankTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      releaseWoodPlankTexture();
+    };
+  }, []);
 
   return (
     <group name="EnvironmentalCovers">
       {obstacles.map((obs) => {
         switch (obs.type) {
           case 'crate':
-            return <CrateObstacle key={obs.id} data={obs} />;
+            return <CrateObstacle key={obs.id} data={obs} woodTexture={woodTexture} />;
           case 'barrier':
             return <BarrierObstacle key={obs.id} data={obs} />;
           case 'container':
@@ -166,7 +181,7 @@ export const EnvironmentalCovers: React.FC = () => {
           case 'wall':
             return <WallObstacle key={obs.id} data={obs} />;
           default:
-            return <CrateObstacle key={obs.id} data={obs} />;
+            return <CrateObstacle key={obs.id} data={obs} woodTexture={woodTexture} />;
         }
       })}
     </group>

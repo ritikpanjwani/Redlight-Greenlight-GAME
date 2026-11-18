@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { multiplayerService } from '../../services/multiplayerService';
+import { soundManager } from '../../game-logic/audioManager';
 import { GAME_CONFIG } from '../../game-logic/gameConfig';
 import {
   Menu,
@@ -95,6 +96,7 @@ export const GameHUD: React.FC = () => {
   };
 
   const handleRestart = () => {
+    soundManager.unlockAudio();
     if (gameMode === 'multiplayer') {
       multiplayerService.requestRematch();
     } else {

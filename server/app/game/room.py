@@ -995,6 +995,7 @@ class GameRoom:
         self.active_interactions.clear()
         self.player_active_interaction.clear()
         self.player_grab_cooldowns.clear()
+        self.player_stumble_until.clear()
 
         for player in self.players.values():
             player.reset_for_lobby()
@@ -1122,6 +1123,12 @@ class GameRoom:
         self.detection_armed_time = 0.0
         self.surveillance_end_time = 0.0
 
+        # Refresh player timing & reset burst credits on phase entry to prevent silent leap hoarding
+        now = time.time()
+        for p in self.players.values():
+            p.last_update_server_time = now
+            p.burst_credit = 0.0
+
         # Randomize Phrase 2 playback rate among [0.75, 1.0, 1.25, 1.50, 1.75]
         # Exact measured syllables from supplied audio:
         # Phrase 1 ("Mugunghwa kkochi") is always 1.0x (2.08s base)
@@ -1160,6 +1167,11 @@ class GameRoom:
         now = time.time()
         self.red_light_turn_start = now
         self.detection_armed = False
+
+        # Refresh player timing & reset burst credits on phase entry
+        for p in self.players.values():
+            p.last_update_server_time = now
+            p.burst_credit = 0.0
 
         # Doll watches players for randomized duration strictly between 2.5 and 3.0 seconds (target average: 2.75s)
         watching_duration = random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS)
@@ -1229,6 +1241,10 @@ class GameRoom:
 
         self._background_tasks.clear()
         self.players.clear()
+        self.active_interactions.clear()
+        self.player_active_interaction.clear()
+        self.player_grab_cooldowns.clear()
+        self.player_stumble_until.clear()
 
     def cleanup(self):
         """Synchronously cancels outstanding background tasks (NET-002)."""
@@ -1250,3 +1266,7 @@ class GameRoom:
 
         self._background_tasks.clear()
         self.players.clear()
+        self.active_interactions.clear()
+        self.player_active_interaction.clear()
+        self.player_grab_cooldowns.clear()
+        self.player_stumble_until.clear()

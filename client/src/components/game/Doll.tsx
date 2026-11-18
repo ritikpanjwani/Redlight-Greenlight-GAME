@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 import { GAME_CONFIG, easeInOutCubic } from '../../game-logic/gameConfig';
+import { PinkGuard } from './PinkGuard';
 
 export const Doll: React.FC = () => {
   const gamePhase = useGameStore((state) => state.gamePhase);
@@ -16,7 +17,8 @@ export const Doll: React.FC = () => {
   const spotlightTargetRef = useRef<THREE.Object3D>(null);
   const leftEyeMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   const rightEyeMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
-  const reticleMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
+  const leftCheekRef = useRef<THREE.MeshBasicMaterial>(null);
+  const rightCheekRef = useRef<THREE.MeshBasicMaterial>(null);
 
   // Rotation animation state
   // 0 = Facing South (towards contestants)
@@ -49,40 +51,34 @@ export const Doll: React.FC = () => {
         const easedProgress = easeInOutCubic(turnProgress);
         currentDollRotation.current = Math.PI - easedProgress * Math.PI;
 
-        const eyeIntensity = THREE.MathUtils.lerp(0.3, 3.0, easedProgress);
+        const eyeIntensity = THREE.MathUtils.lerp(0.3, 3.5, easedProgress);
         if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
           leftEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
           rightEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
           leftEyeMaterialRef.current.color.set('#ef4444');
           rightEyeMaterialRef.current.color.set('#ef4444');
         }
-        if (reticleMaterialRef.current) {
-          reticleMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(0.2, 2.0, easedProgress);
-        }
         if (headRef.current) {
           headRef.current.rotation.y = 0;
           headRef.current.rotation.z = 0;
         }
         if (spotlightRef.current) {
-          spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 2.5, 6 * dt);
+          spotlightRef.current.intensity = THREE.MathUtils.lerp(spotlightRef.current.intensity, 3.0, 8 * dt);
         }
       } else if (elapsedSinceTurnStart < survEnd) {
         // Phase 2: Active surveillance window facing players (2.5–3.0s total)
         currentDollRotation.current = 0;
 
         if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
-          leftEyeMaterialRef.current.emissiveIntensity = 3.0;
-          rightEyeMaterialRef.current.emissiveIntensity = 3.0;
+          leftEyeMaterialRef.current.emissiveIntensity = 3.5;
+          rightEyeMaterialRef.current.emissiveIntensity = 3.5;
           leftEyeMaterialRef.current.color.set('#ef4444');
           rightEyeMaterialRef.current.color.set('#ef4444');
         }
-        if (reticleMaterialRef.current) {
-          reticleMaterialRef.current.emissiveIntensity = 2.0;
-        }
 
-        // Menacing alert micro-scan
+        // Menacing alert micro-scan side to side
         if (headRef.current) {
-          headRef.current.rotation.y = Math.sin(elapsed * 1.8) * 0.12;
+          headRef.current.rotation.y = Math.sin(elapsed * 2.2) * 0.12;
           headRef.current.rotation.z = 0;
         }
 
@@ -95,11 +91,11 @@ export const Doll: React.FC = () => {
             spotlightRef.current.color.set('#ef4444');
             spotlightRef.current.intensity = THREE.MathUtils.lerp(
               spotlightRef.current.intensity,
-              6.5,
+              7.0,
               12 * dt
             );
           } else {
-            const targetX = Math.sin(elapsed * 1.8) * 14;
+            const targetX = Math.sin(elapsed * 2.0) * 16;
             spotlightTargetRef.current.position.set(targetX, 0, 32);
             spotlightRef.current.target = spotlightTargetRef.current;
             spotlightRef.current.intensity = THREE.MathUtils.lerp(
@@ -107,7 +103,7 @@ export const Doll: React.FC = () => {
               4.5,
               8 * dt
             );
-            spotlightRef.current.color.set('#fef08a');
+            spotlightRef.current.color.set('#fffbeb');
           }
         }
       } else {
@@ -117,15 +113,12 @@ export const Doll: React.FC = () => {
         const easedAway = easeInOutCubic(awayProgress);
         currentDollRotation.current = easedAway * Math.PI;
 
-        const eyeIntensity = THREE.MathUtils.lerp(3.0, 0.3, easedAway);
+        const eyeIntensity = THREE.MathUtils.lerp(3.5, 0.2, easedAway);
         if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
           leftEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
           rightEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
-          leftEyeMaterialRef.current.color.set('#d97706');
-          rightEyeMaterialRef.current.color.set('#d97706');
-        }
-        if (reticleMaterialRef.current) {
-          reticleMaterialRef.current.emissiveIntensity = THREE.MathUtils.lerp(2.0, 0.2, easedAway);
+          leftEyeMaterialRef.current.color.set('#27272a');
+          rightEyeMaterialRef.current.color.set('#27272a');
         }
         if (headRef.current) {
           headRef.current.rotation.y = 0;
@@ -147,212 +140,388 @@ export const Doll: React.FC = () => {
         dollRotatorRef.current.rotation.y = Math.PI;
       }
 
-      // Singing / Humming natural animation when turned away (Green Light)
+      // Singing rhythmic natural head bob and sway when turned away (Green Light)
       if (headRef.current) {
-        headRef.current.rotation.y = Math.sin(elapsed * 2.2) * 0.08;
-        headRef.current.rotation.z = Math.sin(elapsed * 3.5) * 0.06;
+        headRef.current.rotation.y = Math.sin(elapsed * 2.4) * 0.10;
+        headRef.current.rotation.z = Math.sin(elapsed * 3.6) * 0.05;
       }
 
-      // Dimmed spotlight
+      // Dimmed spotlight during chant
       if (spotlightRef.current) {
         spotlightRef.current.intensity = THREE.MathUtils.lerp(
           spotlightRef.current.intensity,
-          0.4,
+          0.3,
           4 * dt
         );
       }
 
-      // Eye sensors dim to calm amber
+      // Eye sensors dim to natural dark eyes
       if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
-        leftEyeMaterialRef.current.emissiveIntensity = 0.3;
-        rightEyeMaterialRef.current.emissiveIntensity = 0.3;
-        leftEyeMaterialRef.current.color.set('#d97706');
-        rightEyeMaterialRef.current.color.set('#d97706');
-      }
-      if (reticleMaterialRef.current) {
-        reticleMaterialRef.current.emissiveIntensity = 0.2;
+        leftEyeMaterialRef.current.emissiveIntensity = 0.1;
+        rightEyeMaterialRef.current.emissiveIntensity = 0.1;
+        leftEyeMaterialRef.current.color.set('#18181b');
+        rightEyeMaterialRef.current.color.set('#18181b');
       }
     }
   });
 
   return (
     <group position={[0, 0, GAME_CONFIG.DOLL_Z]}>
-      {/* 1. Large Stylized Dead Ancient Tree Behind Doll */}
-      <group position={[0, 0, -3]}>
-        <mesh position={[0, 7, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[1.6, 2.8, 14, 10]} />
-          <meshStandardMaterial color="#2d251e" roughness={0.95} />
+      {/* 1. Large Realistic Gnarled Eerie Ancient Tree beside/behind the Doll (Panel 1, 2, 3 Reference) */}
+      <group position={[0.6, 0, -2.6]}>
+        {/* Base Trunk Roots gripping the sand */}
+        <mesh position={[0, 1.8, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[2.2, 3.4, 3.6, 12]} />
+          <meshStandardMaterial color="#2d2218" roughness={0.96} />
         </mesh>
-        <mesh position={[-3.5, 12, 0.5]} rotation={[0, 0, 0.7]} castShadow>
-          <cylinderGeometry args={[0.7, 1.2, 8, 8]} />
-          <meshStandardMaterial color="#241d18" roughness={0.95} />
+        {/* Main Gnarled Trunk */}
+        <mesh position={[0.2, 5.2, 0]} rotation={[0.08, 0.2, -0.05]} castShadow receiveShadow>
+          <cylinderGeometry args={[1.7, 2.2, 4.0, 12]} />
+          <meshStandardMaterial color="#271d15" roughness={0.96} />
         </mesh>
-        <mesh position={[3.5, 12.5, 0]} rotation={[0, 0, -0.65]} castShadow>
-          <cylinderGeometry args={[0.7, 1.2, 9, 8]} />
-          <meshStandardMaterial color="#241d18" roughness={0.95} />
+        {/* Mid Trunk Twist */}
+        <mesh position={[0.4, 8.8, -0.1]} rotation={[-0.1, -0.15, 0.1]} castShadow receiveShadow>
+          <cylinderGeometry args={[1.3, 1.7, 4.2, 10]} />
+          <meshStandardMaterial color="#241a12" roughness={0.96} />
         </mesh>
-        <mesh position={[0, 16, -1]} rotation={[0.4, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.5, 0.9, 7, 8]} />
-          <meshStandardMaterial color="#1e1814" roughness={0.95} />
+        {/* Upper Trunk Bough Fork */}
+        <mesh position={[0.6, 12.2, -0.2]} castShadow receiveShadow>
+          <cylinderGeometry args={[1.0, 1.3, 3.6, 10]} />
+          <meshStandardMaterial color="#20160f" roughness={0.96} />
         </mesh>
-        <mesh position={[-6, 14, 1]} rotation={[0, 0.5, 0.9]} castShadow>
-          <cylinderGeometry args={[0.3, 0.6, 6, 6]} />
-          <meshStandardMaterial color="#1e1814" roughness={0.95} />
+
+        {/* Primary Spreading Bare Branches reaching high across the sky */}
+        {/* Major Left Spreading Bough */}
+        <mesh position={[-3.2, 12.5, 0.4]} rotation={[0.2, 0.3, 0.75]} castShadow>
+          <cylinderGeometry args={[0.6, 1.0, 7.5, 8]} />
+          <meshStandardMaterial color="#221811" roughness={0.95} />
         </mesh>
-        <mesh position={[6, 14, 0.5]} rotation={[0, -0.4, -0.8]} castShadow>
-          <cylinderGeometry args={[0.3, 0.6, 6, 6]} />
-          <meshStandardMaterial color="#1e1814" roughness={0.95} />
+        <mesh position={[-6.2, 15.2, 0.8]} rotation={[0.1, 0.4, 1.05]} castShadow>
+          <cylinderGeometry args={[0.35, 0.6, 5.5, 6]} />
+          <meshStandardMaterial color="#1e150f" roughness={0.95} />
+        </mesh>
+
+        {/* Major Right Spreading Bough */}
+        <mesh position={[3.6, 13.0, -0.2]} rotation={[-0.1, -0.2, -0.72]} castShadow>
+          <cylinderGeometry args={[0.6, 1.0, 8.0, 8]} />
+          <meshStandardMaterial color="#221811" roughness={0.95} />
+        </mesh>
+        <mesh position={[6.8, 15.8, -0.4]} rotation={[-0.15, -0.3, -0.98]} castShadow>
+          <cylinderGeometry args={[0.35, 0.6, 6.0, 6]} />
+          <meshStandardMaterial color="#1e150f" roughness={0.95} />
+        </mesh>
+
+        {/* High Center Spreading Branches */}
+        <mesh position={[0.8, 15.6, -1.0]} rotation={[0.45, 0.1, 0.15]} castShadow>
+          <cylinderGeometry args={[0.45, 0.8, 5.8, 8]} />
+          <meshStandardMaterial color="#1c130d" roughness={0.95} />
+        </mesh>
+        <mesh position={[1.4, 18.8, -1.8]} rotation={[0.65, 0.2, -0.2]} castShadow>
+          <cylinderGeometry args={[0.25, 0.45, 4.5, 6]} />
+          <meshStandardMaterial color="#19110b" roughness={0.95} />
+        </mesh>
+
+        {/* Additional Eerie Crown Branches (Panel 2 Silhouette) */}
+        <mesh position={[-4.0, 16.5, -0.5]} rotation={[0.5, 0.1, 0.5]} castShadow>
+          <cylinderGeometry args={[0.2, 0.4, 4.2, 6]} />
+          <meshStandardMaterial color="#1c130d" roughness={0.95} />
+        </mesh>
+        <mesh position={[4.5, 17.2, 0.6]} rotation={[-0.3, -0.2, -0.6]} castShadow>
+          <cylinderGeometry args={[0.2, 0.4, 4.2, 6]} />
+          <meshStandardMaterial color="#1c130d" roughness={0.95} />
         </mesh>
       </group>
 
-      {/* 2. Elevated Octagonal Stone Pedestal */}
-      <mesh position={[0, 0.6, 0]} receiveShadow castShadow>
-        <cylinderGeometry args={[3.2, 3.6, 1.2, 8]} />
-        <meshStandardMaterial color="#334155" roughness={0.8} metalness={0.2} />
+      {/* 2. Elevated Stone Pedestal Platform in the Sand */}
+      <mesh position={[0, 0.35, 0]} receiveShadow castShadow>
+        <cylinderGeometry args={[2.8, 3.2, 0.7, 16]} />
+        <meshStandardMaterial color="#475569" roughness={0.8} metalness={0.1} />
       </mesh>
-      <mesh position={[0, 1.25, 0]} receiveShadow>
-        <cylinderGeometry args={[2.9, 2.9, 0.1, 8]} />
-        <meshStandardMaterial color="#b45309" roughness={0.4} metalness={0.7} />
+      <mesh position={[0, 0.75, 0]} receiveShadow>
+        <cylinderGeometry args={[2.5, 2.5, 0.1, 16]} />
+        <meshStandardMaterial color="#334155" roughness={0.6} />
       </mesh>
 
-      {/* 3. The Surveillance Automaton Doll (Smoothly Rotates around Y) */}
-      <group ref={dollRotatorRef} position={[0, 1.3, 0]} rotation={[0, Math.PI, 0]}>
-        {/* Doll Base / Lower Boots */}
-        <mesh position={[-0.55, 0.6, 0]} castShadow>
-          <cylinderGeometry args={[0.3, 0.35, 1.2, 12]} />
-          <meshStandardMaterial color="#1e1b18" roughness={0.6} />
+      {/* 3. The Giant Animatronic Schoolgirl Doll Young-hee (Panel 1, 3, 7 Reference) */}
+      <group ref={dollRotatorRef} position={[0, 0.8, 0]} rotation={[0, Math.PI, 0]}>
+        {/* Glossy Black Mary-Jane Strap Shoes */}
+        <group position={[-0.55, 0, 0]}>
+          <mesh position={[0, 0.18, 0.08]} castShadow>
+            <boxGeometry args={[0.38, 0.24, 0.62]} />
+            <meshStandardMaterial color="#09090b" roughness={0.25} metalness={0.1} />
+          </mesh>
+          {/* Mary-Jane Buckle Strap */}
+          <mesh position={[0, 0.31, 0.05]}>
+            <boxGeometry args={[0.39, 0.06, 0.12]} />
+            <meshStandardMaterial color="#18181b" roughness={0.3} />
+          </mesh>
+        </group>
+        <group position={[0.55, 0, 0]}>
+          <mesh position={[0, 0.18, 0.08]} castShadow>
+            <boxGeometry args={[0.38, 0.24, 0.62]} />
+            <meshStandardMaterial color="#09090b" roughness={0.25} metalness={0.1} />
+          </mesh>
+          <mesh position={[0, 0.31, 0.05]}>
+            <boxGeometry args={[0.39, 0.06, 0.12]} />
+            <meshStandardMaterial color="#18181b" roughness={0.3} />
+          </mesh>
+        </group>
+
+        {/* White Knee-High Socks */}
+        <mesh position={[-0.55, 0.85, 0]} castShadow>
+          <cylinderGeometry args={[0.26, 0.25, 1.2, 16]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.6} />
         </mesh>
-        <mesh position={[0.55, 0.6, 0]} castShadow>
-          <cylinderGeometry args={[0.3, 0.35, 1.2, 12]} />
-          <meshStandardMaterial color="#1e1b18" roughness={0.6} />
+        <mesh position={[0.55, 0.85, 0]} castShadow>
+          <cylinderGeometry args={[0.26, 0.25, 1.2, 16]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.6} />
         </mesh>
 
-        {/* Legs / Stockings */}
+        {/* Exposed Porcelain Knees & Lower Thighs */}
         <mesh position={[-0.55, 1.6, 0]} castShadow>
-          <cylinderGeometry args={[0.26, 0.28, 1.0, 12]} />
-          <meshStandardMaterial color="#e2e8f0" roughness={0.5} />
+          <cylinderGeometry args={[0.28, 0.27, 0.65, 16]} />
+          <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
         </mesh>
         <mesh position={[0.55, 1.6, 0]} castShadow>
-          <cylinderGeometry args={[0.26, 0.28, 1.0, 12]} />
-          <meshStandardMaterial color="#e2e8f0" roughness={0.5} />
+          <cylinderGeometry args={[0.28, 0.27, 0.65, 16]} />
+          <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
         </mesh>
 
-        {/* Stylized Crimson & Gold Automaton Dress / Chassis */}
-        <mesh position={[0, 2.6, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.7, 1.6, 1.6, 16]} />
-          <meshStandardMaterial color="#b91c1c" roughness={0.5} metalness={0.3} />
+        {/* Vibrant Orange Pinafore Skirt (Pleated / Flared A-line) */}
+        <mesh position={[0, 2.65, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.85, 1.85, 1.8, 20]} />
+          <meshStandardMaterial color="#ea580c" roughness={0.65} metalness={0.05} />
         </mesh>
 
-        {/* Dress Trim */}
-        <mesh position={[0, 1.85, 0]}>
-          <cylinderGeometry args={[1.62, 1.62, 0.1, 16]} />
-          <meshStandardMaterial color="#f59e0b" roughness={0.3} metalness={0.8} />
+        {/* Orange Pinafore Waistband */}
+        <mesh position={[0, 3.48, 0]}>
+          <cylinderGeometry args={[0.88, 0.88, 0.16, 20]} />
+          <meshStandardMaterial color="#c2410c" roughness={0.6} />
         </mesh>
 
-        {/* Upper Torso / Brass Armor */}
-        <mesh position={[0, 3.8, 0]} castShadow>
-          <cylinderGeometry args={[0.65, 0.7, 1.0, 16]} />
-          <meshStandardMaterial color="#78350f" roughness={0.4} metalness={0.6} />
+        {/* Warm Yellow Polo Shirt (Under Pinafore) */}
+        <mesh position={[0, 3.95, 0]} castShadow>
+          <cylinderGeometry args={[0.78, 0.84, 1.0, 18]} />
+          <meshStandardMaterial color="#facc15" roughness={0.6} />
         </mesh>
 
-        {/* Chest Optical Reactor Core */}
-        <mesh position={[0, 3.85, 0.68]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.22, 0.22, 0.1, 16]} />
-          <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.8} />
+        {/* Orange Pinafore Front Square Bib */}
+        <mesh position={[0, 3.95, 0.72]} castShadow>
+          <boxGeometry args={[1.05, 0.85, 0.1]} />
+          <meshStandardMaterial color="#ea580c" roughness={0.65} />
         </mesh>
 
-        {/* Left Arm */}
-        <group position={[-0.95, 3.8, 0]}>
-          <mesh position={[0, -0.7, 0]} rotation={[0, 0, -0.15]} castShadow>
-            <cylinderGeometry args={[0.18, 0.15, 1.4, 12]} />
-            <meshStandardMaterial color="#78350f" roughness={0.4} metalness={0.6} />
+        {/* Pinafore Shoulder Straps over the Yellow Shirt */}
+        <mesh position={[-0.38, 4.1, 0.1]} rotation={[0.15, 0, 0]} castShadow>
+          <boxGeometry args={[0.24, 0.95, 0.82]} />
+          <meshStandardMaterial color="#ea580c" roughness={0.65} />
+        </mesh>
+        <mesh position={[0.38, 4.1, 0.1]} rotation={[0.15, 0, 0]} castShadow>
+          <boxGeometry args={[0.24, 0.95, 0.82]} />
+          <meshStandardMaterial color="#ea580c" roughness={0.65} />
+        </mesh>
+
+        {/* White Rounded Peter-Pan Collar on Yellow Shirt */}
+        <mesh position={[-0.24, 4.45, 0.25]} rotation={[0.2, 0, -0.3]}>
+          <boxGeometry args={[0.38, 0.08, 0.32]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.4} />
+        </mesh>
+        <mesh position={[0.24, 4.45, 0.25]} rotation={[0.2, 0, 0.3]}>
+          <boxGeometry args={[0.38, 0.08, 0.32]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.4} />
+        </mesh>
+
+        {/* Yellow Short Sleeves */}
+        <mesh position={[-0.92, 4.05, 0]} rotation={[0, 0, -0.25]} castShadow>
+          <cylinderGeometry args={[0.26, 0.24, 0.65, 14]} />
+          <meshStandardMaterial color="#facc15" roughness={0.6} />
+        </mesh>
+        <mesh position={[0.92, 4.05, 0]} rotation={[0, 0, 0.25]} castShadow>
+          <cylinderGeometry args={[0.26, 0.24, 0.65, 14]} />
+          <meshStandardMaterial color="#facc15" roughness={0.6} />
+        </mesh>
+
+        {/* Animatronic Mannequin Ball Joints on Arms (Iconic Show Detail - Panel 1 & 3) */}
+        {/* Left Arm with Exposed Ball Joints */}
+        <group position={[-1.05, 3.6, 0]}>
+          {/* Upper Arm Porcelain Cylinder */}
+          <mesh position={[0, -0.35, 0]} castShadow>
+            <cylinderGeometry args={[0.17, 0.16, 0.7, 12]} />
+            <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
           </mesh>
-          <mesh position={[-0.1, -1.5, 0]} castShadow>
-            <sphereGeometry args={[0.2, 12, 12]} />
-            <meshStandardMaterial color="#e2e8f0" roughness={0.3} />
+          {/* Elbow Ball Joint */}
+          <mesh position={[0, -0.75, 0]} castShadow>
+            <sphereGeometry args={[0.18, 14, 14]} />
+            <meshStandardMaterial color="#eddcd2" roughness={0.3} metalness={0.1} />
+          </mesh>
+          {/* Forearm Porcelain Cylinder */}
+          <mesh position={[0, -1.15, 0]} castShadow>
+            <cylinderGeometry args={[0.15, 0.14, 0.7, 12]} />
+            <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
+          </mesh>
+          {/* Wrist Ball Joint */}
+          <mesh position={[0, -1.55, 0]} castShadow>
+            <sphereGeometry args={[0.14, 12, 12]} />
+            <meshStandardMaterial color="#eddcd2" roughness={0.3} />
+          </mesh>
+          {/* Porcelain Hand with Sculpted Fingers */}
+          <mesh position={[0, -1.75, 0.04]} castShadow>
+            <boxGeometry args={[0.18, 0.28, 0.12]} />
+            <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
           </mesh>
         </group>
 
-        {/* Right Arm */}
-        <group position={[0.95, 3.8, 0]}>
-          <mesh position={[0, -0.7, 0]} rotation={[0, 0, 0.15]} castShadow>
-            <cylinderGeometry args={[0.18, 0.15, 1.4, 12]} />
-            <meshStandardMaterial color="#78350f" roughness={0.4} metalness={0.6} />
+        {/* Right Arm with Exposed Ball Joints */}
+        <group position={[1.05, 3.6, 0]}>
+          <mesh position={[0, -0.35, 0]} castShadow>
+            <cylinderGeometry args={[0.17, 0.16, 0.7, 12]} />
+            <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
           </mesh>
-          <mesh position={[0.1, -1.5, 0]} castShadow>
-            <sphereGeometry args={[0.2, 12, 12]} />
-            <meshStandardMaterial color="#e2e8f0" roughness={0.3} />
+          <mesh position={[0, -0.75, 0]} castShadow>
+            <sphereGeometry args={[0.18, 14, 14]} />
+            <meshStandardMaterial color="#eddcd2" roughness={0.3} metalness={0.1} />
+          </mesh>
+          <mesh position={[0, -1.15, 0]} castShadow>
+            <cylinderGeometry args={[0.15, 0.14, 0.7, 12]} />
+            <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
+          </mesh>
+          <mesh position={[0, -1.55, 0]} castShadow>
+            <sphereGeometry args={[0.14, 12, 12]} />
+            <meshStandardMaterial color="#eddcd2" roughness={0.3} />
+          </mesh>
+          <mesh position={[0, -1.75, 0.04]} castShadow>
+            <boxGeometry args={[0.18, 0.28, 0.12]} />
+            <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
           </mesh>
         </group>
 
-        {/* Neck Column */}
-        <mesh position={[0, 4.45, 0]} castShadow>
-          <cylinderGeometry args={[0.25, 0.28, 0.5, 12]} />
-          <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
+        {/* Neck */}
+        <mesh position={[0, 4.6, 0]} castShadow>
+          <cylinderGeometry args={[0.26, 0.28, 0.45, 16]} />
+          <meshStandardMaterial color="#fbe8d7" roughness={0.4} />
         </mesh>
 
-        {/* 4. Articulated Surveillance Head */}
-        <group ref={headRef} position={[0, 5.2, 0]}>
+        {/* 4. Realistic Korean Schoolgirl Porcelain Head Young-hee (Panel 1, 3, 7 Reference) */}
+        <group ref={headRef} position={[0, 5.35, 0]}>
+          {/* Pale Porcelain Head with Chubby Doll Cheeks */}
           <mesh castShadow>
-            <sphereGeometry args={[0.7, 24, 24]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.25} metalness={0.1} />
+            <sphereGeometry args={[0.78, 28, 28]} />
+            <meshStandardMaterial color="#fbe8d7" roughness={0.35} metalness={0.05} />
           </mesh>
 
-          <mesh position={[0, 0.25, -0.1]} castShadow>
-            <sphereGeometry args={[0.74, 20, 20]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.4} metalness={0.2} />
+          {/* Rosy Pink Cheek Blush (Left & Right) */}
+          <mesh position={[-0.42, -0.05, 0.65]} rotation={[0, -0.35, 0]}>
+            <circleGeometry args={[0.16, 16]} />
+            <meshBasicMaterial ref={leftCheekRef} color="#fb7185" transparent opacity={0.6} />
+          </mesh>
+          <mesh position={[0.42, -0.05, 0.65]} rotation={[0, 0.35, 0]}>
+            <circleGeometry args={[0.16, 16]} />
+            <meshBasicMaterial ref={rightCheekRef} color="#fb7185" transparent opacity={0.6} />
           </mesh>
 
-          {/* Left Surveillance Sensor Eye */}
-          <mesh position={[-0.24, 0.08, 0.62]}>
-            <sphereGeometry args={[0.12, 16, 16]} />
-            <meshStandardMaterial
-              ref={leftEyeMaterialRef}
-              color="#dc2626"
-              emissive="#ef4444"
-              emissiveIntensity={1.5}
-              roughness={0.2}
-            />
+          {/* Petite Doll Lips */}
+          <mesh position={[0, -0.22, 0.74]}>
+            <boxGeometry args={[0.18, 0.07, 0.05]} />
+            <meshStandardMaterial color="#e11d48" roughness={0.3} />
           </mesh>
 
-          {/* Right Surveillance Sensor Eye */}
-          <mesh position={[0.24, 0.08, 0.62]}>
-            <sphereGeometry args={[0.12, 16, 16]} />
-            <meshStandardMaterial
-              ref={rightEyeMaterialRef}
-              color="#dc2626"
-              emissive="#ef4444"
-              emissiveIntensity={1.5}
-              roughness={0.2}
-            />
+          {/* Neat Straight Black Fringe / Bangs across Forehead */}
+          <mesh position={[0, 0.38, 0.58]} rotation={[-0.15, 0, 0]} castShadow>
+            <boxGeometry args={[1.05, 0.42, 0.35]} />
+            <meshStandardMaterial color="#171717" roughness={0.5} />
+          </mesh>
+          {/* Black Hair Back Skull Cap */}
+          <mesh position={[0, 0.12, -0.15]} castShadow>
+            <sphereGeometry args={[0.82, 24, 24]} />
+            <meshStandardMaterial color="#171717" roughness={0.5} />
           </mesh>
 
-          {/* Forehead Targeting Reticle */}
-          <mesh position={[0, 0.42, 0.63]}>
-            <circleGeometry args={[0.07, 16]} />
-            <meshStandardMaterial
-              ref={reticleMaterialRef}
-              color="#fbbf24"
-              emissive="#fbbf24"
-              emissiveIntensity={1.0}
-            />
-          </mesh>
+          {/* Left Side Ponytail / Pigtail with Purple Bobble Scrunchie (Panel 1 & 7 Reference) */}
+          <group position={[-0.78, 0.1, -0.15]}>
+            {/* Purple Scrunchie Bobble */}
+            <mesh rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[0.14, 0.06, 12, 18]} />
+              <meshStandardMaterial color="#9333ea" roughness={0.4} />
+            </mesh>
+            {/* Tapering Black Hair Ponytail */}
+            <mesh position={[-0.15, -0.65, 0]} rotation={[0, 0, 0.22]} castShadow>
+              <coneGeometry args={[0.22, 1.25, 14]} />
+              <meshStandardMaterial color="#171717" roughness={0.5} />
+            </mesh>
+          </group>
+
+          {/* Right Side Ponytail / Pigtail with Purple Bobble Scrunchie (Panel 1 & 7 Reference) */}
+          <group position={[0.78, 0.1, -0.15]}>
+            <mesh rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[0.14, 0.06, 12, 18]} />
+              <meshStandardMaterial color="#9333ea" roughness={0.4} />
+            </mesh>
+            <mesh position={[0.15, -0.65, 0]} rotation={[0, 0, -0.22]} castShadow>
+              <coneGeometry args={[0.22, 1.25, 14]} />
+              <meshStandardMaterial color="#171717" roughness={0.5} />
+            </mesh>
+          </group>
+
+          {/* Almond-Shaped Surveillance Camera Eyes */}
+          {/* Left Eye: Almond Base + Camera Scanner Iris */}
+          <group position={[-0.26, 0.08, 0.70]}>
+            <mesh>
+              <sphereGeometry args={[0.13, 16, 16]} />
+              <meshStandardMaterial
+                ref={leftEyeMaterialRef}
+                color="#18181b"
+                emissive="#ef4444"
+                emissiveIntensity={0.2}
+                roughness={0.15}
+              />
+            </mesh>
+            {/* Catchlight highlight */}
+            <mesh position={[-0.03, 0.04, 0.12]}>
+              <circleGeometry args={[0.025, 8]} />
+              <meshBasicMaterial color="#ffffff" />
+            </mesh>
+          </group>
+
+          {/* Right Eye: Almond Base + Camera Scanner Iris */}
+          <group position={[0.26, 0.08, 0.70]}>
+            <mesh>
+              <sphereGeometry args={[0.13, 16, 16]} />
+              <meshStandardMaterial
+                ref={rightEyeMaterialRef}
+                color="#18181b"
+                emissive="#ef4444"
+                emissiveIntensity={0.2}
+                roughness={0.15}
+              />
+            </mesh>
+            <mesh position={[-0.03, 0.04, 0.12]}>
+              <circleGeometry args={[0.025, 8]} />
+              <meshBasicMaterial color="#ffffff" />
+            </mesh>
+          </group>
         </group>
       </group>
 
-      {/* 5. Overhead Scanning Spotlight */}
+      {/* 5. Pink Uniform Guards Stationed beside Doll and Tree (Panel 2, 3, 7 Reference) */}
+      {/* Left Pink Guard (Circle Mask) */}
+      <PinkGuard position={[-3.2, 0, 0.4]} rotation={[0, 0.12, 0]} symbol="circle" hasRifle={true} />
+      {/* Right Pink Guard (Triangle Mask) */}
+      <PinkGuard position={[3.2, 0, 0.4]} rotation={[0, -0.12, 0]} symbol="triangle" hasRifle={true} />
+
+      {/* 6. Overhead Surveillance Scanning Spotlight */}
       <object3D ref={spotlightTargetRef} position={[0, 0, 75]} />
       <spotLight
         ref={spotlightRef}
         position={[0, 11, 4]}
         intensity={2.2}
-        color="#fef08a"
-        angle={0.36}
+        color="#fffbeb"
+        angle={0.38}
         penumbra={0.65}
-        distance={175}
+        distance={180}
         castShadow
         shadow-bias={-0.001}
       />
     </group>
   );
 };
+

@@ -202,3 +202,45 @@ async def test_phys_001_jitter_burst_absorption_and_sustained_speed_hack():
     assert 0.50 <= actual_disp <= 0.56
     assert actual_disp < 0.70
 
+
+@pytest.mark.anyio
+async def test_phase_transition_anti_cheat_burst_prevention():
+    """Anti-cheat: Packet silence across phase boundaries cannot hoard elapsed time allowance."""
+    room = GameRoom(room_code="BURST01", host_id="p_hoarder")
+    player = room.add_player("p_hoarder", "BurstHoarder", None)
+    room.status = RoomStatus.IN_PROGRESS
+    player.status = PlayerStatus.ALIVE
+
+    # Simulate player at Z=20.0 during Red Light, remaining completely silent for 3.5 seconds
+    player.position = [0.0, 0.0, 20.0]
+    player.last_update_server_time = time.time() - 3.5
+    player.burst_credit = 1.6
+
+    # Phase transitions from Red Light to Green Light
+    await room._transition_to_green_light()
+
+    # Verify that phase transition refreshed last_update_server_time and cleared burst credit
+    assert player.burst_credit == 0.0
+    assert abs(player.last_update_server_time - time.time()) < 0.1
+
+    # Now player attempts to claim 8 meters of movement in a single packet 50ms after Green Light begins
+    player.last_transform_server_time = 0.0
+    player.last_update_server_time = time.time() - 0.05
+
+    await room.handle_player_transform(
+        player.id,
+        PlayerTransformPayload(
+            position=(0.0, 0.0, 12.0),  # 8.0m leap forward
+            rotation=3.14,
+            speed=10.0,
+            is_moving=True,
+            sequence=1,
+        ),
+    )
+
+    # Allowable movement for 50ms at max sprint is ~0.54m (not 8m!)
+    disp = 20.0 - player.position[2]
+    assert disp < 1.0
+    assert player.position[2] > 19.0
+
+

@@ -3,6 +3,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { checkServerHealth } from '../../services/api';
 import { socketClient } from '../../services/socket';
 import { gameEngine } from '../../game-logic/gameEngine';
+import { soundManager } from '../../game-logic/audioManager';
 import { validateGuestName, generateSuggestedGuestName } from '../../utils/nameValidator';
 import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, ShieldAlert, Users, Award, Dices, User } from 'lucide-react';
 
@@ -80,6 +81,7 @@ export const LandingScreen: React.FC = () => {
   };
 
   const handleStartGame = () => {
+    soundManager.unlockAudio();
     if (!ensureValidName()) return;
     useGameStore.getState().setGameMode('singleplayer');
     setScreen('playing');
@@ -87,11 +89,13 @@ export const LandingScreen: React.FC = () => {
   };
 
   const handleOpenCreateRoom = () => {
+    soundManager.unlockAudio();
     if (!ensureValidName()) return;
     setActiveModal('createRoom');
   };
 
   const handleOpenJoinRoom = () => {
+    soundManager.unlockAudio();
     if (!ensureValidName()) return;
     setActiveModal('joinRoom');
   };
@@ -150,10 +154,11 @@ export const LandingScreen: React.FC = () => {
 
       {/* Hero & Center Menu */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 max-w-4xl mx-auto w-full text-center">
-        {/* Warning Badge */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-red-500/40 bg-red-950/40 text-red-400 text-xs font-mono tracking-widest uppercase mb-4 animate-pulse">
-          <ShieldAlert className="w-3.5 h-3.5" />
-          <span>High Stakes Survival Arena</span>
+        {/* Squid Game Iconic Symbols & Trial Badge */}
+        <div className="inline-flex items-center gap-3 px-4 py-1.5 rounded-full border border-rose-500/40 bg-neutral-900/80 text-rose-400 text-xs font-mono tracking-widest uppercase mb-4 shadow-[0_0_20px_rgba(244,63,94,0.25)]">
+          <span className="text-base text-rose-400 tracking-widest font-black">○ △ □</span>
+          <span className="text-neutral-500">|</span>
+          <span className="text-neutral-300 font-semibold">TRIAL 01 • PLAYGROUND SURVIVAL</span>
         </div>
 
         {/* Main Title */}
