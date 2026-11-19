@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
 
 interface PinkGuardProps {
   position: [number, number, number];
@@ -15,6 +17,26 @@ export const PinkGuard: React.FC<PinkGuardProps> = ({
   hasRifle = true,
   scale = 1.0,
 }) => {
+  const torsoRef = useRef<THREE.Group>(null);
+  const headRef = useRef<THREE.Group>(null);
+
+  // Subtle military attention idle breathing with spatial phase offset
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime() + (position[0] * 1.2 + position[2] * 0.7);
+    if (torsoRef.current) {
+      torsoRef.current.position.y = 1.58 + Math.sin(t * 2.0) * 0.006;
+      torsoRef.current.scale.set(
+        1.0 + Math.sin(t * 2.0) * 0.008,
+        1.0,
+        1.0 + Math.sin(t * 2.0) * 0.008
+      );
+    }
+    if (headRef.current) {
+      // Extremely subtle helmet surveillance scan
+      headRef.current.rotation.y = Math.sin(t * 0.35) * 0.04;
+    }
+  });
+
   return (
     <group position={position} rotation={rotation} scale={scale}>
       {/* Dynamic Ground Shadow Disk */}
@@ -69,25 +91,27 @@ export const PinkGuard: React.FC<PinkGuardProps> = ({
       </mesh>
 
       {/* 5. Torso (Pink/Red Hooded Jumpsuit with Center Zipper) */}
-      <mesh position={[0, 1.58, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.62, 0.62, 0.38]} />
-        <meshStandardMaterial color="#e11d48" roughness={0.65} />
-      </mesh>
-      {/* Center Black Zipper Line */}
-      <mesh position={[0, 1.58, 0.192]}>
-        <planeGeometry args={[0.04, 0.6]} />
-        <meshStandardMaterial color="#18181b" roughness={0.5} />
-      </mesh>
+      <group ref={torsoRef}>
+        <mesh position={[0, 1.58, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.62, 0.62, 0.38]} />
+          <meshStandardMaterial color="#e11d48" roughness={0.65} />
+        </mesh>
+        {/* Center Black Zipper Line */}
+        <mesh position={[0, 1.58, 0.192]}>
+          <planeGeometry args={[0.04, 0.6]} />
+          <meshStandardMaterial color="#18181b" roughness={0.5} />
+        </mesh>
 
-      {/* Tactical Cross Harness Straps */}
-      <mesh position={[0, 1.62, 0.193]} rotation={[0, 0, 0.45]}>
-        <planeGeometry args={[0.08, 0.65]} />
-        <meshStandardMaterial color="#09090b" roughness={0.4} />
-      </mesh>
-      <mesh position={[0, 1.62, 0.193]} rotation={[0, 0, -0.45]}>
-        <planeGeometry args={[0.08, 0.65]} />
-        <meshStandardMaterial color="#09090b" roughness={0.4} />
-      </mesh>
+        {/* Tactical Cross Harness Straps */}
+        <mesh position={[0, 1.62, 0.193]} rotation={[0, 0, 0.45]}>
+          <planeGeometry args={[0.08, 0.65]} />
+          <meshStandardMaterial color="#09090b" roughness={0.4} />
+        </mesh>
+        <mesh position={[0, 1.62, 0.193]} rotation={[0, 0, -0.45]}>
+          <planeGeometry args={[0.08, 0.65]} />
+          <meshStandardMaterial color="#09090b" roughness={0.4} />
+        </mesh>
+      </group>
 
       {/* 6. Arms & Black Gloves */}
       {/* Left Arm */}
@@ -124,43 +148,45 @@ export const PinkGuard: React.FC<PinkGuardProps> = ({
       </group>
 
       {/* 7. Head, Pink Hood & Black Geometric Face Mask */}
-      {/* Pink Fabric Hood */}
-      <mesh position={[0, 2.12, -0.02]} castShadow>
-        <sphereGeometry args={[0.28, 20, 20]} />
-        <meshStandardMaterial color="#e11d48" roughness={0.7} />
-      </mesh>
-      {/* Hood Collar Gathering */}
-      <mesh position={[0, 1.94, 0]} castShadow>
-        <cylinderGeometry args={[0.22, 0.26, 0.15, 16]} />
-        <meshStandardMaterial color="#be123c" roughness={0.7} />
-      </mesh>
+      <group ref={headRef}>
+        {/* Pink Fabric Hood */}
+        <mesh position={[0, 2.12, -0.02]} castShadow>
+          <sphereGeometry args={[0.28, 20, 20]} />
+          <meshStandardMaterial color="#e11d48" roughness={0.7} />
+        </mesh>
+        {/* Hood Collar Gathering */}
+        <mesh position={[0, 1.94, 0]} castShadow>
+          <cylinderGeometry args={[0.22, 0.26, 0.15, 16]} />
+          <meshStandardMaterial color="#be123c" roughness={0.7} />
+        </mesh>
 
-      {/* Rounded Black Fencing Face Mask */}
-      <mesh position={[0, 2.12, 0.14]} scale={[1, 1.15, 0.65]} castShadow>
-        <sphereGeometry args={[0.23, 20, 20]} />
-        <meshStandardMaterial color="#050505" roughness={0.3} metalness={0.4} />
-      </mesh>
+        {/* Rounded Black Fencing Face Mask */}
+        <mesh position={[0, 2.12, 0.14]} scale={[1, 1.15, 0.65]} castShadow>
+          <sphereGeometry args={[0.23, 20, 20]} />
+          <meshStandardMaterial color="#050505" roughness={0.3} metalness={0.4} />
+        </mesh>
 
-      {/* Iconic Geometric White Mask Symbol */}
-      <group position={[0, 2.14, 0.285]}>
-        {symbol === 'circle' && (
-          <mesh>
-            <ringGeometry args={[0.065, 0.09, 32]} />
-            <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} roughness={0.2} />
-          </mesh>
-        )}
-        {symbol === 'triangle' && (
-          <mesh rotation={[0, 0, Math.PI]}>
-            <ringGeometry args={[0.065, 0.09, 3]} />
-            <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} roughness={0.2} />
-          </mesh>
-        )}
-        {symbol === 'square' && (
-          <mesh rotation={[0, 0, Math.PI / 4]}>
-            <ringGeometry args={[0.065, 0.09, 4]} />
-            <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} roughness={0.2} />
-          </mesh>
-        )}
+        {/* Iconic Geometric White Mask Symbol */}
+        <group position={[0, 2.14, 0.285]}>
+          {symbol === 'circle' && (
+            <mesh>
+              <ringGeometry args={[0.065, 0.09, 32]} />
+              <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} roughness={0.2} />
+            </mesh>
+          )}
+          {symbol === 'triangle' && (
+            <mesh rotation={[0, 0, Math.PI]}>
+              <ringGeometry args={[0.065, 0.09, 3]} />
+              <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} roughness={0.2} />
+            </mesh>
+          )}
+          {symbol === 'square' && (
+            <mesh rotation={[0, 0, Math.PI / 4]}>
+              <ringGeometry args={[0.065, 0.09, 4]} />
+              <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} roughness={0.2} />
+            </mesh>
+          )}
+        </group>
       </group>
 
       {/* 8. Tactical Guard Submachine Gun (MP5 Style) */}

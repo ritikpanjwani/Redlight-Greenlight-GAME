@@ -440,3 +440,278 @@ export function createFinishLineTexture(): THREE.CanvasTexture {
 export function releaseFinishLineTexture(): void {
   releaseTexture('finishLine');
 }
+
+// ---------------------------------------------------------------------------
+// AAA PBR PROCEDURAL TEXTURES & NORMAL MAP GENERATORS
+// ---------------------------------------------------------------------------
+
+function buildNormalMapFromCanvas(srcCanvas: HTMLCanvasElement, strength: number = 2.5): THREE.CanvasTexture {
+  const width = srcCanvas.width;
+  const height = srcCanvas.height;
+  const srcCtx = srcCanvas.getContext('2d');
+  const dstCanvas = document.createElement('canvas');
+  dstCanvas.width = width;
+  dstCanvas.height = height;
+  const dstCtx = dstCanvas.getContext('2d');
+
+  if (srcCtx && dstCtx) {
+    const srcData = srcCtx.getImageData(0, 0, width, height).data;
+    const dstImg = dstCtx.createImageData(width, height);
+    const dstData = dstImg.data;
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = (y * width + x) * 4;
+        const xLeft = (x - 1 + width) % width;
+        const xRight = (x + 1) % width;
+        const yUp = (y - 1 + height) % height;
+        const yDown = (y + 1) % height;
+
+        const hL = srcData[(y * width + xLeft) * 4];
+        const hR = srcData[(y * width + xRight) * 4];
+        const hU = srcData[(yUp * width + x) * 4];
+        const hD = srcData[(yDown * width + x) * 4];
+
+        const dx = ((hL - hR) / 255.0) * strength;
+        const dy = ((hU - hD) / 255.0) * strength;
+        const dz = 1.0;
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+        dstData[idx] = Math.floor(((dx / len) * 0.5 + 0.5) * 255);
+        dstData[idx + 1] = Math.floor(((dy / len) * 0.5 + 0.5) * 255);
+        dstData[idx + 2] = Math.floor(((dz / len) * 0.5 + 0.5) * 255);
+        dstData[idx + 3] = 255;
+      }
+    }
+    dstCtx.putImageData(dstImg, 0, 0);
+  }
+
+  const texture = new THREE.CanvasTexture(dstCanvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+// 1. Sand Micro-Relief Normal Map
+function buildSandNormalMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Wind ripples height variation
+    for (let y = 0; y < 512; y += 4) {
+      const val = Math.floor(128 + Math.sin(y * 0.12) * 28 + Math.cos(y * 0.05) * 15);
+      ctx.fillStyle = `rgb(${val}, ${val}, ${val})`;
+      ctx.fillRect(0, y, 512, 4);
+    }
+
+    // Granular sand grain noise
+    for (let i = 0; i < 8000; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const brightness = Math.floor(Math.random() * 80) + 90;
+      ctx.fillStyle = `rgb(${brightness}, ${brightness}, ${brightness})`;
+      ctx.fillRect(x, y, Math.random() * 2 + 1, Math.random() * 2 + 1);
+    }
+  }
+
+  const normalTex = buildNormalMapFromCanvas(canvas, 3.2);
+  normalTex.repeat.set(20, 80);
+  return normalTex;
+}
+
+export function createSandNormalMap(): THREE.CanvasTexture {
+  return acquireTexture('sandNormal', buildSandNormalMap);
+}
+
+export function releaseSandNormalMap(): void {
+  releaseTexture('sandNormal');
+}
+
+// 2. Authentic Contestant Tracksuit Fabric Texture (Teal Textile Weave)
+function buildTracksuitTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Rich dark teal polyester/cotton tracksuit base
+    ctx.fillStyle = '#0f4d3e';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Fine textile weave pattern (interlocking yarn threads)
+    for (let y = 0; y < 256; y += 2) {
+      for (let x = 0; x < 256; x += 2) {
+        const isWarp = (x + y) % 4 === 0;
+        const shade = isWarp ? '#145c4b' : '#0c3d31';
+        ctx.fillStyle = shade;
+        ctx.fillRect(x, y, 1.5, 1.5);
+      }
+    }
+
+    // Subtle fabric creasing & thread noise
+    for (let i = 0; i < 600; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.07)';
+      ctx.fillRect(x, y, Math.random() * 3 + 1, Math.random() * 2 + 1);
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(4, 4);
+  return texture;
+}
+
+export function createTracksuitTexture(): THREE.CanvasTexture {
+  return acquireTexture('tracksuit', buildTracksuitTexture);
+}
+
+export function releaseTracksuitTexture(): void {
+  releaseTexture('tracksuit');
+}
+
+// 3. Ancient Tree Bark Texture & Normal Map
+function buildTreeBarkTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#261b12';
+    ctx.fillRect(0, 0, 256, 512);
+
+    // Vertical bark ridges and fissures
+    for (let x = 0; x < 256; x += 8) {
+      const ridgeW = 6 + Math.sin(x * 0.2) * 2;
+      ctx.fillStyle = x % 16 === 0 ? '#38281b' : '#1e140d';
+      ctx.fillRect(x, 0, ridgeW, 512);
+
+      // Organic wavy fissures
+      for (let y = 0; y < 512; y += 3) {
+        const offset = Math.sin(y * 0.04 + x) * 4;
+        ctx.fillStyle = '#110a06';
+        ctx.fillRect(x + offset, y, 2.5, 3);
+      }
+    }
+
+    // Moss / lichen dry weathered flecks
+    for (let i = 0; i < 400; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 512;
+      ctx.fillStyle = Math.random() > 0.7 ? '#4a4625' : '#140d08';
+      ctx.fillRect(x, y, Math.random() * 4 + 2, Math.random() * 3 + 1);
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 4);
+  return texture;
+}
+
+export function createTreeBarkTexture(): THREE.CanvasTexture {
+  return acquireTexture('treeBark', buildTreeBarkTexture);
+}
+
+export function releaseTreeBarkTexture(): void {
+  releaseTexture('treeBark');
+}
+
+function buildTreeBarkNormalMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 256, 512);
+
+    for (let x = 0; x < 256; x += 8) {
+      for (let y = 0; y < 512; y += 4) {
+        const ridge = Math.floor(128 + Math.sin(x * 0.4 + Math.sin(y * 0.05) * 3) * 60);
+        ctx.fillStyle = `rgb(${ridge}, ${ridge}, ${ridge})`;
+        ctx.fillRect(x, y, 8, 4);
+      }
+    }
+  }
+
+  const normalTex = buildNormalMapFromCanvas(canvas, 4.0);
+  normalTex.repeat.set(2, 4);
+  return normalTex;
+}
+
+export function createTreeBarkNormalMap(): THREE.CanvasTexture {
+  return acquireTexture('treeBarkNormal', buildTreeBarkNormalMap);
+}
+
+export function releaseTreeBarkNormalMap(): void {
+  releaseTexture('treeBarkNormal');
+}
+
+// 4. Photorealistic Blood Splatter Decal (Panel 8 Reference)
+function buildBloodSplatterTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 256);
+
+    const cx = 128;
+    const cy = 128;
+
+    // Organic coagulated core
+    const radGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 75);
+    radGrad.addColorStop(0, 'rgba(100, 10, 10, 0.95)');
+    radGrad.addColorStop(0.5, 'rgba(135, 18, 18, 0.88)');
+    radGrad.addColorStop(0.85, 'rgba(160, 22, 22, 0.75)');
+    radGrad.addColorStop(1.0, 'rgba(120, 15, 15, 0.0)');
+    ctx.fillStyle = radGrad;
+
+    ctx.beginPath();
+    for (let angle = 0; angle < Math.PI * 2; angle += 0.2) {
+      const r = 55 + Math.sin(angle * 5) * 14 + Math.cos(angle * 7) * 9;
+      const px = cx + Math.cos(angle) * r;
+      const py = cy + Math.sin(angle) * r;
+      if (angle === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Spattered blood droplets radiating outwards
+    for (let i = 0; i < 45; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 60 + Math.random() * 55;
+      const dropRadius = Math.random() * 4 + 1.2;
+      const px = cx + Math.cos(angle) * dist;
+      const py = cy + Math.sin(angle) * dist;
+
+      ctx.fillStyle = `rgba(${Math.floor(120 + Math.random() * 40)}, 14, 14, ${0.7 + Math.random() * 0.25})`;
+      ctx.beginPath();
+      ctx.arc(px, py, dropRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+export function createBloodSplatterTexture(): THREE.CanvasTexture {
+  return acquireTexture('bloodSplatter', buildBloodSplatterTexture);
+}
+
+export function releaseBloodSplatterTexture(): void {
+  releaseTexture('bloodSplatter');
+}

@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
@@ -13,6 +13,12 @@ import {
   intersectSegmentAABB,
   STATIC_OBSTACLES,
 } from '../../game-logic/coverSystem';
+import {
+  createTracksuitTexture,
+  releaseTracksuitTexture,
+  createBloodSplatterTexture,
+  releaseBloodSplatterTexture,
+} from '../../utils/textures';
 import { Text } from '@react-three/drei';
 
 export const Player: React.FC = () => {
@@ -41,6 +47,17 @@ export const Player: React.FC = () => {
   const grabCooldownUntil = useGameStore((state) => state.grabCooldownUntil);
   const stumbleUntil = useGameStore((state) => state.stumbleUntil);
 
+  // Procedural PBR Textures
+  const tracksuitTexture = useMemo(() => createTracksuitTexture(), []);
+  const bloodSplatterTexture = useMemo(() => createBloodSplatterTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      releaseTracksuitTexture();
+      releaseBloodSplatterTexture();
+    };
+  }, []);
+
   // Character hierarchy refs for procedural animations
   const playerRootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
@@ -61,6 +78,14 @@ export const Player: React.FC = () => {
   const currentSpeed = useRef(0);
   const frameCount = useRef(0);
   const cachedVisibilityResult = useRef<ReturnType<typeof evaluatePlayerVisibility> | null>(null);
+
+  // Ground dust particles for running on sand (Panel 4)
+  const dustMeshesRef = useRef<(THREE.Mesh | null)[]>([]);
+  const dustPoolRef = useRef(
+    Array.from({ length: 6 }, () => ({ active: false, worldX: 0, worldZ: 0, life: 0 }))
+  );
+  const dustTimerRef = useRef(0);
+  const dustNextIdxRef = useRef(0);
 
   // Sync internal ref when store player position resets (e.g. restart)
   useEffect(() => {
@@ -488,13 +513,14 @@ export const Player: React.FC = () => {
       }
     } else if (isGrounded.current) {
       if (currentSpeed.current > 0.2) {
-        // Moving animation cycle (Walk / Sprint)
-        const strideFrequency = canSprint ? 18.0 : 10.0;
+        // Continuous speed-normalized biomechanical gait cycle
+        const speedNorm = Math.min(1.0, currentSpeed.current / 10.4);
+        const strideFrequency = 8.5 + speedNorm * 9.0;
         animTime.current += dt * strideFrequency;
 
         const legSwing = Math.sin(animTime.current);
-        const maxLegAngle = canSprint ? 0.85 : 0.55;
-        const maxArmAngle = canSprint ? 0.9 : 0.55;
+        const maxLegAngle = 0.48 + speedNorm * 0.38;
+        const maxArmAngle = 0.45 + speedNorm * 0.45;
 
         // Alternating leg swing: ONLY on X axis, Y/Z remain 0 so feet stay flat and ground-aligned
         if (leftLegRef.current) {
@@ -504,28 +530,30 @@ export const Player: React.FC = () => {
           rightLegRef.current.rotation.set(-legSwing * maxLegAngle, 0, 0);
         }
 
-        // Opposing arm swing: ONLY on X axis
+        // Natural arm counter-swing with velocity-dependent inward elbow flexion
+        const armFlex = 0.12 + speedNorm * 0.28;
         if (leftArmRef.current) {
-          leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, 0);
+          leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, -armFlex);
         }
         if (rightArmRef.current) {
-          rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, 0);
+          rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, armFlex);
         }
 
-        // Forward torso lean into motion, with subtle turn banking on torso ONLY (not root/body/legs)
+        // Forward torso lean into motion, with subtle turn banking & shoulder counter-yaw
         if (torsoRef.current) {
-          const targetForwardLean = canSprint ? 0.22 : 0.10;
-          torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 10 * dt);
-          torsoRef.current.rotation.y = 0;
+          const targetForwardLean = 0.07 + speedNorm * 0.16;
+          torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 12 * dt);
+          torsoRef.current.rotation.y = Math.sin(animTime.current) * (0.02 + speedNorm * 0.04);
 
           // Subtle upper-body banking into sharp turns
           let turnDiff = targetRotation.current - currentRotation.current;
           while (turnDiff > Math.PI) turnDiff -= Math.PI * 2;
           while (turnDiff < -Math.PI) turnDiff += Math.PI * 2;
-          const targetBank = THREE.MathUtils.clamp(-turnDiff * 0.12, -0.08, 0.08);
+          const targetBank = THREE.MathUtils.clamp(-turnDiff * 0.14, -0.10, 0.10);
           torsoRef.current.rotation.z = THREE.MathUtils.lerp(torsoRef.current.rotation.z, targetBank, 10 * dt);
 
-          torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * 0.08;
+          // Dynamic running vertical bounce
+          torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * (0.05 + speedNorm * 0.05);
         }
       } else {
         // Idle animation: breathing bob & subtle arm sway
@@ -563,6 +591,42 @@ export const Player: React.FC = () => {
         torsoRef.current.position.y = 1.05;
       }
     }
+
+    // Update ground dust puffs when running or sprinting on sand
+    if (currentSpeed.current > 4.5 && isGrounded.current && gamePhase === 'GREEN_LIGHT') {
+      dustTimerRef.current += dt;
+      if (dustTimerRef.current >= 0.12) {
+        dustTimerRef.current = 0;
+        const idx = dustNextIdxRef.current;
+        dustNextIdxRef.current = (idx + 1) % dustPoolRef.current.length;
+        const p = dustPoolRef.current[idx];
+        p.active = true;
+        p.life = 0;
+        p.worldX = position.current.x + (Math.random() - 0.5) * 0.22;
+        p.worldZ = position.current.z + (Math.random() - 0.5) * 0.18;
+      }
+    }
+
+    dustPoolRef.current.forEach((p, idx) => {
+      const mesh = dustMeshesRef.current[idx];
+      if (!mesh) return;
+      if (p.active) {
+        p.life += dt * 3.2;
+        if (p.life >= 1.0) {
+          p.active = false;
+          mesh.visible = false;
+        } else {
+          mesh.visible = true;
+          mesh.position.set(p.worldX - position.current.x, 0.03, p.worldZ - position.current.z);
+          const sc = 0.2 + p.life * 0.5;
+          mesh.scale.set(sc, sc, sc);
+          const mat = mesh.material as THREE.MeshBasicMaterial;
+          mat.opacity = (1.0 - p.life) * 0.38;
+        }
+      } else {
+        mesh.visible = false;
+      }
+    });
   });
 
   if (gamePhase === 'MATCH_OVER') {
@@ -593,25 +657,35 @@ export const Player: React.FC = () => {
         <meshBasicMaterial color="#000000" opacity={0.42} transparent />
       </mesh>
 
+      {/* Dynamic Sprinting Sand Dust Puffs */}
+      <group>
+        {[0, 1, 2, 3, 4, 5].map((idx) => (
+          <mesh
+            key={idx}
+            ref={(el) => { dustMeshesRef.current[idx] = el; }}
+            rotation={[-Math.PI / 2, 0, 0]}
+            visible={false}
+          >
+            <circleGeometry args={[0.3, 10]} />
+            <meshBasicMaterial color="#d4b483" transparent opacity={0.35} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+
       {/* Elimination Blood Pool on Sand (Panel 8 Reference) */}
       {gamePhase === 'PLAYER_ELIMINATED' && (
         <group position={[0, 0.025, 0]}>
-          {/* Main irregular dark crimson blood pool */}
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.85, 28]} />
-            <meshBasicMaterial color="#7f1d1d" transparent opacity={0.88} />
+            <planeGeometry args={[2.5, 2.5]} />
+            <meshStandardMaterial
+              map={bloodSplatterTexture}
+              transparent
+              opacity={0.94}
+              roughness={0.12}
+              metalness={0.08}
+              depthWrite={false}
+            />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.2, 0, 0.15]}>
-            <circleGeometry args={[0.55, 20]} />
-            <meshBasicMaterial color="#991b1b" transparent opacity={0.75} />
-          </mesh>
-          {/* Blood droplet splatters */}
-          {[-0.6, 0.7, -0.4, 0.5].map((bx, i) => (
-            <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[bx, 0, (i % 2 === 0 ? 0.6 : -0.6)]}>
-              <circleGeometry args={[0.12, 12]} />
-              <meshBasicMaterial color="#7f1d1d" transparent opacity={0.75} />
-            </mesh>
-          ))}
         </group>
       )}
 
@@ -619,10 +693,15 @@ export const Player: React.FC = () => {
       <group ref={bodyRef}>
         {/* 1. Torso & Upper Body */}
         <group ref={torsoRef} position={[0, 1.05, 0]}>
-          {/* Authentic Contestant Tracksuit Jacket (Deep Teal-Green) */}
+          {/* Authentic Contestant Tracksuit Jacket (Deep Teal-Green with Fabric Weave PBR) */}
           <mesh castShadow receiveShadow>
             <boxGeometry args={[0.62, 0.65, 0.36]} />
-            <meshStandardMaterial color="#115243" roughness={0.68} metalness={0.08} />
+            <meshStandardMaterial
+              map={tracksuitTexture}
+              color="#115243"
+              roughness={0.65}
+              metalness={0.06}
+            />
           </mesh>
 
           {/* White Center Zipper Stripe */}
@@ -706,8 +785,12 @@ export const Player: React.FC = () => {
           {/* Left Arm with White Sleeve Stripe */}
           <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
             <mesh position={[0, -0.22, 0]} castShadow>
-              <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
-              <meshStandardMaterial color="#115243" roughness={0.68} />
+              <capsuleGeometry args={[0.1, 0.35, 12, 12]} />
+              <meshStandardMaterial
+                map={tracksuitTexture}
+                color="#115243"
+                roughness={0.65}
+              />
             </mesh>
             {/* White Arm Stripe */}
             <mesh position={[-0.09, -0.22, 0]}>
@@ -724,8 +807,12 @@ export const Player: React.FC = () => {
           {/* Right Arm with White Sleeve Stripe */}
           <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
             <mesh position={[0, -0.22, 0]} castShadow>
-              <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
-              <meshStandardMaterial color="#115243" roughness={0.68} />
+              <capsuleGeometry args={[0.1, 0.35, 12, 12]} />
+              <meshStandardMaterial
+                map={tracksuitTexture}
+                color="#115243"
+                roughness={0.65}
+              />
             </mesh>
             {/* White Arm Stripe */}
             <mesh position={[0.09, -0.22, 0]}>
@@ -743,14 +830,22 @@ export const Player: React.FC = () => {
         {/* 2. Pelvis / Tracksuit Pants Hips */}
         <mesh position={[0, 0.72, 0]} castShadow>
           <boxGeometry args={[0.54, 0.22, 0.32]} />
-          <meshStandardMaterial color="#0d4639" roughness={0.7} />
+          <meshStandardMaterial
+            map={tracksuitTexture}
+            color="#0d4639"
+            roughness={0.68}
+          />
         </mesh>
 
         {/* 3. Left Leg with White Outer Stripe & White Canvas Shoes */}
         <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
           <mesh position={[0, -0.3, 0]} castShadow>
-            <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
-            <meshStandardMaterial color="#115243" roughness={0.7} />
+            <cylinderGeometry args={[0.11, 0.095, 0.58, 14]} />
+            <meshStandardMaterial
+              map={tracksuitTexture}
+              color="#115243"
+              roughness={0.68}
+            />
           </mesh>
           {/* White Outer Leg Stripe */}
           <mesh position={[-0.10, -0.3, 0]}>
@@ -772,8 +867,12 @@ export const Player: React.FC = () => {
         {/* 4. Right Leg with White Outer Stripe & White Canvas Shoes */}
         <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
           <mesh position={[0, -0.3, 0]} castShadow>
-            <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
-            <meshStandardMaterial color="#115243" roughness={0.7} />
+            <cylinderGeometry args={[0.11, 0.095, 0.58, 14]} />
+            <meshStandardMaterial
+              map={tracksuitTexture}
+              color="#115243"
+              roughness={0.68}
+            />
           </mesh>
           {/* White Outer Leg Stripe */}
           <mesh position={[0.10, -0.3, 0]}>

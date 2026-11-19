@@ -1,8 +1,14 @@
-import React, { useRef } from 'react';
+import React, { useRef, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import type { RemotePlayerState } from '../../types';
+import {
+  createTracksuitTexture,
+  releaseTracksuitTexture,
+  createBloodSplatterTexture,
+  releaseBloodSplatterTexture,
+} from '../../utils/textures';
 
 interface RemotePlayerProps {
   player: RemotePlayerState;
@@ -17,6 +23,17 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
   const leftArmRef = useRef<THREE.Group>(null);
   const rightArmRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
+
+  // Procedural PBR Textures
+  const tracksuitTexture = useMemo(() => createTracksuitTexture(), []);
+  const bloodSplatterTexture = useMemo(() => createBloodSplatterTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      releaseTracksuitTexture();
+      releaseBloodSplatterTexture();
+    };
+  }, []);
 
   // Smooth transform interpolation targets
   const currentPos = useRef(new THREE.Vector3(player.position[0], player.position[1], player.position[2]));
@@ -100,27 +117,28 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.45, 16 * dt);
       }
     } else if (player.speed > 0.2) {
-      // Walking / Sprinting animation cycle
-      const isSprinting = player.is_running || player.speed > 6.0;
-      const strideFrequency = isSprinting ? 18.0 : 10.0;
+      // Continuous speed-normalized gait cycle matching local player
+      const speedNorm = Math.min(1.0, player.speed / 10.4);
+      const strideFrequency = 8.5 + speedNorm * 9.0;
       animTime.current += dt * strideFrequency;
 
       const legSwing = Math.sin(animTime.current);
-      const maxLegAngle = isSprinting ? 0.85 : 0.55;
-      const maxArmAngle = isSprinting ? 0.9 : 0.55;
+      const maxLegAngle = 0.48 + speedNorm * 0.38;
+      const maxArmAngle = 0.45 + speedNorm * 0.45;
 
       if (leftLegRef.current) leftLegRef.current.rotation.set(legSwing * maxLegAngle, 0, 0);
       if (rightLegRef.current) rightLegRef.current.rotation.set(-legSwing * maxLegAngle, 0, 0);
 
-      if (leftArmRef.current) leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, 0);
-      if (rightArmRef.current) rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, 0);
+      const armFlex = 0.12 + speedNorm * 0.28;
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, -armFlex);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, armFlex);
 
       if (torsoRef.current) {
-        const targetForwardLean = isSprinting ? 0.22 : 0.1;
-        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 10 * dt);
-        torsoRef.current.rotation.y = 0;
+        const targetForwardLean = 0.07 + speedNorm * 0.16;
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 12 * dt);
+        torsoRef.current.rotation.y = Math.sin(animTime.current) * (0.02 + speedNorm * 0.04);
         torsoRef.current.rotation.z = 0;
-        torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * 0.08;
+        torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * (0.05 + speedNorm * 0.05);
       }
     } else {
       // Idle breathing cycle
@@ -201,19 +219,16 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       {isEliminated && (
         <group position={[0, 0.025, 0]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.85, 28]} />
-            <meshBasicMaterial color="#7f1d1d" transparent opacity={0.88} />
+            <planeGeometry args={[2.5, 2.5]} />
+            <meshStandardMaterial
+              map={bloodSplatterTexture}
+              transparent
+              opacity={0.92}
+              roughness={0.12}
+              metalness={0.08}
+              depthWrite={false}
+            />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.2, 0, 0.15]}>
-            <circleGeometry args={[0.55, 20]} />
-            <meshBasicMaterial color="#991b1b" transparent opacity={0.75} />
-          </mesh>
-          {[-0.6, 0.7, -0.4, 0.5].map((bx, i) => (
-            <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[bx, 0, (i % 2 === 0 ? 0.6 : -0.6)]}>
-              <circleGeometry args={[0.12, 12]} />
-              <meshBasicMaterial color="#7f1d1d" transparent opacity={0.75} />
-            </mesh>
-          ))}
         </group>
       )}
 
@@ -225,9 +240,10 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
           <mesh castShadow receiveShadow>
             <boxGeometry args={[0.62, 0.65, 0.36]} />
             <meshStandardMaterial
+              map={tracksuitTexture}
               color={isEliminated ? '#1f2937' : '#115243'}
-              roughness={0.68}
-              metalness={0.08}
+              roughness={0.65}
+              metalness={0.06}
             />
           </mesh>
 
@@ -310,7 +326,11 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
           <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
             <mesh position={[0, -0.22, 0]} castShadow>
               <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
-              <meshStandardMaterial color={isEliminated ? '#1f2937' : '#115243'} roughness={0.68} />
+              <meshStandardMaterial
+                map={tracksuitTexture}
+                color={isEliminated ? '#1f2937' : '#115243'}
+                roughness={0.65}
+              />
             </mesh>
             <mesh position={[-0.09, -0.22, 0]}>
               <planeGeometry args={[0.03, 0.4]} />
@@ -326,7 +346,11 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
           <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
             <mesh position={[0, -0.22, 0]} castShadow>
               <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
-              <meshStandardMaterial color={isEliminated ? '#1f2937' : '#115243'} roughness={0.68} />
+              <meshStandardMaterial
+                map={tracksuitTexture}
+                color={isEliminated ? '#1f2937' : '#115243'}
+                roughness={0.65}
+              />
             </mesh>
             <mesh position={[0.09, -0.22, 0]}>
               <planeGeometry args={[0.03, 0.4]} />
@@ -342,14 +366,22 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         {/* 2. Pelvis / Hips */}
         <mesh position={[0, 0.72, 0]} castShadow>
           <boxGeometry args={[0.54, 0.22, 0.32]} />
-          <meshStandardMaterial color={isEliminated ? '#111827' : '#0d4639'} roughness={0.7} />
+          <meshStandardMaterial
+            map={tracksuitTexture}
+            color={isEliminated ? '#111827' : '#0d4639'}
+            roughness={0.68}
+          />
         </mesh>
 
         {/* 3. Left Leg with White Outer Stripe & Shoes */}
         <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
           <mesh position={[0, -0.3, 0]} castShadow>
             <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
-            <meshStandardMaterial color={isEliminated ? '#1f2937' : '#115243'} roughness={0.7} />
+            <meshStandardMaterial
+              map={tracksuitTexture}
+              color={isEliminated ? '#1f2937' : '#115243'}
+              roughness={0.68}
+            />
           </mesh>
           <mesh position={[-0.10, -0.3, 0]}>
             <planeGeometry args={[0.03, 0.55]} />
@@ -369,7 +401,11 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
           <mesh position={[0, -0.3, 0]} castShadow>
             <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
-            <meshStandardMaterial color={isEliminated ? '#1f2937' : '#115243'} roughness={0.7} />
+            <meshStandardMaterial
+              map={tracksuitTexture}
+              color={isEliminated ? '#1f2937' : '#115243'}
+              roughness={0.68}
+            />
           </mesh>
           <mesh position={[0.10, -0.3, 0]}>
             <planeGeometry args={[0.03, 0.55]} />

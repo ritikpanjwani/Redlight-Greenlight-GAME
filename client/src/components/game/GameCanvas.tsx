@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
 import { Scene } from './Scene';
 import { useGameStore } from '../../store/useGameStore';
 
@@ -10,7 +11,7 @@ export const GameCanvas: React.FC = () => {
 
   return (
     <div
-      className="relative w-full h-full min-h-screen bg-slate-900 overflow-hidden cursor-crosshair touch-none select-none"
+      className="relative w-full h-full min-h-screen bg-slate-950 overflow-hidden cursor-crosshair touch-none select-none"
       style={{ touchAction: 'none' }}
     >
       <Canvas
@@ -22,10 +23,17 @@ export const GameCanvas: React.FC = () => {
           stencil: false,
           depth: true,
         }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMappingExposure = graphicsQuality === 'high' ? 1.15 : 1.08;
+          if (gl.shadowMap) {
+            gl.shadowMap.type = THREE.PCFSoftShadowMap;
+          }
+        }}
         camera={{
-          fov: 58,
+          fov: 56,
           near: 0.1,
-          far: 350,
+          far: 380,
           position: [0, 3, 41],
         }}
       >

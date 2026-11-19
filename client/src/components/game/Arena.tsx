@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import {
   createSandTexture,
   releaseSandTexture,
+  createSandNormalMap,
+  releaseSandNormalMap,
   createWheatMuralTexture,
   releaseWheatMuralTexture,
   createTerracottaTileTexture,
@@ -24,6 +26,7 @@ export const Arena: React.FC = () => {
 
   // Safe procedural texture lifecycle management with reference counting (GRAPH-002)
   const sandTexture = useMemo(() => createSandTexture(), []);
+  const sandNormalMap = useMemo(() => createSandNormalMap(), []);
   const wheatMuralTexture = useMemo(() => createWheatMuralTexture(), []);
   const sideWallMuralTexture = useMemo(() => {
     const tex = wheatMuralTexture.clone();
@@ -39,6 +42,7 @@ export const Arena: React.FC = () => {
   useEffect(() => {
     return () => {
       releaseSandTexture();
+      releaseSandNormalMap();
       releaseWheatMuralTexture();
       releaseTerracottaTileTexture();
       releaseConcreteTexture();
@@ -93,6 +97,8 @@ export const Arena: React.FC = () => {
         <planeGeometry args={[38, 164]} />
         <meshStandardMaterial
           map={sandTexture}
+          normalMap={sandNormalMap}
+          normalScale={new THREE.Vector2(0.85, 0.85)}
           roughness={0.92}
           metalness={0.02}
           color="#d6a86c"
@@ -174,6 +180,11 @@ export const Arena: React.FC = () => {
           <coneGeometry args={[4.8, 2.4, 4]} />
           <meshStandardMaterial map={terracottaTexture} roughness={0.75} color="#c25325" />
         </mesh>
+        {/* Roof Overhang Eaves Trim */}
+        <mesh position={[0, 4.25, 0]}>
+          <boxGeometry args={[6.9, 0.2, 5.4]} />
+          <meshStandardMaterial color="#8c3818" roughness={0.6} />
+        </mesh>
         {/* Green Double Entrance Doors */}
         <mesh position={[0, 1.4, 2.52]}>
           <planeGeometry args={[1.8, 2.5]} />
@@ -184,6 +195,35 @@ export const Arena: React.FC = () => {
           <ringGeometry args={[0.9, 1.05, 4]} />
           <meshStandardMaterial color="#e2e8f0" roughness={0.6} />
         </mesh>
+        {/* Front Windows with Green Shutters */}
+        <group position={[-2.0, 2.0, 2.52]}>
+          <mesh>
+            <planeGeometry args={[0.9, 1.1]} />
+            <meshStandardMaterial color="#bae6fd" roughness={0.2} metalness={0.6} />
+          </mesh>
+          <mesh position={[-0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+          <mesh position={[0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+        </group>
+        <group position={[2.0, 2.0, 2.52]}>
+          <mesh>
+            <planeGeometry args={[0.9, 1.1]} />
+            <meshStandardMaterial color="#bae6fd" roughness={0.2} metalness={0.6} />
+          </mesh>
+          <mesh position={[-0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+          <mesh position={[0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+        </group>
         {/* Small Brick Chimney */}
         <mesh position={[2.0, 5.6, -0.8]} castShadow>
           <boxGeometry args={[0.7, 1.6, 0.7]} />
@@ -210,6 +250,10 @@ export const Arena: React.FC = () => {
           <coneGeometry args={[4.8, 2.4, 4]} />
           <meshStandardMaterial map={terracottaTexture} roughness={0.75} color="#c25325" />
         </mesh>
+        <mesh position={[0, 4.25, 0]}>
+          <boxGeometry args={[6.9, 0.2, 5.4]} />
+          <meshStandardMaterial color="#8c3818" roughness={0.6} />
+        </mesh>
         <mesh position={[0, 1.4, 2.52]}>
           <planeGeometry args={[1.8, 2.5]} />
           <meshStandardMaterial color="#1b4332" roughness={0.5} />
@@ -218,6 +262,34 @@ export const Arena: React.FC = () => {
           <ringGeometry args={[0.9, 1.05, 4]} />
           <meshStandardMaterial color="#e2e8f0" roughness={0.6} />
         </mesh>
+        <group position={[-2.0, 2.0, 2.52]}>
+          <mesh>
+            <planeGeometry args={[0.9, 1.1]} />
+            <meshStandardMaterial color="#bae6fd" roughness={0.2} metalness={0.6} />
+          </mesh>
+          <mesh position={[-0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+          <mesh position={[0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+        </group>
+        <group position={[2.0, 2.0, 2.52]}>
+          <mesh>
+            <planeGeometry args={[0.9, 1.1]} />
+            <meshStandardMaterial color="#bae6fd" roughness={0.2} metalness={0.6} />
+          </mesh>
+          <mesh position={[-0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+          <mesh position={[0.55, 0, 0.01]}>
+            <planeGeometry args={[0.3, 1.1]} />
+            <meshStandardMaterial color="#1b4332" roughness={0.5} />
+          </mesh>
+        </group>
         <mesh position={[-2.0, 5.6, -0.8]} castShadow>
           <boxGeometry args={[0.7, 1.6, 0.7]} />
           <meshStandardMaterial color="#991b1b" roughness={0.85} />

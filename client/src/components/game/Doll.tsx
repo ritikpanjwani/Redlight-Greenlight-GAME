@@ -1,9 +1,15 @@
-import React, { useRef } from 'react';
+import React, { useRef, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 import { GAME_CONFIG, easeInOutCubic } from '../../game-logic/gameConfig';
 import { PinkGuard } from './PinkGuard';
+import {
+  createTreeBarkTexture,
+  releaseTreeBarkTexture,
+  createTreeBarkNormalMap,
+  releaseTreeBarkNormalMap,
+} from '../../utils/textures';
 
 export const Doll: React.FC = () => {
   const gamePhase = useGameStore((state) => state.gamePhase);
@@ -13,12 +19,24 @@ export const Doll: React.FC = () => {
   // Scene node refs
   const dollRotatorRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
+  const eyeBeamsRef = useRef<THREE.Group>(null);
   const spotlightRef = useRef<THREE.SpotLight>(null);
   const spotlightTargetRef = useRef<THREE.Object3D>(null);
   const leftEyeMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   const rightEyeMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   const leftCheekRef = useRef<THREE.MeshBasicMaterial>(null);
   const rightCheekRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  // Tree PBR textures
+  const treeBarkTexture = useMemo(() => createTreeBarkTexture(), []);
+  const treeBarkNormalMap = useMemo(() => createTreeBarkNormalMap(), []);
+
+  useEffect(() => {
+    return () => {
+      releaseTreeBarkTexture();
+      releaseTreeBarkNormalMap();
+    };
+  }, []);
 
   // Rotation animation state
   // 0 = Facing South (towards contestants)
@@ -51,6 +69,7 @@ export const Doll: React.FC = () => {
         const easedProgress = easeInOutCubic(turnProgress);
         currentDollRotation.current = Math.PI - easedProgress * Math.PI;
 
+        if (eyeBeamsRef.current) eyeBeamsRef.current.visible = false;
         const eyeIntensity = THREE.MathUtils.lerp(0.3, 3.5, easedProgress);
         if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
           leftEyeMaterialRef.current.emissiveIntensity = eyeIntensity;
@@ -68,6 +87,7 @@ export const Doll: React.FC = () => {
       } else if (elapsedSinceTurnStart < survEnd) {
         // Phase 2: Active surveillance window facing players (2.5–3.0s total)
         currentDollRotation.current = 0;
+        if (eyeBeamsRef.current) eyeBeamsRef.current.visible = true;
 
         if (leftEyeMaterialRef.current && rightEyeMaterialRef.current) {
           leftEyeMaterialRef.current.emissiveIntensity = 3.5;
@@ -108,6 +128,7 @@ export const Doll: React.FC = () => {
         }
       } else {
         // Phase 3: Surveillance has ended! Doll smoothly turns 180° away towards tree in 400ms
+        if (eyeBeamsRef.current) eyeBeamsRef.current.visible = false;
         const awayElapsed = elapsedSinceTurnStart - survEnd;
         const awayProgress = Math.min(1, awayElapsed / turnAwayDur);
         const easedAway = easeInOutCubic(awayProgress);
@@ -135,6 +156,7 @@ export const Doll: React.FC = () => {
     } else {
       // GREEN LIGHT: Doll strictly faces tree (Math.PI)
       currentDollRotation.current = Math.PI;
+      if (eyeBeamsRef.current) eyeBeamsRef.current.visible = false;
 
       if (dollRotatorRef.current) {
         dollRotatorRef.current.rotation.y = Math.PI;
@@ -171,64 +193,111 @@ export const Doll: React.FC = () => {
       <group position={[0.6, 0, -2.6]}>
         {/* Base Trunk Roots gripping the sand */}
         <mesh position={[0, 1.8, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[2.2, 3.4, 3.6, 12]} />
-          <meshStandardMaterial color="#2d2218" roughness={0.96} />
+          <cylinderGeometry args={[2.2, 3.4, 3.6, 14]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            normalMap={treeBarkNormalMap}
+            normalScale={new THREE.Vector2(1.2, 1.2)}
+            color="#3a271c"
+            roughness={0.92}
+          />
         </mesh>
         {/* Main Gnarled Trunk */}
         <mesh position={[0.2, 5.2, 0]} rotation={[0.08, 0.2, -0.05]} castShadow receiveShadow>
-          <cylinderGeometry args={[1.7, 2.2, 4.0, 12]} />
-          <meshStandardMaterial color="#271d15" roughness={0.96} />
+          <cylinderGeometry args={[1.7, 2.2, 4.0, 14]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            normalMap={treeBarkNormalMap}
+            normalScale={new THREE.Vector2(1.2, 1.2)}
+            color="#342217"
+            roughness={0.92}
+          />
         </mesh>
         {/* Mid Trunk Twist */}
         <mesh position={[0.4, 8.8, -0.1]} rotation={[-0.1, -0.15, 0.1]} castShadow receiveShadow>
-          <cylinderGeometry args={[1.3, 1.7, 4.2, 10]} />
-          <meshStandardMaterial color="#241a12" roughness={0.96} />
+          <cylinderGeometry args={[1.3, 1.7, 4.2, 12]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            normalMap={treeBarkNormalMap}
+            normalScale={new THREE.Vector2(1.0, 1.0)}
+            color="#2e1d13"
+            roughness={0.94}
+          />
         </mesh>
         {/* Upper Trunk Bough Fork */}
         <mesh position={[0.6, 12.2, -0.2]} castShadow receiveShadow>
-          <cylinderGeometry args={[1.0, 1.3, 3.6, 10]} />
-          <meshStandardMaterial color="#20160f" roughness={0.96} />
+          <cylinderGeometry args={[1.0, 1.3, 3.6, 12]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            normalMap={treeBarkNormalMap}
+            color="#281910"
+            roughness={0.94}
+          />
         </mesh>
 
         {/* Primary Spreading Bare Branches reaching high across the sky */}
         {/* Major Left Spreading Bough */}
         <mesh position={[-3.2, 12.5, 0.4]} rotation={[0.2, 0.3, 0.75]} castShadow>
-          <cylinderGeometry args={[0.6, 1.0, 7.5, 8]} />
-          <meshStandardMaterial color="#221811" roughness={0.95} />
+          <cylinderGeometry args={[0.6, 1.0, 7.5, 10]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            color="#24160e"
+            roughness={0.94}
+          />
         </mesh>
         <mesh position={[-6.2, 15.2, 0.8]} rotation={[0.1, 0.4, 1.05]} castShadow>
-          <cylinderGeometry args={[0.35, 0.6, 5.5, 6]} />
-          <meshStandardMaterial color="#1e150f" roughness={0.95} />
+          <cylinderGeometry args={[0.35, 0.6, 5.5, 8]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            color="#20130c"
+            roughness={0.95}
+          />
         </mesh>
 
         {/* Major Right Spreading Bough */}
         <mesh position={[3.6, 13.0, -0.2]} rotation={[-0.1, -0.2, -0.72]} castShadow>
-          <cylinderGeometry args={[0.6, 1.0, 8.0, 8]} />
-          <meshStandardMaterial color="#221811" roughness={0.95} />
+          <cylinderGeometry args={[0.6, 1.0, 8.0, 10]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            color="#24160e"
+            roughness={0.94}
+          />
         </mesh>
         <mesh position={[6.8, 15.8, -0.4]} rotation={[-0.15, -0.3, -0.98]} castShadow>
-          <cylinderGeometry args={[0.35, 0.6, 6.0, 6]} />
-          <meshStandardMaterial color="#1e150f" roughness={0.95} />
+          <cylinderGeometry args={[0.35, 0.6, 6.0, 8]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            color="#20130c"
+            roughness={0.95}
+          />
         </mesh>
 
         {/* High Center Spreading Branches */}
         <mesh position={[0.8, 15.6, -1.0]} rotation={[0.45, 0.1, 0.15]} castShadow>
-          <cylinderGeometry args={[0.45, 0.8, 5.8, 8]} />
-          <meshStandardMaterial color="#1c130d" roughness={0.95} />
+          <cylinderGeometry args={[0.45, 0.8, 5.8, 10]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            color="#1d110a"
+            roughness={0.95}
+          />
         </mesh>
         <mesh position={[1.4, 18.8, -1.8]} rotation={[0.65, 0.2, -0.2]} castShadow>
-          <cylinderGeometry args={[0.25, 0.45, 4.5, 6]} />
-          <meshStandardMaterial color="#19110b" roughness={0.95} />
+          <cylinderGeometry args={[0.25, 0.45, 4.5, 8]} />
+          <meshStandardMaterial
+            map={treeBarkTexture}
+            color="#1a0f09"
+            roughness={0.95}
+          />
         </mesh>
 
         {/* Additional Eerie Crown Branches (Panel 2 Silhouette) */}
         <mesh position={[-4.0, 16.5, -0.5]} rotation={[0.5, 0.1, 0.5]} castShadow>
-          <cylinderGeometry args={[0.2, 0.4, 4.2, 6]} />
-          <meshStandardMaterial color="#1c130d" roughness={0.95} />
+          <cylinderGeometry args={[0.2, 0.4, 4.2, 8]} />
+          <meshStandardMaterial color="#1a0f09" roughness={0.95} />
         </mesh>
         <mesh position={[4.5, 17.2, 0.6]} rotation={[-0.3, -0.2, -0.6]} castShadow>
-          <cylinderGeometry args={[0.2, 0.4, 4.2, 6]} />
-          <meshStandardMaterial color="#1c130d" roughness={0.95} />
+          <cylinderGeometry args={[0.2, 0.4, 4.2, 8]} />
+          <meshStandardMaterial color="#1a0f09" roughness={0.95} />
         </mesh>
       </group>
 
@@ -497,6 +566,32 @@ export const Doll: React.FC = () => {
             <mesh position={[-0.03, 0.04, 0.12]}>
               <circleGeometry args={[0.025, 8]} />
               <meshBasicMaterial color="#ffffff" />
+            </mesh>
+          </group>
+
+          {/* Dual Red Surveillance Scanning Beams from Eyes */}
+          <group ref={eyeBeamsRef} visible={false}>
+            <mesh position={[-0.26, -1.8, 4.2]} rotation={[0.42, 0.05, 0]}>
+              <coneGeometry args={[0.9, 8.5, 12, 1, true]} />
+              <meshBasicMaterial
+                color="#ef4444"
+                transparent
+                opacity={0.16}
+                side={THREE.DoubleSide}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+              />
+            </mesh>
+            <mesh position={[0.26, -1.8, 4.2]} rotation={[0.42, -0.05, 0]}>
+              <coneGeometry args={[0.9, 8.5, 12, 1, true]} />
+              <meshBasicMaterial
+                color="#ef4444"
+                transparent
+                opacity={0.16}
+                side={THREE.DoubleSide}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+              />
             </mesh>
           </group>
         </group>
