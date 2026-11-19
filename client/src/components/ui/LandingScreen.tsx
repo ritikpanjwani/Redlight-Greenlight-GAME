@@ -5,7 +5,7 @@ import { socketClient } from '../../services/socket';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { soundManager } from '../../game-logic/audioManager';
 import { validateGuestName, generateSuggestedGuestName } from '../../utils/nameValidator';
-import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, ShieldAlert, Users, Award, Dices, User } from 'lucide-react';
+import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, Dices, User } from 'lucide-react';
 
 export const LandingScreen: React.FC = () => {
   const setScreen = useGameStore((state) => state.setScreen);
@@ -182,7 +182,7 @@ export const LandingScreen: React.FC = () => {
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-400 flex items-center gap-1.5 font-bold">
               <User className="w-3.5 h-3.5 text-emerald-400" />
-              Contestant Identity (Guest)
+              Contestant Callout
             </span>
             <div className="flex items-center gap-2">
               <span className={`text-[10px] font-mono ${playerName.length > 16 || playerName.length < 2 ? 'text-red-400' : 'text-neutral-500'}`}>
@@ -203,7 +203,7 @@ export const LandingScreen: React.FC = () => {
                 value={playerName}
                 onChange={(e) => handleNameChange(e.target.value)}
                 maxLength={16}
-                placeholder="Enter guest name..."
+                placeholder="Enter nickname..."
                 className="bg-transparent border-none outline-none text-sm font-bold text-white w-full font-mono placeholder:text-neutral-600"
               />
             </div>
@@ -217,22 +217,17 @@ export const LandingScreen: React.FC = () => {
             </button>
           </div>
 
-          {/* Validation Feedback */}
-          <div className="mt-2 min-h-[18px] flex items-center justify-between text-[11px]">
-            {nameError ? (
+          {/* Validation Feedback (Only shown if error) */}
+          {nameError && (
+            <div className="mt-2 min-h-[16px] flex items-center text-[11px]">
               <span className="text-red-400 font-mono flex items-center gap-1">
                 &bull; {nameError}
               </span>
-            ) : (
-              <span className="text-emerald-500 font-mono flex items-center gap-1">
-                &bull; 2–16 alphanumeric characters, dashes, underscores
-              </span>
-            )}
-            <span className="text-neutral-500 text-[10px] font-mono">No registration needed</span>
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Action Buttons Grid */}
+        {/* Action Buttons */}
         <div className="mt-6 flex flex-col sm:flex-row gap-4 w-full max-w-md justify-center">
           {/* Main Play Button */}
           <button
@@ -249,7 +244,7 @@ export const LandingScreen: React.FC = () => {
         <div className="mt-4 flex flex-wrap gap-3 w-full max-w-md justify-center">
           <button
             onClick={handleOpenCreateRoom}
-            className="flex-1 min-w-[130px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
+            className="flex-1 min-w-[120px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
           >
             <PlusCircle className="w-4 h-4 text-emerald-400" />
             <span>Create Room</span>
@@ -257,7 +252,7 @@ export const LandingScreen: React.FC = () => {
 
           <button
             onClick={handleOpenJoinRoom}
-            className="flex-1 min-w-[130px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
+            className="flex-1 min-w-[120px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
           >
             <LogIn className="w-4 h-4 text-blue-400" />
             <span>Join Room</span>
@@ -265,58 +260,21 @@ export const LandingScreen: React.FC = () => {
 
           <button
             onClick={() => setActiveModal('howToPlay')}
-            className="flex-1 min-w-[130px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
+            className="flex-1 min-w-[120px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
           >
             <HelpCircle className="w-4 h-4 text-amber-400" />
             <span>How to Play</span>
           </button>
         </div>
-
-        {/* Feature Highlights Grid */}
-        <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-3xl text-left">
-          <div className="p-4 rounded-xl border border-neutral-800/80 bg-neutral-900/40 backdrop-blur-sm">
-            <div className="w-8 h-8 rounded-lg bg-red-950/80 border border-red-500/30 flex items-center justify-center text-red-400 mb-2">
-              <ShieldAlert className="w-4 h-4" />
-            </div>
-            <h4 className="text-sm font-bold text-neutral-200">Surveillance Doll</h4>
-            <p className="text-xs text-neutral-400 mt-1">
-              Move only when the doll turns away. Any movement caught during the scanning phase is fatal.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-neutral-800/80 bg-neutral-900/40 backdrop-blur-sm">
-            <div className="w-8 h-8 rounded-lg bg-emerald-950/80 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-2">
-              <Award className="w-4 h-4" />
-            </div>
-            <h4 className="text-sm font-bold text-neutral-200">Finish Line Goal</h4>
-            <p className="text-xs text-neutral-400 mt-1">
-              Sprint 190 meters across the extended arena to cross the safe zone line before time expires.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-neutral-800/80 bg-neutral-900/40 backdrop-blur-sm">
-            <div className="w-8 h-8 rounded-lg bg-blue-950/80 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-2">
-              <Users className="w-4 h-4" />
-            </div>
-            <h4 className="text-sm font-bold text-neutral-200">12 Player Capacity</h4>
-            <p className="text-xs text-neutral-400 mt-1">
-              Engineered with FastAPI WebSockets & React Three Fiber for smooth cross-platform survival action.
-            </p>
-          </div>
-        </div>
       </main>
 
-      {/* Footer */}
+      {/* Clean Minimalist Footer */}
       <footer className="relative z-10 w-full px-6 py-4 flex flex-col sm:flex-row items-center justify-between border-t border-neutral-800/80 text-xs text-neutral-500 bg-neutral-950/80 font-mono gap-2">
         <div className="flex items-center gap-4">
-          <span>DESKTOP: WASD + MOUSE + SHIFT + SPACE</span>
-          <span className="hidden sm:inline text-neutral-700">|</span>
-          <span className="hidden sm:inline">TOUCH: JOYSTICK + ACTION BUTTONS</span>
+          <span>DESKTOP: WASD + MOUSE • MOBILE: TOUCH CONTROLS</span>
         </div>
         <div className="flex items-center gap-3">
-          <span>GREEN LIGHT AND RED LIGHT v1.1.0</span>
-          <span className="text-neutral-700">•</span>
-          <span>FASTAPI + THREE.JS + R3F</span>
+          <span>GREEN LIGHT &amp; RED LIGHT</span>
         </div>
       </footer>
     </div>

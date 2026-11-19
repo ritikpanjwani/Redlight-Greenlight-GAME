@@ -3,7 +3,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { multiplayerService } from '../../services/multiplayerService';
 import { soundManager } from '../../game-logic/audioManager';
-import { GAME_CONFIG } from '../../game-logic/gameConfig';
+import { DollFaceCCTV } from './DollFaceCCTV';
 import {
   Menu,
   Play,
@@ -14,7 +14,6 @@ import {
   Zap,
   Smartphone,
   CheckCircle2,
-  AlertTriangle,
   Skull,
   Timer,
   Activity,
@@ -39,8 +38,6 @@ export const GameHUD: React.FC = () => {
   const eliminationReason = useGameStore((state) => state.eliminationReason);
   const matchStats = useGameStore((state) => state.matchStats);
   const playerMovingAlert = useGameStore((state) => state.playerMovingAlert);
-  const redLightTurnStartTime = useGameStore((state) => state.redLightTurnStartTime);
-  const redLightWatchingDuration = useGameStore((state) => state.redLightWatchingDuration);
   const playerName = useGameStore((state) => state.playerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const stamina = useGameStore((state) => state.stamina);
@@ -248,82 +245,13 @@ export const GameHUD: React.FC = () => {
           )}
         </div>
 
-        {/* Center: Prominent GREEN LIGHT / RED LIGHT Phase Banner & 5-Min Timer */}
+        {/* Center: Live Zooming Doll Surveillance Video Camera (CCTV) & Match Status */}
         <div className="order-3 sm:order-2 w-full sm:w-auto flex flex-col items-center pointer-events-auto mt-1 sm:mt-0">
-          {/* Phase Banner */}
-          <div
-            className={`transition-all duration-200 px-3 sm:px-6 py-1.5 sm:py-2 rounded-2xl border-2 backdrop-blur-lg flex items-center gap-2 sm:gap-3 shadow-2xl ${
-              gamePhase === 'GREEN_LIGHT'
-                ? 'border-emerald-500 bg-emerald-950/80 shadow-[0_0_30px_rgba(16,185,129,0.5)] text-white'
-                : gamePhase === 'RED_LIGHT'
-                ? 'border-red-500 bg-red-950/90 shadow-[0_0_35px_rgba(239,68,68,0.7)] text-white animate-pulse'
-                : 'border-neutral-800 bg-neutral-950/80 text-neutral-300'
-            }`}
-          >
-            {gamePhase === 'GREEN_LIGHT' ? (
-              <>
-                <div className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#10b981] animate-ping" />
-                <div className="flex flex-col items-center">
-                  <span className="text-sm sm:text-2xl font-black font-mono tracking-wider text-emerald-300">
-                    GREEN LIGHT
-                  </span>
-                  <span className="text-[8px] sm:text-[10px] tracking-widest font-mono text-emerald-400 uppercase">
-                    SAFE TO ADVANCE • DOLL TURNED AWAY
-                  </span>
-                </div>
-              </>
-            ) : gamePhase === 'RED_LIGHT' ? (
-              (() => {
-                const turnDurationMs = GAME_CONFIG.DOLL_TURN_DURATION_SECONDS * 1000;
-                const watchingDurationMs = (redLightWatchingDuration || 2.75) * 1000;
-                const elapsedMs = performance.now() - redLightTurnStartTime;
-                const isTurning = elapsedMs < turnDurationMs;
-                const isTurningAway = elapsedMs >= turnDurationMs + watchingDurationMs;
-
-                return (
-                  <>
-                    <AlertTriangle
-                      className={`w-4 h-4 sm:w-6 sm:h-6 ${
-                        isTurning || isTurningAway ? 'text-amber-400 animate-spin' : 'text-red-400 animate-bounce'
-                      }`}
-                    />
-                    <div className="flex flex-col items-center">
-                      <span
-                        className={`text-sm sm:text-2xl font-black font-mono tracking-wider ${
-                          isTurning || isTurningAway ? 'text-amber-300' : 'text-red-300'
-                        }`}
-                      >
-                        {isTurning
-                          ? 'DOLL TURNING... FREEZE!'
-                          : isTurningAway
-                          ? 'DOLL TURNING AWAY...'
-                          : 'RED LIGHT'}
-                      </span>
-                      <span
-                        className={`text-[8px] sm:text-[10px] tracking-widest font-mono uppercase font-bold ${
-                          isTurning || isTurningAway ? 'text-amber-400' : 'text-red-400'
-                        }`}
-                      >
-                        {isTurning
-                          ? 'ROTATING 180° • STOP ALL MOTION'
-                          : isTurningAway
-                          ? 'SURVEILLANCE ENDED • PREPARE TO ADVANCE'
-                          : 'DOLL EYES LOCKED • SURVEILLANCE ACTIVE'}
-                      </span>
-                    </div>
-                  </>
-                );
-              })()
-            ) : (
-              <div className="flex items-center gap-2 text-xs font-mono text-amber-400">
-                <Timer className="w-4 h-4" />
-                <span>MATCH INITIALIZING...</span>
-              </div>
-            )}
-          </div>
+          {/* Live Zooming Surveillance CCTV Feed */}
+          <DollFaceCCTV />
 
           {/* Lower Center: Match Timer & Distance to Safe Zone */}
-          <div className="mt-1.5 sm:mt-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-4 sm:px-6 py-1.5 sm:py-2 rounded-2xl shadow-xl flex items-center gap-4 sm:gap-8">
+          <div className="mt-1.5 sm:mt-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3.5 sm:px-6 py-1 sm:py-1.5 rounded-xl shadow-xl flex items-center gap-3 sm:gap-6">
             {/* Match Countdown Timer (Synchronized with Arena Wall Scoreboard) */}
             <div className="flex flex-col items-center">
               <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
