@@ -141,6 +141,7 @@ export const ThirdPersonCamera: React.FC = () => {
   const screen = useGameStore((state) => state.screen);
   const activeModal = useGameStore((state) => state.activeModal);
   const gamePhase = useGameStore((state) => state.gamePhase);
+  const gameMode = useGameStore((state) => state.gameMode);
   const isSpectating = useGameStore((state) => state.isSpectating);
   const isGhost = useGameStore((state) => state.isGhost);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
@@ -320,7 +321,12 @@ export const ThirdPersonCamera: React.FC = () => {
     }
 
     // 0. Cinematic Winners' Stage Camera on Match Completion
-    if (gamePhase === 'MATCH_OVER' || gamePhase === 'TIME_UP' || gamePhase === 'PLAYER_WON') {
+    const isCinematicPodiumActive =
+      gamePhase === 'MATCH_OVER' ||
+      gamePhase === 'TIME_UP' ||
+      (gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON');
+
+    if (isCinematicPodiumActive) {
       const podiumTarget = new THREE.Vector3(0, 1.9, -158.2);
       const time = performance.now() * 0.0006;
       // Gentle cinematic sweeping arc, responding smoothly to user yaw interaction

@@ -301,8 +301,19 @@ class GameEngine {
     store.setGamePhase('TIME_UP');
     store.setSpeed(0);
 
+    store.triggerSniperShot(store.playerPosition, [0.0, 4.2, GAME_CONFIG.DOLL_Z + 0.8]);
     soundManager.stopAll();
     soundManager.playEliminationSound();
+
+    // Transition to Ghost Mode after natural collapse animation completes (1.4s)
+    setTimeout(() => {
+      const current = useGameStore.getState();
+      if (current.gamePhase === 'TIME_UP') {
+        current.setIsGhost(true);
+        current.setIsSpectating(true);
+        current.setGhostNotification('TIME EXPIRED — GHOST MODE ACTIVATED');
+      }
+    }, 1400);
 
     store.setMatchStats({
       elapsedSeconds: GAME_CONFIG.MATCH_DURATION_SECONDS,

@@ -395,6 +395,7 @@ export const WinnersPodium: React.FC = () => {
   const multiplayerResults = useGameStore((state) => state.multiplayerResults);
   const playerName = useGameStore((state) => state.playerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
+  const gameMode = useGameStore((state) => state.gameMode);
 
   // Confetti particles reference
   const confettiMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -469,7 +470,12 @@ export const WinnersPodium: React.FC = () => {
     confettiMeshRef.current.instanceMatrix.needsUpdate = true;
   });
 
-  if (gamePhase !== 'MATCH_OVER' && gamePhase !== 'TIME_UP' && gamePhase !== 'PLAYER_WON') {
+  const isPodiumActive =
+    gamePhase === 'MATCH_OVER' ||
+    gamePhase === 'TIME_UP' ||
+    (gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON');
+
+  if (!isPodiumActive) {
     return null;
   }
 

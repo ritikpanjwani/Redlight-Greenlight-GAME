@@ -212,8 +212,9 @@ export class MultiplayerService {
         store.setMultiplayerRoom(payload.room_state);
         store.setGamePhase(payload.game_phase);
         store.setMatchTimeRemaining(payload.match_time_remaining);
-        if (payload.status === 'eliminated') {
+        if (payload.status === 'eliminated' || payload.status === 'ghost') {
           store.setIsSpectating(true);
+          store.setIsGhost(true);
         } else if (payload.status === 'finished') {
           store.setHasFinished(true);
         }
@@ -312,6 +313,8 @@ export class MultiplayerService {
       }
 
       case 'MATCH_STARTING': {
+        this.sequence = 0;
+        this.lastTransformSentTime = 0;
         store.setGameMode('multiplayer');
         store.setScreen('playing');
         store.setGamePhase('COUNTDOWN');
@@ -520,6 +523,8 @@ export class MultiplayerService {
       }
 
       case 'ROOM_RESET': {
+        this.sequence = 0;
+        this.lastTransformSentTime = 0;
         if (this.scanTimerId !== null) {
           window.clearTimeout(this.scanTimerId);
           this.scanTimerId = null;

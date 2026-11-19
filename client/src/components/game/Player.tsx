@@ -333,7 +333,7 @@ export const Player: React.FC = () => {
     }
 
     // Smooth character rotation slerp
-    if (gamePhase !== 'PLAYER_ELIMINATED') {
+    if (gamePhase !== 'PLAYER_ELIMINATED' && gamePhase !== 'TIME_UP') {
       let diff = targetRotation.current - currentRotation.current;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -526,7 +526,7 @@ export const Player: React.FC = () => {
       // Strictly prevent root physics group from acquiring any X or Z tilt
       playerRootRef.current.rotation.set(0, 0, 0);
     }
-    if (bodyRef.current && gamePhase !== 'PLAYER_ELIMINATED') {
+    if (bodyRef.current && gamePhase !== 'PLAYER_ELIMINATED' && gamePhase !== 'TIME_UP') {
       // Body stays upright on X and Z; turns strictly on Y (yaw)
       bodyRef.current.position.set(0, 0, 0);
       bodyRef.current.rotation.set(0, currentRotation.current, 0);
@@ -550,7 +550,7 @@ export const Player: React.FC = () => {
     }
 
     // 10. Procedural Animations based on Game State
-    if (gamePhase === 'PLAYER_ELIMINATED' && !isGhost) {
+    if ((gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP') && !isGhost) {
       if (eliminationTimeRef.current === null) {
         eliminationTimeRef.current = performance.now();
         if (!eliminationPos.current) {

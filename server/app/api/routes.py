@@ -176,8 +176,11 @@ async def websocket_endpoint(websocket: WebSocket):
                 )
 
             elif msg_type == WebSocketAction.CREATE_ROOM:
-                raw_name = payload.get("player_name", "Contestant 456")
-                max_players = payload.get("max_players", 12)
+                raw_name = str(payload.get("player_name") or "Contestant 456")
+                try:
+                    max_players = int(payload.get("max_players", 12))
+                except (ValueError, TypeError):
+                    max_players = 12
                 try:
                     player_name = validate_player_name(raw_name)
                     room, player = await room_manager.create_room(
@@ -217,8 +220,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     )
 
             elif msg_type == WebSocketAction.JOIN_ROOM:
-                room_code = payload.get("room_code", "").strip().upper()
-                raw_name = payload.get("player_name", "Contestant 456")
+                room_code = str(payload.get("room_code") or "").strip().upper()
+                raw_name = str(payload.get("player_name") or "Contestant 456")
                 try:
                     player_name = validate_player_name(raw_name)
                     room, player = await room_manager.join_room(
@@ -270,8 +273,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     )
 
             elif msg_type == "RECONNECT_ROOM" or msg_type == WebSocketAction.RECONNECT_ROOM:
-                room_code = payload.get("room_code", "").strip().upper()
-                player_id = payload.get("player_id", "").strip()
+                room_code = str(payload.get("room_code") or "").strip().upper()
+                player_id = str(payload.get("player_id") or "").strip()
 
                 try:
                     room, player = await room_manager.reconnect_player(room_code, player_id, websocket)
@@ -351,7 +354,8 @@ async def websocket_endpoint(websocket: WebSocket):
 
             elif msg_type == WebSocketAction.START_MATCH:
                 player_id = room_manager.get_player_id_by_ws(websocket)
-                if not player_id:
+                room = room_manager.get_room_by_player_id(player_id) if player_id else None
+                if not player_id or not room:
                     await manager.send_personal_message(
                         {
                             "type": WebSocketAction.ERROR,
@@ -360,31 +364,30 @@ async def websocket_endpoint(websocket: WebSocket):
                         websocket,
                     )
                 else:
-                    room = room_manager.get_room_by_player_id(player_id)
-                    if room:
-                        try:
-                            await room.start_match(player_id)
-                        except Exception as e:
-                            logger.warning(f"Start match error in room {room.room_code}: {e}")
-                            await manager.send_personal_message(
-                                {
-                                    "type": WebSocketAction.ERROR,
-                                    "payload": {"message": str(e), "code": "START_MATCH_FAILED"},
-                                },
-                                websocket,
-                            )
+                    try:
+                        await room.start_match(player_id)
+                    except Exception as e:
+                        logger.warning(f"Start match error in room {room.room_code}: {e}")
+                        await manager.send_personal_message(
+                            {
+                                "type": WebSocketAction.ERROR,
+                                "payload": {"message": str(e), "code": "START_MATCH_FAILED"},
+                            },
+                            websocket,
+                        )
 
             elif msg_type == WebSocketAction.PLAYER_UPDATE:
                 player_id = room_manager.get_player_id_by_ws(websocket)
                 if player_id:
                     room = room_manager.get_room_by_player_id(player_id)
-                    status_str = room.status.value if hasattr(room.status, "value") else str(room.status)
-                    if room and status_str in ("in_progress", "countdown"):
-                        try:
-                            transform = PlayerTransformPayload(**payload)
-                            await room.handle_player_transform(player_id, transform)
-                        except Exception as e:
-                            logger.debug(f"Invalid transform payload: {e}")
+                    if room:
+                        status_str = room.status.value if hasattr(room.status, "value") else str(room.status)
+                        if status_str in ("in_progress", "countdown"):
+                            try:
+                                transform = PlayerTransformPayload(**payload)
+                                await room.handle_player_transform(player_id, transform)
+                            except Exception as e:
+                                logger.debug(f"Invalid transform payload: {e}")
 
             elif msg_type == WebSocketAction.GRAB_REQUEST or msg_type == "GRAB_REQUEST":
                 player_id = room_manager.get_player_id_by_ws(websocket)

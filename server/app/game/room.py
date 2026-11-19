@@ -117,6 +117,8 @@ class RoomPlayer:
         self.is_ghost = False
         self.elimination_position = None
         self.elimination_distance = None
+        self.last_sequence = 0
+        self.last_transform_server_time = 0.0
         offset_x = ((self.number % 6) - 2.5) * 4.0
         self.position = [offset_x, 0.0, START_Z]
         self.rotation = math.pi
@@ -139,6 +141,8 @@ class RoomPlayer:
         self.elimination_position = None
         self.elimination_distance = None
         self.is_ready = False
+        self.last_sequence = 0
+        self.last_transform_server_time = 0.0
         offset_x = ((self.number % 6) - 2.5) * 4.0
         self.position = [offset_x, 0.0, START_Z]
         self.rotation = math.pi
@@ -968,7 +972,7 @@ class GameRoom:
         if self.alive_count == 0:
             async def delayed_end_match():
                 await asyncio.sleep(1.6)
-                if self.status == RoomStatus.IN_PROGRESS and self.alive_count == 0:
+                if (self.status == RoomStatus.IN_PROGRESS or self.status == RoomStatus.COUNTDOWN) and self.alive_count == 0:
                     self._end_match("ALL_RESOLVED")
             self.schedule_task(delayed_end_match())
 
@@ -1111,6 +1115,13 @@ class GameRoom:
                     "payload": {"countdown_seconds": sec},
                 })
                 await asyncio.sleep(1.0)
+
+            # Broadcast final 0 cue ("SURVIVE!" / start chime)
+            self.countdown_seconds = 0
+            await self.broadcast({
+                "type": WebSocketAction.MATCH_STARTING,
+                "payload": {"countdown_seconds": 0},
+            })
 
             # 2. Enter Active Match
             self.status = RoomStatus.IN_PROGRESS

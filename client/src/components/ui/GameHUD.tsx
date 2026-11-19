@@ -491,8 +491,8 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* 4. SINGLEPLAYER PLAYER ELIMINATED MODAL */}
-      {gameMode === 'singleplayer' && gamePhase === 'PLAYER_ELIMINATED' && (
+      {/* 4. SINGLEPLAYER PLAYER ELIMINATED / TIME UP MODAL */}
+      {gameMode === 'singleplayer' && (gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP') && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
           <div className="relative w-full max-w-md bg-neutral-900 border-2 border-red-600 rounded-3xl p-5 sm:p-6 text-center shadow-[0_0_70px_rgba(239,68,68,0.5)] max-h-[90dvh] overflow-y-auto">
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-red-600/20 border border-red-500/50 text-red-500 flex items-center justify-center mx-auto mb-3 animate-pulse">
@@ -500,11 +500,11 @@ export const GameHUD: React.FC = () => {
             </div>
 
             <span className="text-xs font-mono uppercase tracking-widest text-red-500 font-black">
-              SURVEILLANCE VIOLATION
+              {gamePhase === 'TIME_UP' ? 'TIME EXPIRED' : 'SURVEILLANCE VIOLATION'}
             </span>
             <h2 className="text-2xl sm:text-3xl font-black uppercase text-white mt-0.5 tracking-tight">ELIMINATED</h2>
             <p className="text-xs text-red-300 mt-1.5 px-2 font-mono">
-              {eliminationReason || 'Movement was detected during the active Red Light phase.'}
+              {eliminationReason || (gamePhase === 'TIME_UP' ? 'Three-minute match time expired before crossing the finish line.' : 'Movement was detected during the active Red Light phase.')}
             </p>
 
             {matchStats && (
