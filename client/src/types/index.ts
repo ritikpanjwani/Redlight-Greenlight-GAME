@@ -69,7 +69,7 @@ export interface RoomPreview {
 }
 
 // Multiplayer Protocol Types
-export type MultiplayerPlayerStatus = 'waiting' | 'alive' | 'eliminated' | 'finished';
+export type MultiplayerPlayerStatus = 'waiting' | 'alive' | 'eliminated' | 'finished' | 'ghost';
 
 export interface RoomPlayerSummary {
   id: string;

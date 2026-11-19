@@ -14,6 +14,7 @@ export const ThirdPersonCamera: React.FC = () => {
   const screen = useGameStore((state) => state.screen);
   const gamePhase = useGameStore((state) => state.gamePhase);
   const isSpectating = useGameStore((state) => state.isSpectating);
+  const isGhost = useGameStore((state) => state.isGhost);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
   const remotePlayers = useGameStore((state) => state.remotePlayers);
 
@@ -141,7 +142,7 @@ export const ThirdPersonCamera: React.FC = () => {
     let focusY = playerPosition[1];
     let focusZ = playerPosition[2];
 
-    if (isSpectating) {
+    if (isSpectating && !isGhost) {
       const aliveRemotes = Object.values(remotePlayers).filter((p) => p.status === 'alive');
       const target = aliveRemotes.find((p) => p.id === spectateTargetId) || aliveRemotes[0];
       if (target) {

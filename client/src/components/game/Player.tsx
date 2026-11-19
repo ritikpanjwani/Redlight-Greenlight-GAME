@@ -39,6 +39,7 @@ export const Player: React.FC = () => {
   const setPlayerMovingAlert = useGameStore((state) => state.setPlayerMovingAlert);
   const setPlayerVisibility = useGameStore((state) => state.setPlayerVisibility);
   const activeInteraction = useGameStore((state) => state.activeInteraction);
+  const isGhost = useGameStore((state) => state.isGhost);
   const canGrabTarget = useGameStore((state) => state.canGrabTarget);
   const setCanGrabTarget = useGameStore((state) => state.setCanGrabTarget);
   const grabCooldownUntil = useGameStore((state) => state.grabCooldownUntil);
@@ -83,10 +84,12 @@ export const Player: React.FC = () => {
   );
   const dustTimerRef = useRef(0);
   const dustNextIdxRef = useRef(0);
+  const eliminationPos = useRef<[number, number, number] | null>(null);
 
   // Sync internal ref when store player position resets (e.g. restart)
   useEffect(() => {
     if (gamePhase === 'COUNTDOWN' || gamePhase === 'WAITING') {
+      eliminationPos.current = null;
       position.current.set(storePlayerPosition[0], storePlayerPosition[1], storePlayerPosition[2]);
       velocityY.current = 0;
       isGrounded.current = true;
@@ -115,6 +118,110 @@ export const Player: React.FC = () => {
     if (screen !== 'playing') return;
 
     const dt = Math.min(delta, 0.05);
+
+    // Ghost Mode: Free 3D Spectator Flight (Spectator-only, zero gameplay impact)
+    if (isGhost) {
+      if (!eliminationPos.current) {
+        eliminationPos.current = [position.current.x, 0.025, position.current.z];
+      }
+
+      animTime.current += dt * 3.0;
+
+      let moveForward = 0;
+      let moveRight = 0;
+      if (input.forward) moveForward += 1;
+      if (input.backward) moveForward -= 1;
+      if (input.right) moveRight += 1;
+      if (input.left) moveRight -= 1;
+      if (input.joystickY !== 0 || input.joystickX !== 0) {
+        moveForward += input.joystickY;
+        moveRight += input.joystickX;
+      }
+
+      const inputLen = Math.hypot(moveForward, moveRight);
+      const isSprinting = input.sprint;
+      const flySpeed = isSprinting ? 14.0 : 7.0;
+
+      if (inputLen > 0.1) {
+        const normForward = moveForward / inputLen;
+        const normRight = moveRight / inputLen;
+        const forwardX = -Math.sin(cameraYaw);
+        const forwardZ = -Math.cos(cameraYaw);
+        const rightX = Math.cos(cameraYaw);
+        const rightZ = -Math.sin(cameraYaw);
+
+        const dirX = forwardX * normForward + rightX * normRight;
+        const dirZ = forwardZ * normForward + rightZ * normRight;
+
+        position.current.x += dirX * flySpeed * dt;
+        position.current.z += dirZ * flySpeed * dt;
+        targetRotation.current = Math.atan2(dirX, dirZ);
+      }
+
+      // Vertical 3D flight controls (Space / flyUp to ascend, Ctrl/C / flyDown to descend)
+      let moveY = 0;
+      if (input.flyUp || input.jump) moveY += 1;
+      if (input.flyDown) moveY -= 1;
+      const vSpeed = isSprinting ? 10.0 : 5.5;
+      position.current.y += moveY * vSpeed * dt;
+
+      // Smooth initial float elevation if near ground
+      if (position.current.y < 2.5 && !input.flyDown) {
+        position.current.y = THREE.MathUtils.lerp(position.current.y, 2.5, 4.0 * dt);
+      }
+
+      // Confinement to playable arena boundaries & altitude bounds [0.5, 20.0]
+      position.current.x = THREE.MathUtils.clamp(position.current.x, GAME_CONFIG.ARENA_MIN_X, GAME_CONFIG.ARENA_MAX_X);
+      position.current.z = THREE.MathUtils.clamp(position.current.z, GAME_CONFIG.ARENA_MIN_Z, GAME_CONFIG.ARENA_MAX_Z);
+      position.current.y = THREE.MathUtils.clamp(position.current.y, 0.5, 20.0);
+
+      // Character rotation slerp
+      let diff = targetRotation.current - currentRotation.current;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      currentRotation.current += diff * Math.min(1, 14 * dt);
+
+      // Update root and body transform
+      if (playerRootRef.current) {
+        playerRootRef.current.position.copy(position.current);
+        playerRootRef.current.rotation.set(0, 0, 0);
+      }
+      if (bodyRef.current) {
+        bodyRef.current.position.set(0, 0, 0);
+        bodyRef.current.rotation.set(0, currentRotation.current, 0);
+      }
+
+      setPlayerPosition([position.current.x, position.current.y, position.current.z]);
+      setPlayerRotation(currentRotation.current);
+      setSpeed(inputLen > 0.1 || moveY !== 0 ? flySpeed : 0);
+      setIsMoving(inputLen > 0.1 || moveY !== 0);
+      setIsRunning(isSprinting);
+
+      // Procedural ghost hovering animation
+      const ghostBob = Math.sin(clock.getElapsedTime() * 2.8) * 0.12;
+      if (torsoRef.current) {
+        torsoRef.current.position.y = 1.05 + ghostBob;
+        torsoRef.current.rotation.set(0.08, 0, 0);
+      }
+      if (leftArmRef.current) leftArmRef.current.rotation.set(0.35, 0.1, -0.25);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(0.35, -0.1, 0.25);
+      if (leftLegRef.current) leftLegRef.current.rotation.set(-0.15 + Math.sin(clock.getElapsedTime() * 2.0) * 0.05, 0, 0.05);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(-0.25 - Math.sin(clock.getElapsedTime() * 2.0) * 0.05, 0, -0.05);
+
+      // Send spectator transform to server
+      if (gameMode === 'multiplayer') {
+        multiplayerService.sendTransform(
+          [position.current.x, position.current.y, position.current.z],
+          currentRotation.current,
+          flySpeed,
+          inputLen > 0.1 || moveY !== 0,
+          isSprinting,
+          false,
+          false
+        );
+      }
+      return;
+    }
 
     // 1. Check if movement controls are allowed (Phase 3 & 4: Restraint and Stumble)
     const isTargetRestrained = activeInteraction?.role === 'target';
@@ -255,7 +362,7 @@ export const Player: React.FC = () => {
       const remotePlayers = useGameStore.getState().remotePlayers;
       if (remotePlayers) {
         for (const remote of Object.values(remotePlayers)) {
-          if (remote.status === 'eliminated') continue;
+          if (remote.status === 'eliminated' || remote.status === 'ghost') continue;
           const rdx = position.current.x - remote.position[0];
           const rdz = position.current.z - remote.position[2];
           const distSq = rdx * rdx + rdz * rdz;
@@ -351,7 +458,7 @@ export const Player: React.FC = () => {
     const remotePlayersObj = useGameStore.getState().remotePlayers;
     const remoteList = remotePlayersObj
       ? Object.entries(remotePlayersObj)
-          .filter(([_, rp]) => rp.status !== 'eliminated')
+          .filter(([_, rp]) => rp.status !== 'eliminated' && rp.status !== 'ghost')
           .map(([id, rp]) => ({ id, pos: rp.position }))
       : [];
 
@@ -615,48 +722,21 @@ export const Player: React.FC = () => {
     return null;
   }
 
+  const ghostMatProps = isGhost
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.45 }
+    : {};
+  const ghostSkinProps = isGhost
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.35 }
+    : {};
+  const ghostWhiteProps = isGhost
+    ? { transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.5 }
+    : {};
+
   return (
-    <group ref={playerRootRef} position={[0, 0, GAME_CONFIG.START_Z]}>
-      {/* Overhead Floating Nametag in Multiplayer */}
-      {gameMode === 'multiplayer' && (
-        <group position={[0, 2.15, 0]}>
-          <Text
-            fontSize={0.2}
-            color={gamePhase === 'PLAYER_ELIMINATED' ? '#ef4444' : gamePhase === 'PLAYER_WON' ? '#10b981' : '#38bdf8'}
-            anchorX="center"
-            anchorY="middle"
-            outlineWidth={0.02}
-            outlineColor="#000000"
-          >
-            {`${playerName} [#${String(playerNumber).padStart(3, '0')}] (YOU)`}
-          </Text>
-        </group>
-      )}
-
-      {/* Dynamic Player Shadow Disk on Ground */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <circleGeometry args={[0.55, 24]} />
-        <meshBasicMaterial color="#000000" opacity={0.42} transparent />
-      </mesh>
-
-      {/* Dynamic Sprinting Sand Dust Puffs */}
-      <group>
-        {[0, 1, 2, 3, 4, 5].map((idx) => (
-          <mesh
-            key={idx}
-            ref={(el) => { dustMeshesRef.current[idx] = el; }}
-            rotation={[-Math.PI / 2, 0, 0]}
-            visible={false}
-          >
-            <circleGeometry args={[0.3, 10]} />
-            <meshBasicMaterial color="#d4b483" transparent opacity={0.35} depthWrite={false} />
-          </mesh>
-        ))}
-      </group>
-
-      {/* Elimination Blood Pool on Sand (Panel 8 Reference) */}
-      {gamePhase === 'PLAYER_ELIMINATED' && (
-        <group position={[0, 0.025, 0]}>
+    <>
+      {/* Elimination Blood Pool on Sand pinned to ground at elimination coordinate */}
+      {(gamePhase === 'PLAYER_ELIMINATED' || isGhost) && eliminationPos.current && (
+        <group position={eliminationPos.current}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[2.5, 2.5]} />
             <meshStandardMaterial
@@ -671,208 +751,309 @@ export const Player: React.FC = () => {
         </group>
       )}
 
-      {/* Rotating Body Wrapper */}
-      <group ref={bodyRef}>
-        {/* 1. Torso & Upper Body */}
-        <group ref={torsoRef} position={[0, 1.05, 0]}>
-          {/* Authentic Contestant Tracksuit Jacket (Deep Teal-Green with Fabric Weave PBR) */}
-          <mesh castShadow receiveShadow>
-            <boxGeometry args={[0.62, 0.65, 0.36]} />
-            <meshStandardMaterial
-              map={tracksuitTexture}
-              color="#115243"
-              roughness={0.65}
-              metalness={0.06}
+      <group ref={playerRootRef} position={[0, 0, GAME_CONFIG.START_Z]}>
+        {/* Overhead Floating Nametag in Multiplayer */}
+        {gameMode === 'multiplayer' && (
+          <group position={[0, 2.15, 0]}>
+            <Text
+              fontSize={0.2}
+              color={isGhost ? '#38bdf8' : gamePhase === 'PLAYER_ELIMINATED' ? '#ef4444' : gamePhase === 'PLAYER_WON' ? '#10b981' : '#38bdf8'}
+              anchorX="center"
+              anchorY="middle"
+              outlineWidth={0.02}
+              outlineColor="#000000"
+            >
+              {isGhost
+                ? `👻 ${playerName} [#${String(playerNumber).padStart(3, '0')}] [GHOST]`
+                : `${playerName} [#${String(playerNumber).padStart(3, '0')}] (YOU)`}
+            </Text>
+          </group>
+        )}
+
+        {/* Dynamic Player Shadow Disk on Ground (Fades with altitude in Ghost Mode) */}
+        {!isGhost ? (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+            <circleGeometry args={[0.55, 24]} />
+            <meshBasicMaterial color="#000000" opacity={0.42} transparent />
+          </mesh>
+        ) : (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -position.current.y + 0.02, 0]}>
+            <circleGeometry args={[Math.max(0.15, 0.55 - position.current.y * 0.02), 20]} />
+            <meshBasicMaterial
+              color="#000000"
+              opacity={Math.max(0, 0.28 - position.current.y * 0.012)}
+              transparent
             />
           </mesh>
+        )}
 
-          {/* White Center Zipper Stripe */}
-          <mesh position={[0, 0, 0.185]}>
-            <planeGeometry args={[0.05, 0.64]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.4} />
-          </mesh>
-
-          {/* White Shoulder Trim Stripes */}
-          <mesh position={[-0.315, 0.05, 0]}>
-            <boxGeometry args={[0.02, 0.55, 0.12]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
-          </mesh>
-          <mesh position={[0.315, 0.05, 0]}>
-            <boxGeometry args={[0.02, 0.55, 0.12]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
-          </mesh>
-
-          {/* Front Contestant Number Badge (Left Chest) */}
-          <mesh position={[0.15, 0.12, 0.186]}>
-            <planeGeometry args={[0.20, 0.13]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.3} />
-          </mesh>
-          <Text
-            position={[0.15, 0.12, 0.188]}
-            fontSize={0.075}
-            color="#0f172a"
-            anchorX="center"
-            anchorY="middle"
-            letterSpacing={0.05}
-          >
-            {String(playerNumber).padStart(3, '0')}
-          </Text>
-
-          {/* Back Contestant Number Badge (Panel 5 Reference: Bold Black Numbers on White) */}
-          <mesh position={[0, 0.1, -0.186]} rotation={[0, Math.PI, 0]}>
-            <planeGeometry args={[0.36, 0.24]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.3} />
-          </mesh>
-          <Text
-            position={[0, 0.1, -0.188]}
-            rotation={[0, Math.PI, 0]}
-            fontSize={0.14}
-            color="#09090b"
-            anchorX="center"
-            anchorY="middle"
-            letterSpacing={0.08}
-          >
-            {String(playerNumber).padStart(3, '0')}
-          </Text>
-
-          {/* Neck Collar */}
-          <mesh position={[0, 0.36, 0]} castShadow>
-            <cylinderGeometry args={[0.14, 0.16, 0.12, 14]} />
-            <meshStandardMaterial color="#eec8a3" roughness={0.55} />
-          </mesh>
-
-          {/* Head & Natural Hair Style */}
-          <group ref={headRef} position={[0, 0.54, 0]}>
-            {/* Natural Skin Head */}
-            <mesh castShadow>
-              <sphereGeometry args={[0.22, 20, 20]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.55} metalness={0.02} />
+        {/* Outer Translucent Spectral Aura Shell for Ghost */}
+        {isGhost && (
+          <group position={[0, 1.0, 0]}>
+            <mesh>
+              <capsuleGeometry args={[0.42, 0.95, 14, 14]} />
+              <meshBasicMaterial
+                color="#38bdf8"
+                transparent
+                opacity={0.16}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
             </mesh>
-            {/* Sculpted Dark Hair with Natural Hairline */}
-            <mesh position={[0, 0.08, -0.04]} castShadow>
-              <sphereGeometry args={[0.23, 20, 20]} />
-              <meshStandardMaterial color="#18181b" roughness={0.65} />
-            </mesh>
-            {/* Ear Contours (Left & Right) */}
-            <mesh position={[-0.22, -0.02, 0]} rotation={[0, 0, 0.2]}>
-              <sphereGeometry args={[0.05, 8, 8]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.6} />
-            </mesh>
-            <mesh position={[0.22, -0.02, 0]} rotation={[0, 0, -0.2]}>
-              <sphereGeometry args={[0.05, 8, 8]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.6} />
-            </mesh>
+            {/* Orbiting spectral particles */}
+            {[0, 1, 2, 3, 4, 5].map((idx) => {
+              const angle = (idx / 6) * Math.PI * 2;
+              const r = 0.55 + (idx % 2) * 0.15;
+              const y = -0.3 + (idx * 0.18);
+              return (
+                <mesh
+                  key={idx}
+                  position={[
+                    Math.cos(angle + animTime.current * 1.8) * r,
+                    y + Math.sin(animTime.current * 2.2 + idx) * 0.08,
+                    Math.sin(angle + animTime.current * 1.8) * r,
+                  ]}
+                >
+                  <sphereGeometry args={[0.03, 8, 8]} />
+                  <meshBasicMaterial
+                    color="#67e8f9"
+                    transparent
+                    opacity={0.75}
+                    depthWrite={false}
+                    blending={THREE.AdditiveBlending}
+                  />
+                </mesh>
+              );
+            })}
           </group>
+        )}
 
-          {/* Left Arm with White Sleeve Stripe */}
-          <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
-            <mesh position={[0, -0.22, 0]} castShadow>
-              <capsuleGeometry args={[0.1, 0.35, 12, 12]} />
+        {/* Dynamic Sprinting Sand Dust Puffs (only when living on ground) */}
+        {!isGhost && (
+          <group>
+            {[0, 1, 2, 3, 4, 5].map((idx) => (
+              <mesh
+                key={idx}
+                ref={(el) => { dustMeshesRef.current[idx] = el; }}
+                rotation={[-Math.PI / 2, 0, 0]}
+                visible={false}
+              >
+                <circleGeometry args={[0.3, 10]} />
+                <meshBasicMaterial color="#d4b483" transparent opacity={0.35} depthWrite={false} />
+              </mesh>
+            ))}
+          </group>
+        )}
+
+        {/* Rotating Body Wrapper */}
+        <group ref={bodyRef}>
+          {/* 1. Torso & Upper Body */}
+          <group ref={torsoRef} position={[0, 1.05, 0]}>
+            {/* Authentic Contestant Tracksuit Jacket (Deep Teal-Green with Fabric Weave PBR) */}
+            <mesh castShadow={!isGhost} receiveShadow={!isGhost}>
+              <boxGeometry args={[0.62, 0.65, 0.36]} />
               <meshStandardMaterial
                 map={tracksuitTexture}
                 color="#115243"
                 roughness={0.65}
+                metalness={0.06}
+                {...ghostMatProps}
               />
             </mesh>
-            {/* White Arm Stripe */}
-            <mesh position={[-0.09, -0.22, 0]}>
-              <planeGeometry args={[0.03, 0.4]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.4} />
+
+            {/* White Center Zipper Stripe */}
+            <mesh position={[0, 0, 0.185]}>
+              <planeGeometry args={[0.05, 0.64]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.4} {...ghostWhiteProps} />
             </mesh>
-            {/* Hand */}
-            <mesh position={[0, -0.46, 0]} castShadow>
-              <sphereGeometry args={[0.08, 10, 10]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.55} />
+
+            {/* White Shoulder Trim Stripes */}
+            <mesh position={[-0.315, 0.05, 0]}>
+              <boxGeometry args={[0.02, 0.55, 0.12]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
             </mesh>
+            <mesh position={[0.315, 0.05, 0]}>
+              <boxGeometry args={[0.02, 0.55, 0.12]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
+            </mesh>
+
+            {/* Front Contestant Number Badge (Left Chest) */}
+            <mesh position={[0.15, 0.12, 0.186]}>
+              <planeGeometry args={[0.20, 0.13]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.3} {...ghostWhiteProps} />
+            </mesh>
+            <Text
+              position={[0.15, 0.12, 0.188]}
+              fontSize={0.075}
+              color={isGhost ? '#38bdf8' : '#0f172a'}
+              anchorX="center"
+              anchorY="middle"
+              letterSpacing={0.05}
+            >
+              {String(playerNumber).padStart(3, '0')}
+            </Text>
+
+            {/* Back Contestant Number Badge (Panel 5 Reference: Bold Black Numbers on White) */}
+            <mesh position={[0, 0.1, -0.186]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.36, 0.24]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.3} {...ghostWhiteProps} />
+            </mesh>
+            <Text
+              position={[0, 0.1, -0.188]}
+              rotation={[0, Math.PI, 0]}
+              fontSize={0.14}
+              color={isGhost ? '#38bdf8' : '#09090b'}
+              anchorX="center"
+              anchorY="middle"
+              letterSpacing={0.08}
+            >
+              {String(playerNumber).padStart(3, '0')}
+            </Text>
+
+            {/* Neck Collar */}
+            <mesh position={[0, 0.36, 0]} castShadow={!isGhost}>
+              <cylinderGeometry args={[0.14, 0.16, 0.12, 14]} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.55} {...ghostSkinProps} />
+            </mesh>
+
+            {/* Head & Natural Hair Style */}
+            <group ref={headRef} position={[0, 0.54, 0]}>
+              {/* Natural Skin Head */}
+              <mesh castShadow={!isGhost}>
+                <sphereGeometry args={[0.22, 20, 20]} />
+                <meshStandardMaterial color="#eec8a3" roughness={0.55} metalness={0.02} {...ghostSkinProps} />
+              </mesh>
+              {/* Sculpted Dark Hair with Natural Hairline */}
+              <mesh position={[0, 0.08, -0.04]} castShadow={!isGhost}>
+                <sphereGeometry args={[0.23, 20, 20]} />
+                <meshStandardMaterial color="#18181b" roughness={0.65} {...ghostMatProps} />
+              </mesh>
+              {/* Ear Contours (Left & Right) */}
+              <mesh position={[-0.22, -0.02, 0]} rotation={[0, 0, 0.2]}>
+                <sphereGeometry args={[0.05, 8, 8]} />
+                <meshStandardMaterial color="#eec8a3" roughness={0.6} {...ghostSkinProps} />
+              </mesh>
+              <mesh position={[0.22, -0.02, 0]} rotation={[0, 0, -0.2]}>
+                <sphereGeometry args={[0.05, 8, 8]} />
+                <meshStandardMaterial color="#eec8a3" roughness={0.6} {...ghostSkinProps} />
+              </mesh>
+            </group>
+
+            {/* Left Arm with White Sleeve Stripe */}
+            <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
+              <mesh position={[0, -0.22, 0]} castShadow={!isGhost}>
+                <capsuleGeometry args={[0.1, 0.35, 12, 12]} />
+                <meshStandardMaterial
+                  map={tracksuitTexture}
+                  color="#115243"
+                  roughness={0.65}
+                  {...ghostMatProps}
+                />
+              </mesh>
+              {/* White Arm Stripe */}
+              <mesh position={[-0.09, -0.22, 0]}>
+                <planeGeometry args={[0.03, 0.4]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
+              </mesh>
+              {/* Hand */}
+              <mesh position={[0, -0.46, 0]} castShadow={!isGhost}>
+                <sphereGeometry args={[0.08, 10, 10]} />
+                <meshStandardMaterial color="#eec8a3" roughness={0.55} {...ghostSkinProps} />
+              </mesh>
+            </group>
+
+            {/* Right Arm with White Sleeve Stripe */}
+            <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
+              <mesh position={[0, -0.22, 0]} castShadow={!isGhost}>
+                <capsuleGeometry args={[0.1, 0.35, 12, 12]} />
+                <meshStandardMaterial
+                  map={tracksuitTexture}
+                  color="#115243"
+                  roughness={0.65}
+                  {...ghostMatProps}
+                />
+              </mesh>
+              {/* White Arm Stripe */}
+              <mesh position={[0.09, -0.22, 0]}>
+                <planeGeometry args={[0.03, 0.4]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
+              </mesh>
+              {/* Hand */}
+              <mesh position={[0, -0.46, 0]} castShadow={!isGhost}>
+                <sphereGeometry args={[0.08, 10, 10]} />
+                <meshStandardMaterial color="#eec8a3" roughness={0.55} {...ghostSkinProps} />
+              </mesh>
+            </group>
           </group>
 
-          {/* Right Arm with White Sleeve Stripe */}
-          <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
-            <mesh position={[0, -0.22, 0]} castShadow>
-              <capsuleGeometry args={[0.1, 0.35, 12, 12]} />
+          {/* 2. Pelvis / Tracksuit Pants Hips */}
+          <mesh position={[0, 0.72, 0]} castShadow={!isGhost}>
+            <boxGeometry args={[0.54, 0.22, 0.32]} />
+            <meshStandardMaterial
+              map={tracksuitTexture}
+              color="#0d4639"
+              roughness={0.68}
+              {...ghostMatProps}
+            />
+          </mesh>
+
+          {/* 3. Left Leg with White Outer Stripe & White Canvas Shoes */}
+          <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
+            <mesh position={[0, -0.3, 0]} castShadow={!isGhost}>
+              <cylinderGeometry args={[0.11, 0.095, 0.58, 14]} />
               <meshStandardMaterial
                 map={tracksuitTexture}
                 color="#115243"
-                roughness={0.65}
+                roughness={0.68}
+                {...ghostMatProps}
               />
             </mesh>
-            {/* White Arm Stripe */}
-            <mesh position={[0.09, -0.22, 0]}>
-              <planeGeometry args={[0.03, 0.4]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            {/* White Outer Leg Stripe */}
+            <mesh position={[-0.10, -0.3, 0]}>
+              <planeGeometry args={[0.03, 0.55]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
             </mesh>
-            {/* Hand */}
-            <mesh position={[0, -0.46, 0]} castShadow>
-              <sphereGeometry args={[0.08, 10, 10]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.55} />
+            {/* White Canvas Slip-On Shoe (Vans style) */}
+            <mesh position={[0, -0.6, 0.06]} castShadow={!isGhost}>
+              <boxGeometry args={[0.14, 0.12, 0.3]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.45} {...ghostWhiteProps} />
+            </mesh>
+            {/* Dark Rubber Sole Trim */}
+            <mesh position={[0, -0.65, 0.06]}>
+              <boxGeometry args={[0.145, 0.02, 0.305]} />
+              <meshStandardMaterial color="#27272a" roughness={0.6} {...ghostMatProps} />
             </mesh>
           </group>
-        </group>
 
-        {/* 2. Pelvis / Tracksuit Pants Hips */}
-        <mesh position={[0, 0.72, 0]} castShadow>
-          <boxGeometry args={[0.54, 0.22, 0.32]} />
-          <meshStandardMaterial
-            map={tracksuitTexture}
-            color="#0d4639"
-            roughness={0.68}
-          />
-        </mesh>
-
-        {/* 3. Left Leg with White Outer Stripe & White Canvas Shoes */}
-        <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
-          <mesh position={[0, -0.3, 0]} castShadow>
-            <cylinderGeometry args={[0.11, 0.095, 0.58, 14]} />
-            <meshStandardMaterial
-              map={tracksuitTexture}
-              color="#115243"
-              roughness={0.68}
-            />
-          </mesh>
-          {/* White Outer Leg Stripe */}
-          <mesh position={[-0.10, -0.3, 0]}>
-            <planeGeometry args={[0.03, 0.55]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
-          </mesh>
-          {/* White Canvas Slip-On Shoe (Vans style) */}
-          <mesh position={[0, -0.6, 0.06]} castShadow>
-            <boxGeometry args={[0.14, 0.12, 0.3]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
-          </mesh>
-          {/* Dark Rubber Sole Trim */}
-          <mesh position={[0, -0.65, 0.06]}>
-            <boxGeometry args={[0.145, 0.02, 0.305]} />
-            <meshStandardMaterial color="#27272a" roughness={0.6} />
-          </mesh>
-        </group>
-
-        {/* 4. Right Leg with White Outer Stripe & White Canvas Shoes */}
-        <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
-          <mesh position={[0, -0.3, 0]} castShadow>
-            <cylinderGeometry args={[0.11, 0.095, 0.58, 14]} />
-            <meshStandardMaterial
-              map={tracksuitTexture}
-              color="#115243"
-              roughness={0.68}
-            />
-          </mesh>
-          {/* White Outer Leg Stripe */}
-          <mesh position={[0.10, -0.3, 0]}>
-            <planeGeometry args={[0.03, 0.55]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
-          </mesh>
-          {/* White Canvas Slip-On Shoe */}
-          <mesh position={[0, -0.6, 0.06]} castShadow>
-            <boxGeometry args={[0.14, 0.12, 0.3]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
-          </mesh>
-          {/* Dark Rubber Sole Trim */}
-          <mesh position={[0, -0.65, 0.06]}>
-            <boxGeometry args={[0.145, 0.02, 0.305]} />
-            <meshStandardMaterial color="#27272a" roughness={0.6} />
-          </mesh>
+          {/* 4. Right Leg with White Outer Stripe & White Canvas Shoes */}
+          <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
+            <mesh position={[0, -0.3, 0]} castShadow={!isGhost}>
+              <cylinderGeometry args={[0.11, 0.095, 0.58, 14]} />
+              <meshStandardMaterial
+                map={tracksuitTexture}
+                color="#115243"
+                roughness={0.68}
+                {...ghostMatProps}
+              />
+            </mesh>
+            {/* White Outer Leg Stripe */}
+            <mesh position={[0.10, -0.3, 0]}>
+              <planeGeometry args={[0.03, 0.55]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
+            </mesh>
+            {/* White Canvas Slip-On Shoe */}
+            <mesh position={[0, -0.6, 0.06]} castShadow={!isGhost}>
+              <boxGeometry args={[0.14, 0.12, 0.3]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.45} {...ghostWhiteProps} />
+            </mesh>
+            {/* Dark Rubber Sole Trim */}
+            <mesh position={[0, -0.65, 0.06]}>
+              <boxGeometry args={[0.145, 0.02, 0.305]} />
+              <meshStandardMaterial color="#27272a" roughness={0.6} {...ghostMatProps} />
+            </mesh>
+          </group>
         </group>
       </group>
-    </group>
+    </>
   );
 };

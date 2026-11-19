@@ -55,6 +55,9 @@ export const GameHUD: React.FC = () => {
   const multiplayerRoom = useGameStore((state) => state.multiplayerRoom);
   const remotePlayers = useGameStore((state) => state.remotePlayers);
   const isSpectating = useGameStore((state) => state.isSpectating);
+  const isGhost = useGameStore((state) => state.isGhost);
+  const ghostNotification = useGameStore((state) => state.ghostNotification);
+  const setGhostNotification = useGameStore((state) => state.setGhostNotification);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
   const setSpectateTargetId = useGameStore((state) => state.setSpectateTargetId);
   const isHost = useGameStore((state) => state.isHost);
@@ -163,11 +166,15 @@ export const GameHUD: React.FC = () => {
         {/* Left: Player Profile, Stamina Bar, and Multiplayer Roster */}
         <div className="flex flex-col gap-1.5 sm:gap-2 pointer-events-auto">
           <div className="flex items-center gap-2 sm:gap-2.5 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl shadow-lg">
-            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-red-600 font-mono font-black text-[10px] sm:text-xs text-black flex items-center justify-center">
-              #{String(playerNumber).padStart(3, '0')}
+            <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg font-mono font-black text-[10px] sm:text-xs flex items-center justify-center ${
+              isGhost ? 'bg-sky-500 text-black' : 'bg-red-600 text-black'
+            }`}>
+              {isGhost ? '👻' : `#${String(playerNumber).padStart(3, '0')}`}
             </div>
             <div className="flex flex-col">
-              <span className="text-[11px] sm:text-xs font-bold text-white leading-tight font-mono">{playerName}</span>
+              <span className="text-[11px] sm:text-xs font-bold text-white leading-tight font-mono">
+                {playerName} {isGhost && <span className="text-sky-400 text-[10px]">[GHOST]</span>}
+              </span>
               <span className="text-[9px] sm:text-[10px] text-emerald-400 font-mono flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                 {gameMode === 'multiplayer' ? `MATCH • ROOM #${multiplayerRoom?.room_code || ''}` : 'SINGLE PLAYER TRIAL'}
@@ -185,49 +192,60 @@ export const GameHUD: React.FC = () => {
             </div>
           )}
 
-          {/* Stamina Bar with Low-Stamina Pulse Alert (GAME-004) */}
-          <div className={`w-32 sm:w-48 bg-neutral-950/85 border backdrop-blur-md p-1.5 sm:p-2 rounded-xl shadow-lg transition-all duration-300 ${
-            stamina < 25
-              ? 'border-red-500 shadow-[0_0_15px_rgba(239,68,68,0.7)] animate-pulse'
-              : 'border-neutral-800'
-          }`}>
-            <div className="flex justify-between items-center text-[9px] sm:text-[10px] font-mono text-neutral-400 mb-1">
-              <span className="flex items-center gap-1 font-bold">
-                <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
-                STAMINA
-              </span>
-              <span className="text-amber-400 font-bold">{Math.round(stamina)}%</span>
+          {/* Stamina Bar with Low-Stamina Pulse Alert (Hidden during Ghost Mode) */}
+          {!isGhost && (
+            <div className={`w-32 sm:w-48 bg-neutral-950/85 border backdrop-blur-md p-1.5 sm:p-2 rounded-xl shadow-lg transition-all duration-300 ${
+              stamina < 25
+                ? 'border-red-500 shadow-[0_0_15px_rgba(239,68,68,0.7)] animate-pulse'
+                : 'border-neutral-800'
+            }`}>
+              <div className="flex justify-between items-center text-[9px] sm:text-[10px] font-mono text-neutral-400 mb-1">
+                <span className="flex items-center gap-1 font-bold">
+                  <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
+                  STAMINA
+                </span>
+                <span className="text-amber-400 font-bold">{Math.round(stamina)}%</span>
+              </div>
+              <div className="w-full h-1.5 sm:h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                <div
+                  className={`h-full transition-all duration-75 rounded-full ${
+                    stamina > 30
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 shadow-[0_0_8px_rgba(245,158,11,0.5)]'
+                      : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse'
+                  }`}
+                  style={{ width: `${stamina}%` }}
+                />
+              </div>
             </div>
-            <div className="w-full h-1.5 sm:h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
-              <div
-                className={`h-full transition-all duration-75 rounded-full ${
-                  stamina > 30
-                    ? 'bg-gradient-to-r from-amber-500 to-yellow-400 shadow-[0_0_8px_rgba(245,158,11,0.5)]'
-                    : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse'
-                }`}
-                style={{ width: `${stamina}%` }}
-              />
-            </div>
-          </div>
+          )}
 
-          {/* Live Physical Movement Sensor Alert */}
-          <div className="flex items-center gap-1.5 sm:gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max">
-            <Activity className={`w-3 h-3 ${playerMovingAlert ? 'text-amber-400 animate-pulse' : 'text-neutral-500'}`} />
-            <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-neutral-400">
-              Motion:{' '}
-              <span
-                className={`font-bold ${
-                  playerMovingAlert
-                    ? gamePhase === 'RED_LIGHT'
-                      ? 'text-red-400 animate-pulse'
-                      : 'text-amber-400'
-                    : 'text-emerald-400'
-                }`}
-              >
-                {playerMovingAlert ? 'MOVING' : 'STATIONARY'}
+          {/* Live Physical Movement Sensor Alert / Ghost Flight Status */}
+          {isGhost ? (
+            <div className="flex items-center gap-1.5 sm:gap-2 bg-sky-950/85 border border-sky-700 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max shadow-md">
+              <Eye className="w-3 h-3 text-sky-400 animate-pulse" />
+              <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-neutral-300">
+                Status: <span className="font-bold text-sky-400">GHOST SPECTATOR</span>
               </span>
-            </span>
-          </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 sm:gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max">
+              <Activity className={`w-3 h-3 ${playerMovingAlert ? 'text-amber-400 animate-pulse' : 'text-neutral-500'}`} />
+              <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+                Motion:{' '}
+                <span
+                  className={`font-bold ${
+                    playerMovingAlert
+                      ? gamePhase === 'RED_LIGHT'
+                        ? 'text-red-400 animate-pulse'
+                        : 'text-amber-400'
+                      : 'text-emerald-400'
+                  }`}
+                >
+                  {playerMovingAlert ? 'MOVING' : 'STATIONARY'}
+                </span>
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Center: Prominent GREEN LIGHT / RED LIGHT Phase Banner & 5-Min Timer */}
@@ -757,6 +775,45 @@ export const GameHUD: React.FC = () => {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Ghost Mode Activation Notification Toast */}
+      {ghostNotification && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-3 bg-neutral-950/95 border-2 border-sky-400 px-5 sm:px-6 py-2.5 sm:py-3 rounded-2xl shadow-[0_0_35px_rgba(56,189,248,0.6)] animate-in fade-in zoom-in-95 duration-300">
+          <span className="text-2xl">👻</span>
+          <div className="flex flex-col">
+            <span className="text-xs sm:text-sm font-black font-mono tracking-wider text-sky-300 uppercase">
+              {ghostNotification}
+            </span>
+            <span className="text-[9px] sm:text-[10px] font-mono text-neutral-400">
+              Spectator flight active. Fly freely anywhere in the arena to watch the match.
+            </span>
+          </div>
+          <button
+            onClick={() => setGhostNotification(null)}
+            className="ml-2 text-neutral-400 hover:text-white text-[10px] font-mono px-2 py-1 bg-neutral-800 hover:bg-neutral-700 rounded transition-colors"
+          >
+            DISMISS
+          </button>
+        </div>
+      )}
+
+      {/* Ghost Spectator Flight Controls Hint Pill */}
+      {isGhost && gamePhase !== 'MATCH_OVER' && gamePhase !== 'TIME_UP' && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 sm:gap-3 bg-neutral-950/90 border border-sky-500/60 backdrop-blur-md px-4 py-2 rounded-2xl shadow-xl text-[10px] sm:text-xs font-mono text-neutral-300">
+          <span className="text-sky-400 font-bold flex items-center gap-1">
+            <span>👻</span> GHOST FLIGHT:
+          </span>
+          <span><strong className="text-white">WASD</strong> Fly</span>
+          <span className="text-neutral-600">•</span>
+          <span><strong className="text-white">Space</strong> Ascend</span>
+          <span className="text-neutral-600">•</span>
+          <span><strong className="text-white">Ctrl / C</strong> Descend</span>
+          <span className="text-neutral-600">•</span>
+          <span><strong className="text-white">Shift</strong> Boost</span>
+          <span className="text-neutral-600">•</span>
+          <span><strong className="text-white">Mouse</strong> Look</span>
         </div>
       )}
     </>

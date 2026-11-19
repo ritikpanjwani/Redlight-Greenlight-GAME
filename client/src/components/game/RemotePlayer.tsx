@@ -65,7 +65,18 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
     }
 
     // 3. Procedural animations based on remote player state
-    if (player.status === 'eliminated') {
+    if (player.status === 'ghost') {
+      animTime.current += dt * 3.0;
+      const ghostBob = Math.sin(animTime.current * 2.8) * 0.12;
+      if (torsoRef.current) {
+        torsoRef.current.position.y = 1.05 + ghostBob;
+        torsoRef.current.rotation.set(0.08, 0, 0);
+      }
+      if (leftArmRef.current) leftArmRef.current.rotation.set(0.35, 0.1, -0.25);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(0.35, -0.1, 0.25);
+      if (leftLegRef.current) leftLegRef.current.rotation.set(-0.15 + Math.sin(animTime.current * 2.0) * 0.05, 0, 0.05);
+      if (rightLegRef.current) rightLegRef.current.rotation.set(-0.25 - Math.sin(animTime.current * 2.0) * 0.05, 0, -0.05);
+    } else if (player.status === 'eliminated') {
       // Rapid crumple collapse posture on sniper elimination
       if (bodyRef.current) {
         bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.22, 18 * dt);
@@ -160,27 +171,47 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
 
   const isEliminated = player.status === 'eliminated';
   const isFinished = player.status === 'finished';
+  const isGhost = player.status === 'ghost';
+
+  const ghostMatProps = isGhost
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.45 }
+    : {};
+  const ghostSkinProps = isGhost
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.35 }
+    : {};
+  const ghostWhiteProps = isGhost
+    ? { transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.5 }
+    : {};
 
   return (
     <group ref={rootRef} position={[player.position[0], player.position[1], player.position[2]]}>
-      {/* Dynamic Player Shadow Disk on Ground */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <circleGeometry args={[0.55, 24]} />
-        <meshBasicMaterial color="#000000" opacity={0.4} transparent />
-      </mesh>
-
       {/* Overhead Floating Nametag (Billboards to Camera) */}
       <group position={[0, 2.15, 0]}>
         <Text
           fontSize={0.2}
-          color={isEliminated ? '#ef4444' : isFinished ? '#10b981' : '#f8fafc'}
+          color={isGhost ? '#38bdf8' : isEliminated ? '#ef4444' : isFinished ? '#10b981' : '#f8fafc'}
           anchorX="center"
           anchorY="middle"
           outlineWidth={0.02}
           outlineColor="#000000"
         >
-          {`${player.name} [#${String(player.number).padStart(3, '0')}]`}
+          {isGhost
+            ? `👻 ${player.name} [#${String(player.number).padStart(3, '0')}]`
+            : `${player.name} [#${String(player.number).padStart(3, '0')}]`}
         </Text>
+        {isGhost && (
+          <Text
+            position={[0, -0.22, 0]}
+            fontSize={0.14}
+            color="#38bdf8"
+            anchorX="center"
+            anchorY="middle"
+            outlineWidth={0.02}
+            outlineColor="#000000"
+          >
+            [GHOST]
+          </Text>
+        )}
         {isEliminated && (
           <Text
             position={[0, -0.22, 0]}
@@ -209,15 +240,67 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         )}
       </group>
 
-      {/* Dynamic Player Shadow Disk on Ground */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <circleGeometry args={[0.55, 24]} />
-        <meshBasicMaterial color="#000000" opacity={0.42} transparent />
-      </mesh>
+      {/* Dynamic Player Shadow Disk on Ground (fades with altitude in Ghost Mode) */}
+      {!isGhost ? (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+          <circleGeometry args={[0.55, 24]} />
+          <meshBasicMaterial color="#000000" opacity={0.42} transparent />
+        </mesh>
+      ) : (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -player.position[1] + 0.02, 0]}>
+          <circleGeometry args={[Math.max(0.15, 0.55 - player.position[1] * 0.02), 20]} />
+          <meshBasicMaterial
+            color="#000000"
+            opacity={Math.max(0, 0.28 - player.position[1] * 0.012)}
+            transparent
+          />
+        </mesh>
+      )}
+
+      {/* Outer Translucent Spectral Aura Shell for Ghost */}
+      {isGhost && (
+        <group position={[0, 1.0, 0]}>
+          <mesh>
+            <capsuleGeometry args={[0.42, 0.95, 14, 14]} />
+            <meshBasicMaterial
+              color="#38bdf8"
+              transparent
+              opacity={0.16}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          {/* Orbiting spectral particles */}
+          {[0, 1, 2, 3, 4, 5].map((idx) => {
+            const angle = (idx / 6) * Math.PI * 2;
+            const r = 0.55 + (idx % 2) * 0.15;
+            const y = -0.3 + (idx * 0.18);
+            return (
+              <mesh
+                key={idx}
+                position={[
+                  Math.cos(angle + animTime.current * 1.8) * r,
+                  y + Math.sin(animTime.current * 2.2 + idx) * 0.08,
+                  Math.sin(angle + animTime.current * 1.8) * r,
+                ]}
+              >
+                <sphereGeometry args={[0.03, 8, 8]} />
+                <meshBasicMaterial
+                  color="#67e8f9"
+                  transparent
+                  opacity={0.75}
+                  depthWrite={false}
+                  blending={THREE.AdditiveBlending}
+                />
+              </mesh>
+            );
+          })}
+        </group>
+      )}
 
       {/* Elimination Blood Pool on Sand (Panel 8 Reference) */}
-      {isEliminated && (
-        <group position={[0, 0.025, 0]}>
+      {(isEliminated || isGhost) && (
+        <group position={[0, -player.position[1] + 0.025, 0]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[2.5, 2.5]} />
             <meshStandardMaterial
@@ -237,41 +320,42 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         {/* 1. Torso & Upper Body */}
         <group ref={torsoRef} position={[0, 1.05, 0]}>
           {/* Main Contestant Tracksuit Jacket (Teal-Green with subtle variation per contestant) */}
-          <mesh castShadow receiveShadow>
+          <mesh castShadow={!isGhost} receiveShadow={!isGhost}>
             <boxGeometry args={[0.62, 0.65, 0.36]} />
             <meshStandardMaterial
               map={tracksuitTexture}
               color={isEliminated ? '#1f2937' : '#115243'}
               roughness={0.65}
               metalness={0.06}
+              {...ghostMatProps}
             />
           </mesh>
 
           {/* White Center Zipper Stripe */}
           <mesh position={[0, 0, 0.185]}>
             <planeGeometry args={[0.05, 0.64]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.4} {...ghostWhiteProps} />
           </mesh>
 
           {/* White Shoulder Trim Stripes */}
           <mesh position={[-0.315, 0.05, 0]}>
             <boxGeometry args={[0.02, 0.55, 0.12]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
           </mesh>
           <mesh position={[0.315, 0.05, 0]}>
             <boxGeometry args={[0.02, 0.55, 0.12]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
           </mesh>
 
           {/* Front Contestant Number Badge */}
           <mesh position={[0.15, 0.12, 0.186]}>
             <planeGeometry args={[0.20, 0.13]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.3} />
+            <meshStandardMaterial color="#ffffff" roughness={0.3} {...ghostWhiteProps} />
           </mesh>
           <Text
             position={[0.15, 0.12, 0.188]}
             fontSize={0.075}
-            color="#0f172a"
+            color={isGhost ? '#38bdf8' : '#0f172a'}
             anchorX="center"
             anchorY="middle"
             letterSpacing={0.05}
@@ -282,13 +366,13 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
           {/* Back Contestant Number Badge (Panel 5 Reference) */}
           <mesh position={[0, 0.1, -0.186]} rotation={[0, Math.PI, 0]}>
             <planeGeometry args={[0.36, 0.24]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.3} />
+            <meshStandardMaterial color="#ffffff" roughness={0.3} {...ghostWhiteProps} />
           </mesh>
           <Text
             position={[0, 0.1, -0.188]}
             rotation={[0, Math.PI, 0]}
             fontSize={0.14}
-            color="#09090b"
+            color={isGhost ? '#38bdf8' : '#09090b'}
             anchorX="center"
             anchorY="middle"
             letterSpacing={0.08}
@@ -297,127 +381,132 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
           </Text>
 
           {/* Neck Collar */}
-          <mesh position={[0, 0.36, 0]} castShadow>
+          <mesh position={[0, 0.36, 0]} castShadow={!isGhost}>
             <cylinderGeometry args={[0.14, 0.16, 0.12, 14]} />
-            <meshStandardMaterial color="#eec8a3" roughness={0.55} />
+            <meshStandardMaterial color="#eec8a3" roughness={0.55} {...ghostSkinProps} />
           </mesh>
 
           {/* Head & Natural Hair Style */}
           <group ref={headRef} position={[0, 0.54, 0]}>
-            <mesh castShadow>
+            <mesh castShadow={!isGhost}>
               <sphereGeometry args={[0.22, 20, 20]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.55} metalness={0.02} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.55} metalness={0.02} {...ghostSkinProps} />
             </mesh>
-            <mesh position={[0, 0.08, -0.04]} castShadow>
+            <mesh position={[0, 0.08, -0.04]} castShadow={!isGhost}>
               <sphereGeometry args={[0.23, 20, 20]} />
-              <meshStandardMaterial color="#18181b" roughness={0.65} />
+              <meshStandardMaterial color="#18181b" roughness={0.65} {...ghostMatProps} />
             </mesh>
             <mesh position={[-0.22, -0.02, 0]} rotation={[0, 0, 0.2]}>
               <sphereGeometry args={[0.05, 8, 8]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.6} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.6} {...ghostSkinProps} />
             </mesh>
             <mesh position={[0.22, -0.02, 0]} rotation={[0, 0, -0.2]}>
               <sphereGeometry args={[0.05, 8, 8]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.6} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.6} {...ghostSkinProps} />
             </mesh>
           </group>
 
           {/* Left Arm with White Stripe */}
           <group ref={leftArmRef} position={[-0.4, 0.22, 0]}>
-            <mesh position={[0, -0.22, 0]} castShadow>
+            <mesh position={[0, -0.22, 0]} castShadow={!isGhost}>
               <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
               <meshStandardMaterial
                 map={tracksuitTexture}
                 color={isEliminated ? '#1f2937' : '#115243'}
                 roughness={0.65}
+                {...ghostMatProps}
               />
             </mesh>
             <mesh position={[-0.09, -0.22, 0]}>
               <planeGeometry args={[0.03, 0.4]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.4} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
             </mesh>
-            <mesh position={[0, -0.46, 0]} castShadow>
+            <mesh position={[0, -0.46, 0]} castShadow={!isGhost}>
               <sphereGeometry args={[0.08, 10, 10]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.55} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.55} {...ghostSkinProps} />
             </mesh>
           </group>
 
           {/* Right Arm with White Stripe */}
           <group ref={rightArmRef} position={[0.4, 0.22, 0]}>
-            <mesh position={[0, -0.22, 0]} castShadow>
+            <mesh position={[0, -0.22, 0]} castShadow={!isGhost}>
               <capsuleGeometry args={[0.1, 0.35, 10, 10]} />
               <meshStandardMaterial
                 map={tracksuitTexture}
                 color={isEliminated ? '#1f2937' : '#115243'}
                 roughness={0.65}
+                {...ghostMatProps}
               />
             </mesh>
             <mesh position={[0.09, -0.22, 0]}>
               <planeGeometry args={[0.03, 0.4]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.4} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
             </mesh>
-            <mesh position={[0, -0.46, 0]} castShadow>
+            <mesh position={[0, -0.46, 0]} castShadow={!isGhost}>
               <sphereGeometry args={[0.08, 10, 10]} />
-              <meshStandardMaterial color="#eec8a3" roughness={0.55} />
+              <meshStandardMaterial color="#eec8a3" roughness={0.55} {...ghostSkinProps} />
             </mesh>
           </group>
         </group>
 
         {/* 2. Pelvis / Hips */}
-        <mesh position={[0, 0.72, 0]} castShadow>
+        <mesh position={[0, 0.72, 0]} castShadow={!isGhost}>
           <boxGeometry args={[0.54, 0.22, 0.32]} />
           <meshStandardMaterial
             map={tracksuitTexture}
             color={isEliminated ? '#111827' : '#0d4639'}
             roughness={0.68}
+            {...ghostMatProps}
           />
         </mesh>
 
         {/* 3. Left Leg with White Outer Stripe & Shoes */}
         <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
-          <mesh position={[0, -0.3, 0]} castShadow>
+          <mesh position={[0, -0.3, 0]} castShadow={!isGhost}>
             <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
             <meshStandardMaterial
               map={tracksuitTexture}
               color={isEliminated ? '#1f2937' : '#115243'}
               roughness={0.68}
+              {...ghostMatProps}
             />
           </mesh>
           <mesh position={[-0.10, -0.3, 0]}>
             <planeGeometry args={[0.03, 0.55]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
           </mesh>
-          <mesh position={[0, -0.6, 0.06]} castShadow>
+          <mesh position={[0, -0.6, 0.06]} castShadow={!isGhost}>
             <boxGeometry args={[0.14, 0.12, 0.3]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.45} {...ghostWhiteProps} />
           </mesh>
           <mesh position={[0, -0.65, 0.06]}>
             <boxGeometry args={[0.145, 0.02, 0.305]} />
-            <meshStandardMaterial color="#27272a" roughness={0.6} />
+            <meshStandardMaterial color="#27272a" roughness={0.6} {...ghostMatProps} />
           </mesh>
         </group>
 
         {/* 4. Right Leg with White Outer Stripe & Shoes */}
         <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
-          <mesh position={[0, -0.3, 0]} castShadow>
+          <mesh position={[0, -0.3, 0]} castShadow={!isGhost}>
             <cylinderGeometry args={[0.11, 0.095, 0.58, 12]} />
             <meshStandardMaterial
               map={tracksuitTexture}
               color={isEliminated ? '#1f2937' : '#115243'}
               roughness={0.68}
+              {...ghostMatProps}
             />
           </mesh>
           <mesh position={[0.10, -0.3, 0]}>
             <planeGeometry args={[0.03, 0.55]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            <meshStandardMaterial color="#ffffff" roughness={0.4} {...ghostWhiteProps} />
           </mesh>
-          <mesh position={[0, -0.6, 0.06]} castShadow>
+          <mesh position={[0, -0.6, 0.06]} castShadow={!isGhost}>
             <boxGeometry args={[0.14, 0.12, 0.3]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.45} {...ghostWhiteProps} />
           </mesh>
           <mesh position={[0, -0.65, 0.06]}>
             <boxGeometry args={[0.145, 0.02, 0.305]} />
-            <meshStandardMaterial color="#27272a" roughness={0.6} />
+            <meshStandardMaterial color="#27272a" roughness={0.6} {...ghostMatProps} />
           </mesh>
         </group>
       </group>

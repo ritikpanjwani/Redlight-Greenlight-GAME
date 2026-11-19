@@ -32,6 +32,8 @@ interface MoveInput {
   right: boolean;
   sprint: boolean;
   jump: boolean;
+  flyUp: boolean;
+  flyDown: boolean;
   grab: boolean;
   throw: boolean;
   // Mobile virtual joystick vector (-1 to 1)
@@ -130,6 +132,10 @@ interface GameState {
   ) => void;
   isSpectating: boolean;
   setIsSpectating: (spectating: boolean) => void;
+  isGhost: boolean;
+  setIsGhost: (isGhost: boolean) => void;
+  ghostNotification: string | null;
+  setGhostNotification: (msg: string | null) => void;
   spectateTargetId: string | null;
   setSpectateTargetId: (id: string | null) => void;
   multiplayerResults: MultiplayerMatchResults | null;
@@ -234,6 +240,8 @@ export const useGameStore = create<GameState>((set) => ({
     right: false,
     sprint: false,
     jump: false,
+    flyUp: false,
+    flyDown: false,
     grab: false,
     throw: false,
     joystickX: 0,
@@ -254,6 +262,8 @@ export const useGameStore = create<GameState>((set) => ({
         right: false,
         sprint: false,
         jump: false,
+        flyUp: false,
+        flyDown: false,
         grab: false,
         throw: false,
         joystickX: 0,
@@ -328,6 +338,10 @@ export const useGameStore = create<GameState>((set) => ({
     })),
   isSpectating: false,
   setIsSpectating: (isSpectating) => set({ isSpectating }),
+  isGhost: false,
+  setIsGhost: (isGhost) => set({ isGhost }),
+  ghostNotification: null,
+  setGhostNotification: (ghostNotification) => set({ ghostNotification }),
   spectateTargetId: null,
   setSpectateTargetId: (spectateTargetId) => set({ spectateTargetId }),
   multiplayerResults: null,

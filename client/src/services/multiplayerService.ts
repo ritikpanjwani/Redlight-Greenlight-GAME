@@ -434,10 +434,12 @@ export class MultiplayerService {
         soundManager.playEliminationSound();
 
         if (payload.player_id === store.myPlayerId) {
-          // Local player eliminated by server authority -> enter spectator mode
+          // Local player eliminated by server authority -> enter ghost spectator mode
           store.setGamePhase('PLAYER_ELIMINATED');
           store.setEliminationReason(payload.reason);
           store.setIsSpectating(true);
+          store.setIsGhost(true);
+          store.setGhostNotification('ELIMINATED — GHOST MODE ACTIVATED');
           soundManager.stopGreenLightMelody();
         } else {
           // Remote player eliminated
@@ -448,6 +450,29 @@ export class MultiplayerService {
               [payload.player_id]: {
                 ...prev[payload.player_id],
                 status: 'eliminated',
+              },
+            };
+          });
+        }
+        break;
+      }
+
+      case 'GHOST_MODE_ACTIVATED': {
+        if (payload.player_id === store.myPlayerId) {
+          store.setIsGhost(true);
+          store.setIsSpectating(true);
+          store.setGhostNotification('ELIMINATED — GHOST MODE ACTIVATED');
+        } else {
+          store.setRemotePlayers((prev) => {
+            if (!prev[payload.player_id]) return prev;
+            return {
+              ...prev,
+              [payload.player_id]: {
+                ...prev[payload.player_id],
+                status: 'ghost',
+                position: payload.position
+                  ? [payload.position[0], payload.position[1] || 2.5, payload.position[2]]
+                  : prev[payload.player_id].position,
               },
             };
           });
@@ -505,6 +530,8 @@ export class MultiplayerService {
         store.setScreen('lobby');
         store.setGamePhase('WAITING');
         store.setIsSpectating(false);
+        store.setIsGhost(false);
+        store.setGhostNotification(null);
         store.setSpectateTargetId(null);
         store.setMultiplayerResults(null);
         store.setActiveModal('none');

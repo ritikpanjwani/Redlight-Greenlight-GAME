@@ -46,12 +46,16 @@ class WebSocketAction(str, Enum):
     INTERACTION_CANCELLED = "INTERACTION_CANCELLED"
     INTERACTION_COMPLETED = "INTERACTION_COMPLETED"
 
+    # Ghost Mode Events
+    GHOST_MODE_ACTIVATED = "GHOST_MODE_ACTIVATED"
+
 
 class PlayerStatus(str, Enum):
     WAITING = "waiting"
     ALIVE = "alive"
     ELIMINATED = "eliminated"
     FINISHED = "finished"
+    GHOST = "ghost"
 
 
 class RoomStatus(str, Enum):
@@ -140,6 +144,12 @@ class PlayerEliminatedPayload(BaseModel):
     alive_count: int
     eliminated_count: int
     elimination_position: Optional[List[float]] = None
+
+
+class GhostModeActivatedPayload(BaseModel):
+    player_id: str
+    position: List[float]
+    alive_count: int
 
 
 class PlayerFinishedPayload(BaseModel):

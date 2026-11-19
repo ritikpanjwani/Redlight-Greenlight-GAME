@@ -17,6 +17,7 @@ from server.app.schemas.protocol import (
     PlayerSnapshotItem,
     MatchPhaseChangePayload,
     PlayerEliminatedPayload,
+    GhostModeActivatedPayload,
     PlayerFinishedPayload,
     MatchEndedPayload,
     LeaderboardEntry,
@@ -102,13 +103,19 @@ class RoomPlayer:
         self.burst_credit = MAX_BURST_CREDIT
         self.server_stamina = 100.0
 
-        # Results
+        # Results & Ghost Mode
         self.finish_rank: Optional[int] = None
         self.finish_time: Optional[float] = None
         self.elimination_reason: Optional[str] = None
+        self.is_ghost: bool = False
+        self.elimination_position: Optional[List[float]] = None
+        self.elimination_distance: Optional[float] = None
 
     def reset_for_match(self):
         self.status = PlayerStatus.ALIVE
+        self.is_ghost = False
+        self.elimination_position = None
+        self.elimination_distance = None
         offset_x = ((self.number % 6) - 2.5) * 4.0
         self.position = [offset_x, 0.0, START_Z]
         self.rotation = math.pi
@@ -127,6 +134,9 @@ class RoomPlayer:
 
     def reset_for_lobby(self):
         self.status = PlayerStatus.WAITING
+        self.is_ghost = False
+        self.elimination_position = None
+        self.elimination_distance = None
         self.is_ready = False
         offset_x = ((self.number % 6) - 2.5) * 4.0
         self.position = [offset_x, 0.0, START_Z]
@@ -149,7 +159,7 @@ class RoomPlayer:
             is_host=self.is_host,
             is_ready=self.is_ready,
             is_connected=self.is_connected,
-            status=self.status,
+            status=PlayerStatus.GHOST if self.is_ghost else self.status,
             finish_rank=self.finish_rank,
             finish_time=self.finish_time,
             elimination_reason=self.elimination_reason,
@@ -167,7 +177,7 @@ class RoomPlayer:
             is_running=self.is_running,
             is_jumping=self.is_jumping,
             is_connected=self.is_connected,
-            status=self.status,
+            status=PlayerStatus.GHOST if self.is_ghost else self.status,
             finish_rank=self.finish_rank,
             interaction_role=interaction_role,
         )
@@ -202,6 +212,7 @@ class GameRoom:
         self.player_stumble_until: Dict[str, float] = {}
 
         self.finished_count = 0
+        self.leaderboard: Optional[List[LeaderboardEntry]] = None
         self.game_loop_task: Optional[asyncio.Task] = None
         self.is_active = True
         self.is_closing = False
@@ -236,11 +247,11 @@ class GameRoom:
 
     @property
     def alive_count(self) -> int:
-        return sum(1 for p in self.players.values() if p.status == PlayerStatus.ALIVE)
+        return sum(1 for p in self.players.values() if p.status == PlayerStatus.ALIVE and not p.is_ghost)
 
     @property
     def eliminated_count(self) -> int:
-        return sum(1 for p in self.players.values() if p.status == PlayerStatus.ELIMINATED)
+        return sum(1 for p in self.players.values() if p.status == PlayerStatus.ELIMINATED or p.is_ghost)
 
     def get_next_available_number(self) -> int:
         used_numbers = {p.number for p in self.players.values()}
@@ -416,7 +427,21 @@ class GameRoom:
 
         dt = max(0.001, now - player.last_update_server_time)
 
-        # Ignore transforms if player is already eliminated or finished
+        # Handle Ghost Mode spectator flight (spectator-only, zero gameplay impact)
+        if player.is_ghost or player.status == PlayerStatus.GHOST:
+            gx = min(ARENA_MAX_X, max(ARENA_MIN_X, payload.position[0]))
+            gy = min(20.0, max(0.5, payload.position[1]))
+            gz = min(ARENA_MAX_Z, max(ARENA_MIN_Z, payload.position[2]))
+            player.position = [gx, gy, gz]
+            player.rotation = payload.rotation
+            player.speed = payload.speed
+            player.is_moving = payload.is_moving
+            player.is_running = payload.is_running
+            player.is_jumping = False
+            player.last_update_server_time = now
+            return
+
+        # Ignore transforms if player is waiting, eliminated, or finished
         if player.status != PlayerStatus.ALIVE:
             return
 
@@ -851,7 +876,14 @@ class GameRoom:
             await self.cancel_interaction(i_id, reason)
 
     async def _eliminate_player(self, player: RoomPlayer, reason: str):
+        # Cancel any active interactions involving this player
+        await self.cancel_player_interaction(player.id, "Player eliminated")
+
+        # Record frozen elimination metrics before transition to ghost flight
+        player.elimination_position = list(player.position)
+        player.elimination_distance = round(max(0.0, START_Z - player.position[2]), 1)
         player.status = PlayerStatus.ELIMINATED
+        player.is_ghost = True
         player.elimination_reason = reason
         player.speed = 0.0
         player.is_moving = False
@@ -865,11 +897,24 @@ class GameRoom:
             reason=reason,
             alive_count=self.alive_count,
             eliminated_count=self.eliminated_count,
-            elimination_position=list(player.position),
+            elimination_position=player.elimination_position,
         )
         await self.broadcast({
             "type": WebSocketAction.PLAYER_ELIMINATED,
             "payload": payload.model_dump(),
+        })
+
+        # Transition to Ghost Mode: elevation to 2.5m for free spectator flying
+        player.position[1] = 2.5
+
+        ghost_payload = GhostModeActivatedPayload(
+            player_id=player.id,
+            position=list(player.position),
+            alive_count=self.alive_count,
+        )
+        await self.broadcast({
+            "type": WebSocketAction.GHOST_MODE_ACTIVATED,
+            "payload": ghost_payload.model_dump(),
         })
 
         self._check_match_completion()
@@ -923,6 +968,8 @@ class GameRoom:
                 p.elimination_reason = "Time expired"
                 p.speed = 0.0
                 p.is_moving = False
+                p.elimination_position = list(p.position)
+                p.elimination_distance = round(max(0.0, START_Z - p.position[2]), 1)
 
         # Construct server-authoritative leaderboard & podium rankings:
         # Rule 1: Players who crossed the finish line rank above players who did not.
@@ -932,12 +979,17 @@ class GameRoom:
             key=lambda p: (p.finish_time if p.finish_time is not None else 999.0, p.number, p.id),
         )
 
+        def get_elim_dist(p: RoomPlayer) -> float:
+            if p.elimination_distance is not None:
+                return p.elimination_distance
+            return round(max(0.0, START_Z - p.position[2]), 1)
+
         # Rule 3: Among unfinished players, rank by greatest distance travelled (start Z=36.0 -> finish Z=-104.0).
-        # Smaller Z coordinate = closer to finish line = greater distance travelled.
-        # Rule 4: Consistent tie-breaker for equal results (p.position[2], p.number, p.id).
+        # Larger elimination_distance = closer to finish line = greater distance travelled.
+        # Rule 4: Consistent tie-breaker for equal results (p.number, p.id).
         unfinished = sorted(
             [p for p in self.players.values() if p.status != PlayerStatus.FINISHED],
-            key=lambda p: (p.position[2], p.number, p.id),
+            key=lambda p: (-get_elim_dist(p), p.number, p.id),
         )
 
         leaderboard: List[LeaderboardEntry] = []
@@ -960,14 +1012,14 @@ class GameRoom:
             current_rank += 1
 
         for p in unfinished:
-            dist_traveled = round(max(0.0, START_Z - p.position[2]), 1)
+            dist_traveled = get_elim_dist(p)
             leaderboard.append(
                 LeaderboardEntry(
                     rank=current_rank,
                     player_id=p.id,
                     name=p.name,
                     number=p.number,
-                    status=p.status,
+                    status=PlayerStatus.ELIMINATED,
                     distance_traveled=dist_traveled,
                     elimination_reason=p.elimination_reason or ("Time expired" if reason == "TIME_EXPIRED" else "Eliminated"),
                 )
@@ -983,6 +1035,7 @@ class GameRoom:
 
         logger.info(f"[Room {self.room_code}] Match ENDED ({reason}). Winners: {len(finishers)}, Eliminated: {len(unfinished)}, Participants: {len(leaderboard)}")
 
+        self.leaderboard = leaderboard
         self.schedule_task(
             self.broadcast({
                 "type": WebSocketAction.MATCH_ENDED,
@@ -1002,6 +1055,7 @@ class GameRoom:
         self.game_phase = "WAITING"
         self.match_time_remaining = MATCH_DURATION_SECONDS
         self.finished_count = 0
+        self.leaderboard = None
         self.detection_armed = False
         self.scanning_start_time = 0.0
         self.detection_armed_time = 0.0

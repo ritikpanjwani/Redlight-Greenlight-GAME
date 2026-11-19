@@ -44,7 +44,12 @@ export function useKeyboardControls() {
           break;
         case 'Space':
           e.preventDefault();
-          setInput({ jump: true });
+          setInput({ jump: true, flyUp: true });
+          break;
+        case 'ControlLeft':
+        case 'ControlRight':
+        case 'KeyC':
+          setInput({ flyDown: true });
           break;
         case 'KeyE':
         case 'KeyF':
@@ -81,7 +86,12 @@ export function useKeyboardControls() {
           setInput({ sprint: false });
           break;
         case 'Space':
-          setInput({ jump: false });
+          setInput({ jump: false, flyUp: false });
+          break;
+        case 'ControlLeft':
+        case 'ControlRight':
+        case 'KeyC':
+          setInput({ flyDown: false });
           break;
         case 'KeyE':
         case 'KeyF':
@@ -101,6 +111,8 @@ export function useKeyboardControls() {
         right: false,
         sprint: false,
         jump: false,
+        flyUp: false,
+        flyDown: false,
         grab: false,
         throw: false,
       });
