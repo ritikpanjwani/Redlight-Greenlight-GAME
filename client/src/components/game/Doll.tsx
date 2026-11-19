@@ -559,25 +559,25 @@ export const Doll: React.FC = () => {
             </mesh>
           </group>
 
-          {/* Dual Red Surveillance Scanning Beams from Eyes */}
+          {/* Dual Red Surveillance Scanning Beams from Eyes (Covering expanded 68m arena) */}
           <group ref={eyeBeamsRef} visible={false}>
-            <mesh position={[-0.26, -1.8, 4.2]} rotation={[0.42, 0.05, 0]}>
-              <coneGeometry args={[0.9, 8.5, 12, 1, true]} />
+            <mesh position={[-0.26, -3.2, 8.5]} rotation={[0.40, 0.08, 0]}>
+              <coneGeometry args={[1.8, 17.5, 16, 1, true]} />
               <meshBasicMaterial
                 color="#ef4444"
                 transparent
-                opacity={0.16}
+                opacity={0.22}
                 side={THREE.DoubleSide}
                 blending={THREE.AdditiveBlending}
                 depthWrite={false}
               />
             </mesh>
-            <mesh position={[0.26, -1.8, 4.2]} rotation={[0.42, -0.05, 0]}>
-              <coneGeometry args={[0.9, 8.5, 12, 1, true]} />
+            <mesh position={[0.26, -3.2, 8.5]} rotation={[0.40, -0.08, 0]}>
+              <coneGeometry args={[1.8, 17.5, 16, 1, true]} />
               <meshBasicMaterial
                 color="#ef4444"
                 transparent
-                opacity={0.16}
+                opacity={0.22}
                 side={THREE.DoubleSide}
                 blending={THREE.AdditiveBlending}
                 depthWrite={false}
@@ -589,20 +589,20 @@ export const Doll: React.FC = () => {
 
       {/* 5. Pink Uniform Guards Stationed beside Doll and Tree (Panel 2, 3, 7 Reference) */}
       {/* Left Pink Guard (Circle Mask) */}
-      <PinkGuard position={[-3.2, 0, 0.4]} rotation={[0, 0.12, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[-3.8, 0, 0.4]} rotation={[0, 0.15, 0]} symbol="circle" hasRifle={true} />
       {/* Right Pink Guard (Triangle Mask) */}
-      <PinkGuard position={[3.2, 0, 0.4]} rotation={[0, -0.12, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[3.8, 0, 0.4]} rotation={[0, -0.15, 0]} symbol="triangle" hasRifle={true} />
 
       {/* 6. Overhead Surveillance Scanning Spotlight */}
       <object3D ref={spotlightTargetRef} position={[0, 0, 100]} />
       <spotLight
         ref={spotlightRef}
         position={[0, 11, 4]}
-        intensity={2.2}
+        intensity={2.4}
         color="#fffbeb"
-        angle={0.38}
-        penumbra={0.65}
-        distance={250}
+        angle={0.52}
+        penumbra={0.7}
+        distance={260}
         castShadow
         shadow-bias={-0.001}
       />

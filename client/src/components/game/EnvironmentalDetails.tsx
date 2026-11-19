@@ -3,36 +3,36 @@ import * as THREE from 'three';
 import { PinkGuard } from './PinkGuard';
 
 export const EnvironmentalDetails: React.FC = () => {
-  // Corner Watchtowers positioned strictly at the outside arena corners behind walls
+  // Corner Watchtowers positioned strictly at the outside arena corners behind walls (68m breadth)
   const watchtowerPositions = useMemo(() => [
-    { x: -20, z: -170 }, // North-West corner
-    { x: 20, z: -170 },  // North-East corner
-    { x: -20, z: 44 },   // South-West corner
-    { x: 20, z: 44 },    // South-East corner
+    { x: -35.5, z: -170 }, // North-West corner
+    { x: 35.5, z: -170 },  // North-East corner
+    { x: -35.5, z: 44 },   // South-West corner
+    { x: 35.5, z: 44 },    // South-East corner
   ], []);
 
-  // Perimeter tree coordinates (outside the walls)
+  // Perimeter tree coordinates (outside the 68m walls)
   const outsideTrees = useMemo(() => {
     const trees = [];
     // North outside
-    for (let x = -28; x <= 28; x += 7) {
+    for (let x = -42; x <= 42; x += 7) {
       trees.push({ x, z: -175, scale: 0.9 + Math.random() * 0.4 });
       trees.push({ x: x + 3.5, z: -181, scale: 1.1 + Math.random() * 0.4 });
     }
     // South outside
-    for (let x = -28; x <= 28; x += 7) {
+    for (let x = -42; x <= 42; x += 7) {
       trees.push({ x, z: 49, scale: 0.9 + Math.random() * 0.4 });
       trees.push({ x: x + 3.5, z: 55, scale: 1.1 + Math.random() * 0.4 });
     }
     // West outside
     for (let z = -170; z <= 40; z += 9) {
-      trees.push({ x: -26, z, scale: 1.0 + Math.random() * 0.3 });
-      trees.push({ x: -32, z: z + 4, scale: 1.2 + Math.random() * 0.4 });
+      trees.push({ x: -40, z, scale: 1.0 + Math.random() * 0.3 });
+      trees.push({ x: -46, z: z + 4, scale: 1.2 + Math.random() * 0.4 });
     }
     // East outside
     for (let z = -170; z <= 40; z += 9) {
-      trees.push({ x: 26, z, scale: 1.0 + Math.random() * 0.3 });
-      trees.push({ x: 32, z: z + 4, scale: 1.2 + Math.random() * 0.4 });
+      trees.push({ x: 40, z, scale: 1.0 + Math.random() * 0.3 });
+      trees.push({ x: 46, z: z + 4, scale: 1.2 + Math.random() * 0.4 });
     }
     return trees;
   }, []);
@@ -124,7 +124,7 @@ export const EnvironmentalDetails: React.FC = () => {
       {[-150, -120, -90, -60, -30, 0, 25].map((z) => (
         <React.Fragment key={z}>
           {/* West Wall Camera */}
-          <group position={[-17.8, 11, z]}>
+          <group position={[-32.8, 11, z]}>
             <mesh rotation={[0, 0, -0.4]} castShadow>
               <boxGeometry args={[0.3, 0.3, 0.7]} />
               <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} />
@@ -137,7 +137,7 @@ export const EnvironmentalDetails: React.FC = () => {
           </group>
 
           {/* East Wall Camera */}
-          <group position={[17.8, 11, z]}>
+          <group position={[32.8, 11, z]}>
             <mesh rotation={[0, 0, 0.4]} castShadow>
               <boxGeometry args={[0.3, 0.3, 0.7]} />
               <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} />
@@ -152,36 +152,36 @@ export const EnvironmentalDetails: React.FC = () => {
 
       {/* 3. Pink Guard Sentries Stationed Around Arena (Panel 2, 8, 9 Reference) */}
       {/* Sentries Flanking the Left Cottage */}
-      <PinkGuard position={[-12.8, 0, -160]} rotation={[0, 0.1, 0]} symbol="triangle" hasRifle={true} />
-      <PinkGuard position={[-10.2, 0, -160]} rotation={[0, -0.1, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[-24.5, 0, -160]} rotation={[0, 0.1, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[-15.5, 0, -160]} rotation={[0, -0.1, 0]} symbol="circle" hasRifle={true} />
 
       {/* Sentries Flanking the Right Cottage */}
-      <PinkGuard position={[10.2, 0, -160]} rotation={[0, 0.1, 0]} symbol="circle" hasRifle={true} />
-      <PinkGuard position={[12.8, 0, -160]} rotation={[0, -0.1, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[15.5, 0, -160]} rotation={[0, 0.1, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[24.5, 0, -160]} rotation={[0, -0.1, 0]} symbol="triangle" hasRifle={true} />
 
       {/* Sentry Stationed Under the Digital Countdown Scoreboard (Panel 9 Reference) */}
-      <PinkGuard position={[16.2, 0, -145]} rotation={[0, -Math.PI / 2, 0]} symbol="square" hasRifle={true} />
+      <PinkGuard position={[32.2, 0, -145]} rotation={[0, -Math.PI / 2, 0]} symbol="square" hasRifle={true} />
 
-      {/* Wall Perimeter Sentries */}
-      <PinkGuard position={[-17.6, 0, -100]} rotation={[0, Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
-      <PinkGuard position={[17.6, 0, -100]} rotation={[0, -Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
-      <PinkGuard position={[-17.6, 0, -50]} rotation={[0, Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
-      <PinkGuard position={[17.6, 0, -50]} rotation={[0, -Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
-      <PinkGuard position={[-17.6, 0, 0]} rotation={[0, Math.PI / 2, 0]} symbol="triangle" hasRifle={true} />
-      <PinkGuard position={[17.6, 0, 0]} rotation={[0, -Math.PI / 2, 0]} symbol="triangle" hasRifle={true} />
+      {/* Wall Perimeter Sentries spaced along the expanded 68m breadth */}
+      <PinkGuard position={[-32.4, 0, -100]} rotation={[0, Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[32.4, 0, -100]} rotation={[0, -Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[-32.4, 0, -50]} rotation={[0, Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[32.4, 0, -50]} rotation={[0, -Math.PI / 2, 0]} symbol="circle" hasRifle={true} />
+      <PinkGuard position={[-32.4, 0, 0]} rotation={[0, Math.PI / 2, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[32.4, 0, 0]} rotation={[0, -Math.PI / 2, 0]} symbol="triangle" hasRifle={true} />
 
       {/* 4. Realistic Dry Grass Tufts Along Boundary Perimeter */}
       {[-150, -130, -110, -90, -70, -50, -30, -10, 10, 30].map((z) => (
         <React.Fragment key={z}>
           {/* West boundary dry grass cluster */}
-          <group position={[-17.6, 0, z]}>
+          <group position={[-32.4, 0, z]}>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
               <planeGeometry args={[0.8, 1.8]} />
               <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.6} transparent />
             </mesh>
           </group>
           {/* East boundary dry grass cluster */}
-          <group position={[17.6, 0, z]}>
+          <group position={[32.4, 0, z]}>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
               <planeGeometry args={[0.8, 1.8]} />
               <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.6} transparent />

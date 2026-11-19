@@ -91,8 +91,8 @@ function buildSandTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  // Scaled for the extended 164m playing field: dense fine grain without stretching
-  texture.repeat.set(24, 96);
+  // Scaled for the extended 190m length and 68m breadth playing field: dense fine grain without stretching
+  texture.repeat.set(44, 110);
   return texture;
 }
 

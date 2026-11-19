@@ -32,14 +32,20 @@ from server.app.game.cover import (
 
 logger = logging.getLogger("last_step.room")
 
-# Game Arena & Timing Constants (Matching gameConfig.ts: 190m track)
+# Game Arena & Timing Constants (Matching gameConfig.ts: 190m track, 68m breadth)
 START_Z = 36.0
 FINISH_LINE_Z = -154.0
-ARENA_MIN_X = -17.5
-ARENA_MAX_X = 17.5
+ARENA_MIN_X = -31.5
+ARENA_MAX_X = 31.5
 ARENA_MIN_Z = -166.5
 ARENA_MAX_Z = 41.5
 DOLL_Z = -164.0
+
+def compute_spawn_x(number: int) -> float:
+    """Calculates non-congested starting X position spread evenly across the 68m arena (up to 16 players)."""
+    if number <= 0:
+        return 0.0
+    return round(((number - 1) % 16 - 7.5) * 3.6, 2)
 
 MATCH_DURATION_SECONDS = 180.0  # Exactly 3 minutes (180 seconds)
 PRE_GAME_COUNTDOWN_SECONDS = 3
@@ -88,8 +94,8 @@ class RoomPlayer:
         self.status = PlayerStatus.WAITING
 
         # Transform (start line, facing downfield towards -Z)
-        # Stagger spawn X based on number
-        offset_x = ((number % 6) - 2.5) * 4.0
+        # Stagger spawn X based on number across the 68m width
+        offset_x = compute_spawn_x(number)
         self.position = [offset_x, 0.0, START_Z]
         self.rotation = math.pi
         self.speed = 0.0
@@ -119,7 +125,7 @@ class RoomPlayer:
         self.elimination_distance = None
         self.last_sequence = 0
         self.last_transform_server_time = 0.0
-        offset_x = ((self.number % 6) - 2.5) * 4.0
+        offset_x = compute_spawn_x(self.number)
         self.position = [offset_x, 0.0, START_Z]
         self.rotation = math.pi
         self.speed = 0.0
@@ -143,7 +149,7 @@ class RoomPlayer:
         self.is_ready = False
         self.last_sequence = 0
         self.last_transform_server_time = 0.0
-        offset_x = ((self.number % 6) - 2.5) * 4.0
+        offset_x = compute_spawn_x(self.number)
         self.position = [offset_x, 0.0, START_Z]
         self.rotation = math.pi
         self.speed = 0.0

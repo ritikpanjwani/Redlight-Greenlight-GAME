@@ -8,16 +8,20 @@ import { RemotePlayers } from './RemotePlayers';
 import { ThirdPersonCamera } from './ThirdPersonCamera';
 import { EliminationShootingEffects } from './EliminationShootingEffects';
 import { WinnersPodium } from './WinnersPodium';
+import { DustParticles } from './DustParticles';
+import { AtmosphericDust } from './AtmosphericDust';
 
 export const Scene: React.FC = () => {
   return (
     <>
       <LightingAndSky />
+      <AtmosphericDust />
       <Arena />
       <EnvironmentalDetails />
       <Doll />
       <Player />
       <RemotePlayers />
+      <DustParticles />
       <EliminationShootingEffects />
       <WinnersPodium />
       <ThirdPersonCamera />

@@ -22,7 +22,7 @@ class VisibilityState(str, Enum):
 DOLL_EYE_POSITION = (0.0, 4.0, -164.0)
 DOLL_FACING_DIRECTION = (0.0, 0.0, 1.0)  # Downfield towards players (+Z) during Red Light surveillance
 DOLL_MAX_VIEW_DISTANCE = 250.0
-DOLL_FOV_DEGREES = 150.0  # Wide peripheral surveillance covering entire arena width
+DOLL_FOV_DEGREES = 160.0  # Wide peripheral surveillance covering expanded 68m arena width
 
 # Sunlight Direction Vector (based on LightingAndSky position [60, 45, 30] pointing to origin)
 # Light ray direction: dx = -60, dy = -45, dz = -30

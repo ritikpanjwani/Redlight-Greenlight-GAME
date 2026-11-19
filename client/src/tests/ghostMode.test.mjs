@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// Constants matching GAME_CONFIG
-const ARENA_MIN_X = -17.5;
-const ARENA_MAX_X = 17.5;
+// Constants matching GAME_CONFIG (expanded 68m breadth)
+const ARENA_MIN_X = -31.5;
+const ARENA_MAX_X = 31.5;
 const ARENA_MIN_Z = -166.5;
 const ARENA_MAX_Z = 41.5;
 const GHOST_MIN_Y = 0.5;
@@ -23,8 +23,8 @@ test('1. Ghost flight position and boundary constraints', () => {
   const clampZ = (z) => Math.min(ARENA_MAX_Z, Math.max(ARENA_MIN_Z, z));
 
   assert.equal(clampX(0.0), 0.0);
-  assert.equal(clampX(30.0), 17.5);
-  assert.equal(clampX(-30.0), -17.5);
+  assert.equal(clampX(40.0), 31.5);
+  assert.equal(clampX(-40.0), -31.5);
 
   assert.equal(clampZ(0.0), 0.0);
   assert.equal(clampZ(100.0), 41.5);

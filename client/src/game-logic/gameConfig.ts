@@ -60,12 +60,15 @@ export const GAME_CONFIG = {
     },
   },
 
-  // Track Dimensions (190 meters playable distance)
+  // Track Dimensions (190 meters playable distance, expanded 68m breadth)
   START_Z: 36.0,
   FINISH_LINE_Z: -154.0, // Crossing <= -154.0 wins the trial (36 - (-154) = 190.0m total track)
   PLAYABLE_DISTANCE_METERS: 190.0,
-  ARENA_MIN_X: -17.2,
-  ARENA_MAX_X: 17.2,
+  ARENA_MIN_X: -31.5,
+  ARENA_MAX_X: 31.5,
+  ARENA_WIDTH: 68.0,
+  WALL_WEST_X: -34.0,
+  WALL_EAST_X: 34.0,
   ARENA_MIN_Z: -166.5, // Before North wall at -169
   ARENA_MAX_Z: 40.5, // Before South wall at +43
   WALL_NORTH_Z: -169.0,

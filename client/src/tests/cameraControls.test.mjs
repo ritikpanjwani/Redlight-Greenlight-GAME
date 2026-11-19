@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// Reusable math constants & functions mirroring ThirdPersonCamera.tsx
+// Reusable math constants & functions mirroring ThirdPersonCamera.tsx (68m breadth)
 const ARENA_INTERIOR = {
-  minX: -17.6,
-  maxX: 17.6,
+  minX: -32.6,
+  maxX: 32.6,
   minY: 0.35,
   maxY: 13.5,
   minZ: -167.5,
@@ -12,8 +12,8 @@ const ARENA_INTERIOR = {
 };
 
 const OBSTACLE_BOXES = [
-  { minX: -15.3, maxX: -7.7, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
-  { minX: 7.7, maxX: 15.3, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
+  { minX: -23.5, maxX: -16.5, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
+  { minX: 16.5, maxX: 23.5, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
 ];
 
 const TREE_CYLINDER = {
@@ -208,8 +208,8 @@ test('7. Camera ray collision against South boundary wall smoothly limits distan
 });
 
 test('8. Camera ray collision against West/East side walls limits distance', () => {
-  // Player standing close to East wall (X = 16.5, wall is at 17.6)
-  const playerTarget = { x: 16.5, y: 1.35, z: 0 };
+  // Player standing close to East wall (X = 31.5, wall interior at 32.6)
+  const playerTarget = { x: 31.5, y: 1.35, z: 0 };
   const dir = { x: 1.0, y: 0, z: 0 }; // camera looking from East wall toward player
   const preferredDist = 4.6;
 

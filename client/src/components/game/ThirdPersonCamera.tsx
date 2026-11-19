@@ -12,22 +12,22 @@ interface AABB {
   maxZ: number;
 }
 
-// Arena boundary walls (padded to prevent camera clipping through wall geometry)
+// Arena boundary walls (padded to prevent camera clipping through expanded 68m wall geometry)
 const ARENA_INTERIOR = {
-  minX: -17.6,
-  maxX: 17.6,
+  minX: -32.6,
+  maxX: 32.6,
   minY: 0.35, // Prevent camera from dipping under the sand ground
   maxY: 13.5,
   minZ: -167.5,
   maxZ: 41.5,
 };
 
-// Cottages bounding boxes
+// Cottages bounding boxes (flanking central tree plaza)
 const OBSTACLE_BOXES: AABB[] = [
   // Left Cottage
-  { minX: -15.3, maxX: -7.7, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
+  { minX: -23.5, maxX: -16.5, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
   // Right Cottage
-  { minX: 7.7, maxX: 15.3, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
+  { minX: 16.5, maxX: 23.5, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
 ];
 
 // Giant tree trunk cylinder (X: 0.6, Z: -166.6, radius: 2.8)

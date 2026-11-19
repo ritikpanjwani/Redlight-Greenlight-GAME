@@ -320,6 +320,9 @@ export class MultiplayerService {
         store.setGamePhase('COUNTDOWN');
         store.setCountdownSeconds(payload.countdown_seconds);
         store.setDistanceToFinish(GAME_CONFIG.START_Z - GAME_CONFIG.FINISH_LINE_Z);
+        const myNumber = store.playerNumber || 1;
+        const spawnX = Number((((myNumber - 1) % 16 - 7.5) * 3.6).toFixed(2));
+        store.setPlayerPosition([spawnX, 0, GAME_CONFIG.START_Z]);
         store.setIsSpectating(false);
         store.setIsGhost(false);
         store.setGhostNotification(null);

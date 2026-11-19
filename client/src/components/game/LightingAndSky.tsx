@@ -48,9 +48,9 @@ export const LightingAndSky: React.FC = () => {
 
       {/* Main Directional Natural Sunlight: High-noon summer angle matching Reference Panels 2 & 5 */}
       <directionalLight
-        position={[15, 85, -15]}
+        position={[18, 92, -18]}
         target={lightTarget}
-        intensity={2.3}
+        intensity={2.35}
         color="#fff9ef"
         castShadow={shadows}
         shadow-mapSize-width={shadowMapSize}
@@ -58,18 +58,18 @@ export const LightingAndSky: React.FC = () => {
         shadow-bias={-0.00025}
         shadow-normalBias={0.035}
         shadow-camera-near={5}
-        shadow-camera-far={200}
-        shadow-camera-left={-25}
-        shadow-camera-right={25}
+        shadow-camera-far={220}
+        shadow-camera-left={-42}
+        shadow-camera-right={42}
         shadow-camera-top={125}
         shadow-camera-bottom={-125}
       />
 
       {/* Secondary Soft Fill Light: Soft sky bounce illuminating player backs */}
       <directionalLight
-        position={[-18, 48, 35]}
+        position={[-22, 54, 38]}
         target={lightTarget}
-        intensity={0.48}
+        intensity={0.55}
         color="#dceaff"
       />
     </>

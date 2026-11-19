@@ -23,10 +23,10 @@ const DollSurveillanceScene: React.FC = () => {
   const laserBeamsRef = useRef<THREE.Group>(null);
   const redRimLightRef = useRef<THREE.PointLight>(null);
 
-  // Rotation & Zoom state
+  // Rotation & Zoom state - Framed so full face, pigtails, and shoulders are clearly visible
   const currentRotation = useRef(Math.PI);
-  const targetCameraZ = useRef(2.8);
-  const targetCameraY = useRef(-0.25);
+  const targetCameraZ = useRef(3.35);
+  const targetCameraY = useRef(-0.30);
 
   useFrame(({ clock }, delta) => {
     const elapsed = clock.getElapsedTime();
@@ -52,9 +52,9 @@ const DollSurveillanceScene: React.FC = () => {
         const progress = Math.min(1, elapsedSinceTurnStart / turnTowardsDur);
         const eased = easeInOutCubic(progress);
         currentRotation.current = Math.PI - eased * Math.PI;
-        // Zoomed out enough so face and shoulders are fully visible
-        targetCameraZ.current = THREE.MathUtils.lerp(2.8, 2.45, eased);
-        targetCameraY.current = -0.22;
+        // Zoomed out enough so face, pigtails, and shoulders are comfortably visible
+        targetCameraZ.current = THREE.MathUtils.lerp(3.35, 2.95, eased);
+        targetCameraY.current = -0.28;
 
         if (laserBeamsRef.current) laserBeamsRef.current.visible = false;
         const eyeIntensity = THREE.MathUtils.lerp(0.2, 3.8, eased);
@@ -69,8 +69,8 @@ const DollSurveillanceScene: React.FC = () => {
       } else if (elapsedSinceTurnStart < survEnd) {
         // Phase 2: Doll actively watching with eyes locked
         currentRotation.current = 0;
-        targetCameraZ.current = 2.45;
-        targetCameraY.current = -0.22;
+        targetCameraZ.current = 2.95;
+        targetCameraY.current = -0.28;
 
         if (laserBeamsRef.current) laserBeamsRef.current.visible = true;
         if (leftEyeMatRef.current && rightEyeMatRef.current) {
@@ -98,8 +98,8 @@ const DollSurveillanceScene: React.FC = () => {
         const awayProgress = Math.min(1, awayElapsed / turnAwayDur);
         const easedAway = easeInOutCubic(awayProgress);
         currentRotation.current = easedAway * Math.PI;
-        targetCameraZ.current = THREE.MathUtils.lerp(2.45, 2.8, easedAway);
-        targetCameraY.current = -0.25;
+        targetCameraZ.current = THREE.MathUtils.lerp(2.95, 3.35, easedAway);
+        targetCameraY.current = -0.30;
 
         if (laserBeamsRef.current) laserBeamsRef.current.visible = false;
         const eyeIntensity = THREE.MathUtils.lerp(3.8, 0.2, easedAway);
@@ -115,10 +115,10 @@ const DollSurveillanceScene: React.FC = () => {
         }
       }
     } else {
-      // GREEN LIGHT: Doll turned away towards tree, camera framed at medium distance
+      // GREEN LIGHT: Doll turned away towards tree, camera framed with full view
       currentRotation.current = Math.PI;
-      targetCameraZ.current = 2.8;
-      targetCameraY.current = -0.25;
+      targetCameraZ.current = 3.35;
+      targetCameraY.current = -0.30;
 
       if (laserBeamsRef.current) laserBeamsRef.current.visible = false;
       if (leftEyeMatRef.current && rightEyeMatRef.current) {
@@ -143,7 +143,7 @@ const DollSurveillanceScene: React.FC = () => {
     // Smooth camera damping
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetCameraZ.current, dt * 8);
     camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetCameraY.current, dt * 8);
-    camera.lookAt(0, -0.22, 0);
+    camera.lookAt(0, -0.28, 0);
   });
 
   return (
@@ -367,7 +367,7 @@ export const DollFaceCCTV: React.FC = () => {
     >
       {/* 3D Surveillance Camera Canvas */}
       <Canvas
-        camera={{ position: [0, -0.25, 2.8], fov: 42 }}
+        camera={{ position: [0, -0.30, 3.35], fov: 42 }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         className="w-full h-full pointer-events-none"
       >
