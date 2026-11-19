@@ -323,6 +323,8 @@ export class MultiplayerService {
         const myNumber = store.playerNumber || 1;
         const spawnX = Number((((myNumber - 1) % 16 - 7.5) * 3.6).toFixed(2));
         store.setPlayerPosition([spawnX, 0, GAME_CONFIG.START_Z]);
+        store.setStamina(100);
+        store.setSpeed(0);
         store.setIsSpectating(false);
         store.setIsGhost(false);
         store.setGhostNotification(null);
@@ -546,6 +548,12 @@ export class MultiplayerService {
         store.setIsGhost(false);
         store.setGhostNotification(null);
         store.setSpectateTargetId(null);
+        store.setHasFinished(false);
+        store.setStamina(100);
+        store.setSpeed(0);
+        store.setEliminationReason(null);
+        store.setDistanceToFinish(GAME_CONFIG.START_Z - GAME_CONFIG.FINISH_LINE_Z);
+        store.setRemotePlayers({});
         store.setMultiplayerResults(null);
         store.setActiveModal('none');
         break;

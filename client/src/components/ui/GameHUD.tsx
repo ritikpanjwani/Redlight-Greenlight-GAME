@@ -561,7 +561,7 @@ export const GameHUD: React.FC = () => {
               className="px-4 py-2 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-200 bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition-all cursor-pointer flex items-center gap-2"
             >
               <LogOut className="w-4 h-4 text-neutral-400" />
-              <span>Return to Lobby</span>
+              <span>Leave Room</span>
             </button>
 
             {multiplayerResults?.leaderboard && multiplayerResults.leaderboard.length > 0 && (

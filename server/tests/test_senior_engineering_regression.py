@@ -106,3 +106,84 @@ async def test_manager_sanitizes_malformed_room_inputs(dummy_ws):
     await manager.leave_player(player.id)
     assert manager.get_player_id_by_ws(dummy_ws) is None
     assert manager.get_room_by_player_id(player.id) is None
+
+
+@pytest.mark.anyio
+async def test_four_player_rematch_lifecycle_authoritative_reset(dummy_ws):
+    """REGRESSION TEST:
+    Verifies full 4-player lifecycle through Match 1 completion, authoritative lobby reset,
+    and Match 2 start without stale elimination or finish flags leaking across matches.
+    """
+    room = GameRoom("REMT01", "p_host")
+    p1 = room.add_player("p_host", "Host", dummy_ws)
+    p2 = room.add_player("p_g1", "Guest1", dummy_ws)
+    p3 = room.add_player("p_g2", "Guest2", dummy_ws)
+    p4 = room.add_player("p_g3", "Guest3", dummy_ws)
+
+    # Simulate Match 1 outcomes:
+    # p1 finished 1st, p2 finished 2nd, p3 eliminated, p4 eliminated
+    room.status = RoomStatus.IN_PROGRESS
+    room.game_phase = "RED_LIGHT"
+
+    p1.status = PlayerStatus.FINISHED
+    p1.finish_rank = 1
+    p1.finish_time = 42.5
+    room.finished_count += 1
+
+    p2.status = PlayerStatus.FINISHED
+    p2.finish_rank = 2
+    p2.finish_time = 48.1
+    room.finished_count += 1
+
+    p3.status = PlayerStatus.ELIMINATED
+    p3.elimination_reason = "Moved during red light"
+
+    p4.status = PlayerStatus.ELIMINATED
+    p4.elimination_reason = "Moved during red light"
+
+    # End match
+    room._end_match("ALL_RESOLVED")
+    assert room.status == RoomStatus.FINISHED
+    assert room.game_phase == "MATCH_OVER"
+    assert room.leaderboard is not None
+
+    # Host requests rematch -> reset_to_lobby
+    room.reset_to_lobby("p_host")
+
+    # Authoritative room state assertions
+    assert room.status == RoomStatus.LOBBY
+    assert room.game_phase == "WAITING"
+    assert room.finished_count == 0
+    assert room.leaderboard is None
+
+    # All 4 players must be reset cleanly in lobby (status: WAITING, not ghost)
+    for p in [p1, p2, p3, p4]:
+        assert p.status == PlayerStatus.WAITING, f"{p.name} status should be WAITING in lobby after reset"
+        assert p.is_ghost is False
+        assert p.finish_rank is None
+        assert p.finish_time is None
+        assert p.elimination_reason is None
+        assert p.server_stamina == 100.0
+        assert p.is_ready is False, f"{p.name} should have is_ready=False after reset"
+        assert p.last_sequence == 0
+        assert p.last_transform_server_time == 0.0
+
+    # Guests ready up for Match 2
+    p2.is_ready = True
+    p3.is_ready = True
+    p4.is_ready = True
+
+    # Host starts Match 2
+    started = await room.start_match("p_host")
+    assert started is True
+    assert room.status == RoomStatus.COUNTDOWN
+
+    # In countdown, players are initialized for match
+    for p in [p1, p2, p3, p4]:
+        assert p.status == PlayerStatus.ALIVE, f"{p.name} should transition to ALIVE for Match 2"
+        assert p.is_ghost is False
+
+    assert room.alive_count == 4
+
+    # Clean up background tasks
+    room.cleanup()

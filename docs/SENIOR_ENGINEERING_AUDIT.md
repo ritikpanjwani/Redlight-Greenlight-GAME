@@ -2,9 +2,9 @@
 
 > **Author**: Senior Full-Stack Game Developer, Systems Architect & QA Lead  
 > **Repository**: LAST STEP (`D:\Mygame`)  
-> **Backend Test Coverage**: 73/73 tests passing (`pytest server/tests`)  
+> **Backend Test Coverage**: 74/74 tests passing (`pytest server/tests`)  
 > **Frontend Test Coverage**: 83/83 unit tests passing (`node --test client/src/tests/*.test.mjs`)  
-> **Client Production Build**: Passed in 1.10s (`tsc -b && vite build`)  
+> **Client Production Build**: Passed in 975ms (`tsc -b && vite build`)  
 > **Integration Scenario Suites**: 7/7 comprehensive multi-client suites passing (`scripts/verify_scenario_*.py`)
 
 ---
@@ -23,7 +23,7 @@ To adhere to rigorous engineering standards, each capability and test scenario i
 
 | Verification Category | Status | Details |
 | :--- | :--- | :--- |
-| **Verified Automatically** | **COMPLETE (100%)** | 7 integration scripts (`scripts/verify_scenario_*.py`), 83 client Node tests, 73 server pytest tests. |
+| **Verified Automatically** | **COMPLETE (100%)** | 7 integration scripts (`scripts/verify_scenario_*.py`), 83 client Node tests, 74 server pytest tests. |
 | **Verified Through Browser Simulation** | **COMPLETE (100%)** | Live visual verification of 68m breadth, 16 contestant starting circles, 25m track markers, top-right CCTV doll feed, footstep dust puffs, and ghost mode flight. |
 | **Verified on Actual Device** | **PARTIALLY VERIFIED** | Dynamic LAN IP/WSS resolution, mobile viewport simulation (390×844 iPhone, 412×915 Pixel 7), touch joystick/camera swipe multi-touch isolation, and safe-area insets verified in browser simulation; physical hardware field testing scheduled. |
 | **Not Yet Verified** | **PENDING HARDWARE** | Physical cellular carrier tower handoff (e.g. 5G to LTE roaming mid-match). |
@@ -32,20 +32,42 @@ To adhere to rigorous engineering standards, each capability and test scenario i
 
 ## 3. Seven Independent Verification Scenarios (Empirical Results)
 
-### Scenario 1: Complete Match -> Rematch -> Second Match Synchronization
+### Scenario 1: Complete Match -> Rematch -> Second Match Synchronization (4-Player Live Audit)
 - **Suite**: [scripts/verify_scenario_1_rematch_progression.py](file:///d:/Mygame/scripts/verify_scenario_1_rematch_progression.py)
 - **Classification**: *Verified Automatically*
-- **Outcome**: **PASSED**
-- **Empirical Trace**:
-  1. Host created room `#QZA85N` (ID: `p_bde40da9`, Spawn X: `-1.8m`).
-  2. Guest joined (ID: `p_f3c64179`, Spawn X: `+5.4m`).
-  3. Pre-game countdown (3, 2, 1, 0) synchronized across both clients.
-  4. Match 1 Green Light active; both players advanced downfield.
-  5. Guest deliberately moved during armed surveillance and was eliminated (`Movement detected during surveillance (6.00 m/s, 5.613m disp)`).
-  6. Host sprinted across the 190m track obeying Red/Green cycles and crossed the finish line at $Z = -154.0\text{m}$ in 55.33s (Rank 1).
-  7. `MATCH_ENDED` received; Host requested `REMATCH_REQUEST`.
-  8. `ROOM_RESET` confirmed: room returned to lobby, sequences reset to 0, player statuses reset to `alive`, ghost flags cleared.
-  9. Match 2 started: countdown 3-2-1 verified, 12 live movement packets transmitted by both players with 100% acceptance and zero ghost carryover.
+- **Outcome**: **PASSED (Exit Code 0)**
+- **Diagnostic Root Cause Analysis & Fixes**:
+  1. **Countdown Ticks & Broadcast Race Conditions**:
+     - *Root Cause*: Sequential `wait_for` across multiple clients created race conditions where later clients lagged behind the arrival order in `asyncio.Queue`.
+     - *Fix*: Transformed countdown seconds (3, 2, 1, 0) and `ROOM_RESET` message polling into concurrent `await asyncio.gather(*(c.wait_for(...) for c in clients))`.
+  2. **Authoritative Spawn X vs Anti-Cheat Speed Clamping**:
+     - *Root Cause*: Test scripts originally sent hardcoded $X = 0.0$ while player spawn positions were computed by `compute_spawn_x(player.number)` (e.g. $X = -27.0\text{m}$ or $-1.8\text{m}$). This tripped the server's $> 8.0\text{m}$ teleport detection and clamped player advancement.
+     - *Fix*: Bound all client simulation coordinates strictly to `c.server_x = compute_spawn_x(player.number)`.
+  3. **FIFO Queue Ordering on Long Pacing Loops**:
+     - *Root Cause*: During a 60-second sprint, unconsumed `MATCH_PHASE_CHANGE` messages accumulated in the queue. Calling `wait_for("MATCH_PHASE_CHANGE", phase=="RED_LIGHT")` popped a stale Red Light message from 40 seconds prior, causing premature movement updates during live Green Light.
+     - *Fix*: Midfield elimination was integrated directly into the authoritative surveillance window loop after the 0.45s arming threshold (`DOLL_TURN_DURATION_SECONDS + POST_TURN_GRACE_PERIOD_SECONDS`).
+  4. **Frontend Rematch Button Reset**:
+     - *Root Cause*: In [client/src/components/ui/LobbyScreen.tsx](file:///d:/Mygame/client/src/components/ui/LobbyScreen.tsx), the `starting` state remained stuck on `true` after Match 1, disabling the "START TRIAL" button upon returning to lobby for Match 2.
+     - *Fix*: Added `useEffect` in `LobbyScreen.tsx` resetting `starting = false` whenever `multiplayerRoom.status === 'lobby'`.
+  5. **Frontend Rematch State Cleanup**:
+     - *Root Cause*: Match 1 ghost/eliminated flags and depleted stamina could leak into Match 2.
+     - *Fix*: In [client/src/services/multiplayerService.ts](file:///d:/Mygame/client/src/services/multiplayerService.ts), both `MATCH_STARTING` and `ROOM_RESET` explicitly reset `stamina = 100`, `speed = 0`, `hasFinished = false`, and wipe `remotePlayers = {}`.
+- **Empirical Trace (4 Players: Host, Finisher, Violator, Midfield)**:
+  1. Host created room `#KN4PES` (ID: `p_22f2cf2c`, Number: 456, Spawn X: `-1.8m`).
+  2. 3 Guests joined: `Guest_Finisher` (Number: 218, X: `+5.4m`), `Guest_Violator` (Number: 67, X: `-19.8m`), and `Guest_Midfield` (Number: 1, X: `-27.0m`).
+  3. All 3 guests marked ready in lobby; Host started match.
+  4. Pre-game countdown (3, 2, 1, 0) synchronized across all 4 players.
+  5. Match 1 Green Light active for all 4 players.
+  6. Red Light 1: `Guest_Violator` moved during surveillance ($6.0\text{ m/s}$, $1.5\text{m}$ displacement) and was authoritative eliminated.
+  7. Midfield: `Guest_Midfield` advanced during Red Light 2 and was authoritative eliminated.
+  8. Host and `Guest_Finisher` sprinted down the 190m track obeying lights:
+     - Host crossed the finish line at $Z = -154.3\text{m}$ in 53.1s (Rank 1).
+     - `Guest_Finisher` crossed the finish line at $Z = -154.3\text{m}$ in 59.17s (Rank 2).
+  9. Match 1 ended cleanly with `winners_count: 2`, `eliminated_count: 2`.
+  10. Rematch requested: all 4 clients received `ROOM_RESET` with `status: "lobby"`.
+  11. All 3 guests sent `SET_READY: true`; Host sent `START_MATCH`.
+  12. Match 2 countdown (3, 2, 1, 0) verified across all 4 players.
+  13. Match 2 Green Light active: all 4 players transmitted 15 live movement packets and were verified ALIVE, active, and transmitting coordinates ($Z = 30.8\text{m}$) with zero ghost carryover.
 
 ### Scenario 2: 6–12 Simultaneous Players Mesh & Synchronization
 - **Suite**: [scripts/verify_scenario_2_12_player_mesh.py](file:///d:/Mygame/scripts/verify_scenario_2_12_player_mesh.py)
@@ -130,20 +152,20 @@ To adhere to rigorous engineering standards, each capability and test scenario i
 ### Backend Pytest Results
 ```bash
 > server\.venv\Scripts\python.exe -m pytest server/tests
-collected 73 items
+collected 74 items
 
 server\tests\test_ghost_mode.py ......                                   [  8%]
-server\tests\test_grab_throw.py ...........                              [ 23%]
-server\tests\test_health.py .....                                        [ 30%]
-server\tests\test_jump_detection.py ...........                          [ 45%]
-server\tests\test_multiplayer.py ........                                [ 56%]
-server\tests\test_podium_and_duration.py ....                            [ 61%]
-server\tests\test_senior_engineering_regression.py ....                  [ 67%]
+server\tests\test_grab_throw.py ...........                              [ 22%]
+server\tests\test_health.py .....                                        [ 29%]
+server\tests\test_jump_detection.py ...........                          [ 44%]
+server\tests\test_multiplayer.py ........                                [ 55%]
+server\tests\test_podium_and_duration.py ....                            [ 60%]
+server\tests\test_senior_engineering_regression.py .....                 [ 67%]
 server\tests\test_shadow_cover.py .........                              [ 79%]
 server\tests\test_wave1_security_lifecycle.py ......                     [ 87%]
 server\tests\test_wave2_anticheat_networking.py .........                [100%]
 
-============================= 73 passed in 9.56s ==============================
+============================= 74 passed in 9.11s ==============================
 ```
 
 ### Client Node Test Results
@@ -154,11 +176,13 @@ server\tests\test_wave2_anticheat_networking.py .........                [100%]
 # pass 83
 # fail 0
 # cancelled 0
-# duration_ms 428.8
+# duration_ms 261.1
 ```
 
 ### Client Production Build
 ```bash
 > npm run build --prefix client
-✓ built in 1.10s (zero TypeScript or Rollup errors)
+vite v8.3.8 building client environment for production...
+✓ 2674 modules transformed.
+✓ built in 975ms (zero TypeScript or Rollup errors)
 ```

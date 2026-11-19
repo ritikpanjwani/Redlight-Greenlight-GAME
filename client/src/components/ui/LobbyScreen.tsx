@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { multiplayerService } from '../../services/multiplayerService';
 import { soundManager } from '../../game-logic/audioManager';
@@ -31,6 +31,13 @@ export const LobbyScreen: React.FC = () => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [nameEditError, setNameEditError] = useState<string | null>(null);
+
+  // Automatically reset starting state whenever room returns to lobby (e.g. on rematch)
+  useEffect(() => {
+    if (multiplayerRoom?.status === 'lobby') {
+      setStarting(false);
+    }
+  }, [multiplayerRoom?.status]);
 
   if (!multiplayerRoom) {
     return (
