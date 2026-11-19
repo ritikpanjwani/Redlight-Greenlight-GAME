@@ -99,24 +99,23 @@ def test_03_out_of_range_grab_rejected():
     asyncio.run(run())
 
 
-def test_04_obstacle_obstruction_rejected():
-    """Cannot grab through an obstacle wall or barrier."""
+def test_04_open_arena_unobstructed_grab():
+    """In the clear arena, players at former obstacle locations grab freely without obstruction."""
     async def run():
         room = GameRoom("GRAB_04", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        # Wall defensive 1 at (-8.0, 1.1, -34.0), size (4.2, 2.2, 0.8), z in [-34.4, -33.6]
-        # Place attacker south of wall at z = -33.2
-        # Place target north of wall at z = -34.8
-        # Distance = 1.6m, wall is right in between!
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (-8.0, 0.0, -33.2), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (-8.0, 0.0, -34.8), rot=math.pi)
+        # Former wall location at (-8.0, 1.1, -34.0) is now completely open and clear
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (-8.0, 0.0, -33.5), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target", 2, (-8.0, 0.0, -34.7), rot=math.pi)
 
         await room.handle_grab_request("p1", "p2")
 
-        assert len(room.active_interactions) == 0
-        assert any("obstacle" in m for m in p1.websocket.sent_messages)
+        assert len(room.active_interactions) == 1
+        interaction = next(iter(room.active_interactions.values()))
+        assert interaction["attacker_id"] == "p1"
+        assert interaction["target_id"] == "p2"
 
     asyncio.run(run())
 

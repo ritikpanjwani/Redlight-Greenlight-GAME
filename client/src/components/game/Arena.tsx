@@ -18,7 +18,6 @@ import {
 } from '../../utils/textures';
 import { Text } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
-import { EnvironmentalCovers } from './EnvironmentalCovers';
 
 export const Arena: React.FC = () => {
   const gamePhase = useGameStore((state) => state.gamePhase);
@@ -563,9 +562,6 @@ export const Arena: React.FC = () => {
           </group>
         </group>
       ))}
-
-      {/* 9. Environmental Tactical Covers and Shadow Casters */}
-      <EnvironmentalCovers />
     </group>
   );
 };

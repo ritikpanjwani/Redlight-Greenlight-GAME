@@ -25,7 +25,6 @@ import {
   ChevronRight,
   Trophy,
   Hand,
-  Shield,
 } from 'lucide-react';
 
 export const GameHUD: React.FC = () => {
@@ -60,7 +59,6 @@ export const GameHUD: React.FC = () => {
   const setSpectateTargetId = useGameStore((state) => state.setSpectateTargetId);
   const isHost = useGameStore((state) => state.isHost);
   const multiplayerResults = useGameStore((state) => state.multiplayerResults);
-  const playerVisibility = useGameStore((state) => state.playerVisibility);
   const canGrabTarget = useGameStore((state) => state.canGrabTarget);
   const activeInteraction = useGameStore((state) => state.activeInteraction);
 
@@ -230,24 +228,6 @@ export const GameHUD: React.FC = () => {
               </span>
             </span>
           </div>
-
-          {/* Subtle Shadow Cover Indicator (local player only) */}
-          {playerVisibility === 'FULLY_CONCEALED' && (
-            <div className="flex items-center gap-1.5 sm:gap-2 bg-emerald-950/85 border border-emerald-600/70 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max shadow-[0_0_15px_rgba(16,185,129,0.3)]">
-              <Shield className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-emerald-300 font-bold">
-                IN COVER • CONCEALED
-              </span>
-            </div>
-          )}
-          {playerVisibility === 'SHADOW_EXPOSED' && (
-            <div className="flex items-center gap-1.5 sm:gap-2 bg-amber-950/85 border border-amber-600/70 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-lg w-max shadow-[0_0_15px_rgba(245,158,11,0.3)]">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-              <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-amber-300 font-bold">
-                COVER WARNING • SHADOW EXPOSED
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Center: Prominent GREEN LIGHT / RED LIGHT Phase Banner & 5-Min Timer */}

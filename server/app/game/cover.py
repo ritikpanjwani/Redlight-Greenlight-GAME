@@ -54,34 +54,14 @@ class ObstacleAABB:
     depth: float
 
 
-# Shared Static Obstacles Layout (15 Strategic Tactical Covers along 140m Course)
-ENVIRONMENTAL_OBSTACLES_DATA = [
-    # Cluster 1: Z in [10, 22] (Near start line Z=36)
-    {"id": "crate_stack_1", "type": "crate", "pos": (-6.0, 0.9, 20.0), "size": (1.8, 1.8, 1.8)},
-    {"id": "barrier_low_1", "type": "barrier", "pos": (5.0, 0.7, 16.0), "size": (3.2, 1.4, 0.7)},
-    {"id": "crate_pair_1", "type": "crate", "pos": (-1.0, 0.8, 11.0), "size": (2.2, 1.6, 2.0)},
-    # Cluster 2: Z in [-18, -6] (~45m downfield)
-    {"id": "container_large_1", "type": "container", "pos": (7.5, 1.25, -8.0), "size": (2.6, 2.5, 4.2)},
-    {"id": "barrier_med_1", "type": "barrier", "pos": (-7.0, 0.9, -12.0), "size": (3.4, 1.8, 0.8)},
-    {"id": "playground_block_1", "type": "playground", "pos": (0.0, 1.0, -17.0), "size": (2.8, 2.0, 2.0)},
-    # Cluster 3: Z in [-45, -30] (Midfield ~70m downfield)
-    {"id": "wall_defensive_1", "type": "wall", "pos": (-8.0, 1.1, -34.0), "size": (4.2, 2.2, 0.8)},
-    {"id": "crate_stack_2", "type": "crate", "pos": (6.5, 1.0, -32.0), "size": (2.4, 2.0, 2.4)},
-    {"id": "barrier_low_2", "type": "barrier", "pos": (-1.5, 0.7, -42.0), "size": (3.2, 1.4, 0.7)},
-    # Cluster 4: Z in [-76, -62] (~100m downfield)
-    {"id": "playground_structure_1", "type": "playground", "pos": (-6.0, 1.1, -64.0), "size": (3.8, 2.2, 1.4)},
-    {"id": "container_large_2", "type": "container", "pos": (8.0, 1.25, -68.0), "size": (2.6, 2.5, 4.2)},
-    {"id": "crate_pair_2", "type": "crate", "pos": (-0.5, 0.85, -74.0), "size": (2.2, 1.7, 2.2)},
-    # Cluster 5: Z in [-98, -84] (Final stretch before finish line Z=-104)
-    {"id": "barrier_low_3", "type": "barrier", "pos": (-6.5, 0.7, -86.0), "size": (3.2, 1.4, 0.7)},
-    {"id": "wall_defensive_2", "type": "wall", "pos": (5.5, 1.1, -91.0), "size": (4.0, 2.2, 0.8)},
-    {"id": "crate_stack_3", "type": "crate", "pos": (-1.0, 0.8, -97.0), "size": (2.4, 1.6, 2.2)},
-]
+# Shared Static Obstacles Layout: All obstacles removed for clear unobstructed running track
+ENVIRONMENTAL_OBSTACLES_DATA: List[Dict[str, Any]] = []
 
 
-def build_obstacle_aabbs() -> List[ObstacleAABB]:
+def build_obstacle_aabbs(data: Optional[List[Dict[str, Any]]] = None) -> List[ObstacleAABB]:
+    source = data if data is not None else ENVIRONMENTAL_OBSTACLES_DATA
     aabbs = []
-    for item in ENVIRONMENTAL_OBSTACLES_DATA:
+    for item in source:
         px, py, pz = item["pos"]
         sx, sy, sz = item["size"]
         x_min = px - sx * 0.5
@@ -111,7 +91,7 @@ def build_obstacle_aabbs() -> List[ObstacleAABB]:
     return aabbs
 
 
-STATIC_OBSTACLES: List[ObstacleAABB] = build_obstacle_aabbs()
+STATIC_OBSTACLES: List[ObstacleAABB] = []
 
 
 def intersect_segment_aabb(

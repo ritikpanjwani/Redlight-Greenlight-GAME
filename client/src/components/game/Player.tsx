@@ -8,10 +8,7 @@ import { gameEngine } from '../../game-logic/gameEngine';
 import { multiplayerService } from '../../services/multiplayerService';
 import { soundManager } from '../../game-logic/audioManager';
 import {
-  resolveObstacleCollision,
   evaluatePlayerVisibility,
-  intersectSegmentAABB,
-  STATIC_OBSTACLES,
 } from '../../game-logic/coverSystem';
 import {
   createTracksuitTexture,
@@ -279,15 +276,7 @@ export const Player: React.FC = () => {
       currentSpeed.current = THREE.MathUtils.lerp(currentSpeed.current, 0, 10 * dt);
     }
 
-    // Environmental Tactical Cover Obstacle Collisions
-    const obstacleCollision = resolveObstacleCollision(
-      position.current.x,
-      position.current.z,
-      0.45
-    );
-    position.current.x = obstacleCollision.x;
-    position.current.z = obstacleCollision.z;
-
+    // Arena Boundary Constraints (Unobstructed clear track)
     position.current.x = THREE.MathUtils.clamp(
       position.current.x,
       GAME_CONFIG.ARENA_MIN_X,
@@ -305,8 +294,6 @@ export const Player: React.FC = () => {
       if (!activeInteraction && !isStumbling && performance.now() >= grabCooldownUntil) {
         const remotePlayersObj = useGameStore.getState().remotePlayers;
         let bestTarget: { targetId: string; targetName: string; dist: number } | null = null;
-        const myPos: [number, number, number] = [position.current.x, position.current.y, position.current.z];
-
         if (remotePlayersObj) {
           const attFwdX = Math.sin(currentRotation.current);
           const attFwdZ = Math.cos(currentRotation.current);
@@ -324,15 +311,10 @@ export const Player: React.FC = () => {
               const tarFwdZ = Math.cos(remote.rotation);
               const dotTarget = (toX * tarFwdX + toZ * tarFwdZ) / dist;
 
-              // Must be facing target from behind
+              // Must be facing target from behind in open arena
               if (dotAttacker > 0.40 && dotTarget > 0.20) {
-                const hasObstacle = STATIC_OBSTACLES.some((obs) =>
-                  intersectSegmentAABB(myPos, remote.position, obs)
-                );
-                if (!hasObstacle) {
-                  if (!bestTarget || dist < bestTarget.dist) {
-                    bestTarget = { targetId: remote.id, targetName: remote.name, dist };
-                  }
+                if (!bestTarget || dist < bestTarget.dist) {
+                  bestTarget = { targetId: remote.id, targetName: remote.name, dist };
                 }
               }
             }

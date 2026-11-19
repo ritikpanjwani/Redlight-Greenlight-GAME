@@ -11,87 +11,101 @@ import {
   evaluatePlayerVisibility,
 } from '../game-logic/coverSystem.ts';
 
-test('1. Environmental cover obstacles layout configuration', () => {
-  assert.equal(ENVIRONMENTAL_OBSTACLES.length, 15, 'Exactly 15 tactical obstacles defined');
-  assert.equal(STATIC_OBSTACLES.length, 15, 'Static AABBs match obstacle definitions');
+test('1. Arena obstacles removed: zero obstacles and empty static layout', () => {
+  assert.equal(ENVIRONMENTAL_OBSTACLES.length, 0, 'Zero tactical obstacles defined in arena');
+  assert.equal(STATIC_OBSTACLES.length, 0, 'Static AABBs list is empty');
+});
 
-  for (const box of STATIC_OBSTACLES) {
-    assert.ok(box.width > 0, `Box ${box.id} must have positive width`);
-    assert.ok(box.height > 0, `Box ${box.id} must have positive height`);
-    assert.ok(box.depth > 0, `Box ${box.id} must have positive depth`);
-    assert.equal(box.yMin, 0.0, `Box ${box.id} rests on ground y=0`);
-    assert.ok(box.zMin >= -104.0 && box.zMax <= 36.0, `Box ${box.id} must be within arena track`);
+test('2. Unobstructed physical movement: zero collisions across entire running track', () => {
+  // Test multiple key checkpoints along running path from start line to finish line
+  const checkpoints = [
+    [0.0, 36.0],   // Starting line
+    [-6.0, 20.0],  // Former crate cluster 1
+    [7.5, -8.0],   // Former container cluster 2
+    [0.0, -34.0],  // Former midfield cluster 3
+    [-6.0, -64.0], // Former playground cluster 4
+    [5.5, -91.0],  // Former defensive wall cluster 5
+    [0.0, -104.0], // Finish line
+  ];
+
+  for (const [x, z] of checkpoints) {
+    const resolved = resolveObstacleCollision(x, z, 0.45);
+    assert.equal(resolved.collided, false, `Must have zero collisions at (${x}, ${z})`);
+    assert.equal(resolved.x, x, `X must remain unblocked at (${x}, ${z})`);
+    assert.equal(resolved.z, z, `Z must remain unblocked at (${x}, ${z})`);
   }
 });
 
-test('2. Physical collision pushes player capsule out of obstacle boundaries', () => {
-  const box = STATIC_OBSTACLES.find((b) => b.id === 'wall_defensive_2');
-  assert.ok(box, 'wall_defensive_2 exists');
+test('3. Ray segment vs AABB intersection math verification', () => {
+  // Analytical test with a mock bounding box
+  const mockBox = {
+    id: 'mock_test_box',
+    type: 'box',
+    xMin: 4.0,
+    xMax: 6.0,
+    yMin: 0.0,
+    yMax: 2.0,
+    zMin: -92.0,
+    zMax: -90.0,
+    centerX: 5.0,
+    centerY: 1.0,
+    centerZ: -91.0,
+    width: 2.0,
+    height: 2.0,
+    depth: 2.0,
+  };
 
-  // Attempt to place player inside the wall
-  const insideX = box.centerX;
-  const insideZ = box.centerZ;
-  const resolved = resolveObstacleCollision(insideX, insideZ, 0.45);
-
-  assert.equal(resolved.collided, true, 'Must detect collision');
-  // Resolved position must be outside or on the boundary
-  const insideAfter =
-    resolved.x > box.xMin + 0.01 &&
-    resolved.x < box.xMax - 0.01 &&
-    resolved.z > box.zMin + 0.01 &&
-    resolved.z < box.zMax - 0.01;
-  assert.equal(insideAfter, false, 'Player must be pushed outside box boundary');
-});
-
-test('3. Ray segment vs AABB intersection test', () => {
-  const box = STATIC_OBSTACLES.find((b) => b.id === 'wall_defensive_2');
-  assert.ok(box);
-
-  // Ray passing straight through the box center from doll eye (0, 4, -114) to (5.5, 1.0, -85.0)
-  const hit = intersectSegmentAABB([0, 4, -114], [box.centerX, 1.0, box.centerZ + 5.0], box);
+  // Ray passing straight through the box center from doll eye (0, 4, -114) to (5.0, 1.0, -85.0)
+  const hit = intersectSegmentAABB([0, 4, -114], [5.0, 1.0, -85.0], mockBox);
   assert.equal(hit, true, 'Ray passing through box center must intersect');
 
   // Ray passing far away in open corridor at X=2.5
-  const miss = intersectSegmentAABB([0, 4, -114], [2.5, 1.0, 0.0], box);
+  const miss = intersectSegmentAABB([0, 4, -114], [2.5, 1.0, 0.0], mockBox);
   assert.equal(miss, false, 'Ray in open corridor must not intersect box');
 });
 
 test('4. Exact analytical shadow footprint containment test', () => {
-  const wall = STATIC_OBSTACLES.find((b) => b.id === 'wall_defensive_2');
-  assert.ok(wall);
+  const mockWall = {
+    id: 'mock_wall',
+    type: 'wall',
+    xMin: 3.5,
+    xMax: 7.5,
+    yMin: 0.0,
+    yMax: 2.2,
+    zMin: -91.4,
+    zMax: -90.6,
+    centerX: 5.5,
+    centerY: 1.1,
+    centerZ: -91.0,
+    width: 4.0,
+    height: 2.2,
+    depth: 0.8,
+  };
 
-  // Directly under wall
-  assert.equal(isGroundPointInObstacleShadow(wall.centerX, wall.centerZ, wall), true);
+  // Directly under mock wall
+  assert.equal(isGroundPointInObstacleShadow(mockWall.centerX, mockWall.centerZ, mockWall), true);
 
-  // Far west outside wall's cast shadow
-  assert.equal(isGroundPointInObstacleShadow(-15.0, wall.centerZ, wall), false);
+  // Far west outside mock wall's cast shadow
+  assert.equal(isGroundPointInObstacleShadow(-15.0, mockWall.centerZ, mockWall), false);
 });
 
-test('5. Complete visibility classification: Open corridor is DIRECTLY_VISIBLE', () => {
-  const vis = evaluatePlayerVisibility([2.5, 0.0, 0.0], [], true);
-  assert.equal(vis.visibility, 'DIRECTLY_VISIBLE');
-  assert.equal(vis.isBodyOccluded, false);
+test('5. Entire arena running track is DIRECTLY_VISIBLE to doll', () => {
+  // Test starting line, midfield, and final stretch
+  const positions = [
+    [0.0, 0.0, 36.0],
+    [-5.0, 0.0, 0.0],
+    [5.0, 0.0, -50.0],
+    [0.0, 0.0, -90.0],
+  ];
+
+  for (const pos of positions) {
+    const vis = evaluatePlayerVisibility(pos, [], true);
+    assert.equal(vis.visibility, 'DIRECTLY_VISIBLE', `Player at Z=${pos[2]} must be directly visible`);
+    assert.equal(vis.isBodyOccluded, false, 'No obstacle occludes the body');
+  }
 });
 
-test('6. Complete visibility classification: Tucked behind wall is FULLY_CONCEALED', () => {
-  const wall = STATIC_OBSTACLES.find((b) => b.id === 'wall_defensive_2');
-  assert.ok(wall);
-  const pos = [wall.centerX, 0.0, wall.zMax + 0.5];
-  const vis = evaluatePlayerVisibility(pos, [], true);
-  assert.equal(vis.visibility, 'FULLY_CONCEALED');
-  assert.equal(vis.isBodyOccluded, true);
-  assert.equal(vis.isShadowVisible, false);
-});
-
-test('7. Complete visibility classification: Behind wall with shadow exposed is SHADOW_EXPOSED', () => {
-  const pos = [4.0, 0.0, -90.0];
-  const vis = evaluatePlayerVisibility(pos, [], true);
-  assert.equal(vis.visibility, 'SHADOW_EXPOSED');
-  assert.equal(vis.isBodyOccluded, true);
-  assert.equal(vis.isShadowVisible, true);
-});
-
-test('8. Complete visibility classification: Player-on-player occlusion', () => {
+test('6. Complete visibility classification: Player-on-player occlusion', () => {
   const leaderPos = [2.5, 0.0, -10.0];
   const followerPos = [2.5, 0.0, -8.0];
   const otherPlayers = [{ id: 'leader', pos: leaderPos }];
@@ -101,7 +115,7 @@ test('8. Complete visibility classification: Player-on-player occlusion', () => 
   assert.equal(vis.isPlayerOccluded, true);
 });
 
-test('9. Complete visibility classification: Doll looking away is FULLY_CONCEALED', () => {
+test('7. Complete visibility classification: Doll looking away is FULLY_CONCEALED', () => {
   const openPos = [2.5, 0.0, 10.0];
   const vis = evaluatePlayerVisibility(openPos, [], false);
   assert.equal(vis.visibility, 'FULLY_CONCEALED');

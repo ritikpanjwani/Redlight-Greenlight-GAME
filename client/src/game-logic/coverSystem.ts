@@ -55,107 +55,21 @@ export const DOLL_FOV_DEGREES = 150.0;
 export const SHADOW_PROJ_X = 60.0 / 45.0; // 1.33333
 export const SHADOW_PROJ_Z = 30.0 / 45.0; // 0.66667
 
-// 15 Strategic Tactical Covers along 140m Course
-export const ENVIRONMENTAL_OBSTACLES: ObstacleData[] = [
-  // Cluster 1: Z in [10, 22] (Near start line Z=36)
-  { id: 'crate_stack_1', type: 'crate', pos: [-6.0, 0.9, 20.0], size: [1.8, 1.8, 1.8] },
-  { id: 'barrier_low_1', type: 'barrier', pos: [5.0, 0.7, 16.0], size: [3.2, 1.4, 0.7] },
-  { id: 'crate_pair_1', type: 'crate', pos: [-1.0, 0.8, 11.0], size: [2.2, 1.6, 2.0] },
-  // Cluster 2: Z in [-18, -6] (~45m downfield)
-  { id: 'container_large_1', type: 'container', pos: [7.5, 1.25, -8.0], size: [2.6, 2.5, 4.2] },
-  { id: 'barrier_med_1', type: 'barrier', pos: [-7.0, 0.9, -12.0], size: [3.4, 1.8, 0.8] },
-  { id: 'playground_block_1', type: 'playground', pos: [0.0, 1.0, -17.0], size: [2.8, 2.0, 2.0] },
-  // Cluster 3: Z in [-45, -30] (Midfield ~70m downfield)
-  { id: 'wall_defensive_1', type: 'wall', pos: [-8.0, 1.1, -34.0], size: [4.2, 2.2, 0.8] },
-  { id: 'crate_stack_2', type: 'crate', pos: [6.5, 1.0, -32.0], size: [2.4, 2.0, 2.4] },
-  { id: 'barrier_low_2', type: 'barrier', pos: [-1.5, 0.7, -42.0], size: [3.2, 1.4, 0.7] },
-  // Cluster 4: Z in [-76, -62] (~100m downfield)
-  { id: 'playground_structure_1', type: 'playground', pos: [-6.0, 1.1, -64.0], size: [3.8, 2.2, 1.4] },
-  { id: 'container_large_2', type: 'container', pos: [8.0, 1.25, -68.0], size: [2.6, 2.5, 4.2] },
-  { id: 'crate_pair_2', type: 'crate', pos: [-0.5, 0.85, -74.0], size: [2.2, 1.7, 2.2] },
-  // Cluster 5: Z in [-98, -84] (Final stretch before finish line Z=-104)
-  { id: 'barrier_low_3', type: 'barrier', pos: [-6.5, 0.7, -86.0], size: [3.2, 1.4, 0.7] },
-  { id: 'wall_defensive_2', type: 'wall', pos: [5.5, 1.1, -91.0], size: [4.0, 2.2, 0.8] },
-  { id: 'crate_stack_3', type: 'crate', pos: [-1.0, 0.8, -97.0], size: [2.4, 1.6, 2.2] },
-];
+// Arena Obstacles: All obstacles completely removed for unobstructed Squid Game playground
+export const ENVIRONMENTAL_OBSTACLES: ObstacleData[] = [];
 
-export const STATIC_OBSTACLES: ObstacleAABB[] = ENVIRONMENTAL_OBSTACLES.map((item) => {
-  const [px, py, pz] = item.pos;
-  const [sx, sy, sz] = item.size;
-  return {
-    id: item.id,
-    type: item.type,
-    xMin: px - sx * 0.5,
-    xMax: px + sx * 0.5,
-    yMin: 0.0,
-    yMax: sy,
-    zMin: pz - sz * 0.5,
-    zMax: pz + sz * 0.5,
-    centerX: px,
-    centerY: py,
-    centerZ: pz,
-    width: sx,
-    height: sy,
-    depth: sz,
-  };
-});
+export const STATIC_OBSTACLES: ObstacleAABB[] = [];
 
 /**
  * Circle vs AABB collision resolution in XZ plane.
- * Prevents player capsule from penetrating obstacle boundaries.
+ * With all obstacles removed, player moves freely with zero obstacle collisions.
  */
 export function resolveObstacleCollision(
   px: number,
   pz: number,
-  radius: number = 0.45
+  _radius: number = 0.45
 ): { x: number; z: number; collided: boolean } {
-  let newX = px;
-  let newZ = pz;
-  let collided = false;
-
-  for (const box of STATIC_OBSTACLES) {
-    // Broad phase check
-    if (
-      newX + radius < box.xMin ||
-      newX - radius > box.xMax ||
-      newZ + radius < box.zMin ||
-      newZ - radius > box.zMax
-    ) {
-      continue;
-    }
-
-    // Closest point on AABB to circle center
-    const closestX = Math.max(box.xMin, Math.min(newX, box.xMax));
-    const closestZ = Math.max(box.zMin, Math.min(newZ, box.zMax));
-
-    const dx = newX - closestX;
-    const dz = newZ - closestZ;
-    const distSq = dx * dx + dz * dz;
-
-    if (distSq < radius * radius) {
-      collided = true;
-      const dist = Math.sqrt(distSq);
-      if (dist > 1e-5) {
-        const overlap = radius - dist;
-        newX += (dx / dist) * overlap;
-        newZ += (dz / dist) * overlap;
-      } else {
-        // Deep penetration inside box center: push out along shortest axis
-        const penLeft = Math.abs(newX - box.xMin);
-        const penRight = Math.abs(box.xMax - newX);
-        const penBack = Math.abs(newZ - box.zMin);
-        const penFront = Math.abs(box.zMax - newZ);
-        const minPen = Math.min(penLeft, penRight, penBack, penFront);
-
-        if (minPen === penLeft) newX = box.xMin - radius;
-        else if (minPen === penRight) newX = box.xMax + radius;
-        else if (minPen === penBack) newZ = box.zMin - radius;
-        else newZ = box.zMax + radius;
-      }
-    }
-  }
-
-  return { x: newX, z: newZ, collided };
+  return { x: px, z: pz, collided: false };
 }
 
 /**
