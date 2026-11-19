@@ -3,14 +3,12 @@ import * as THREE from 'three';
 import { PinkGuard } from './PinkGuard';
 
 export const EnvironmentalDetails: React.FC = () => {
-  // Watchtower corner coordinates (Extended arena corners and mid-field towers)
+  // Corner Watchtowers positioned strictly at the outside arena corners behind walls
   const watchtowerPositions = useMemo(() => [
-    { x: -19, z: -119 }, // North-West corner
-    { x: 19, z: -119 },  // North-East corner
-    { x: -19, z: -38 },  // Mid-field West tower
-    { x: 19, z: -38 },   // Mid-field East tower
-    { x: -19, z: 43 },   // South-West corner
-    { x: 19, z: 43 },    // South-East corner
+    { x: -20, z: -120 }, // North-West corner
+    { x: 20, z: -120 },  // North-East corner
+    { x: -20, z: 44 },   // South-West corner
+    { x: 20, z: 44 },    // South-East corner
   ], []);
 
   // Perimeter tree coordinates (outside the walls)
@@ -89,13 +87,13 @@ export const EnvironmentalDetails: React.FC = () => {
       {watchtowerPositions.map((pos, idx) => (
         <group key={idx} position={[pos.x, 0, pos.z]}>
           {/* Main Tower Column */}
-          <mesh position={[0, 8, 0]} castShadow receiveShadow>
+          <mesh position={[0, 8, 0]} receiveShadow>
             <cylinderGeometry args={[1.2, 1.8, 16, 8]} />
             <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} />
           </mesh>
 
           {/* Observation Cabin Platform */}
-          <mesh position={[0, 16.5, 0]} castShadow>
+          <mesh position={[0, 16.5, 0]}>
             <cylinderGeometry args={[2.5, 2.2, 1.4, 8]} />
             <meshStandardMaterial color="#0f172a" metalness={0.6} roughness={0.4} />
           </mesh>
@@ -107,23 +105,17 @@ export const EnvironmentalDetails: React.FC = () => {
           </mesh>
 
           {/* Cabin Roof */}
-          <mesh position={[0, 18.2, 0]} castShadow>
+          <mesh position={[0, 18.2, 0]}>
             <coneGeometry args={[2.8, 1.2, 8]} />
             <meshStandardMaterial color="#020617" metalness={0.5} roughness={0.5} />
           </mesh>
 
-          {/* Searchlight Fixture */}
+          {/* Searchlight Fixture (Daytime Standby) */}
           <group position={[pos.x > 0 ? -1.8 : 1.8, 16, pos.z > 0 ? -1.8 : 1.8]}>
-            <mesh rotation={[0.6, pos.x > 0 ? -0.5 : 0.5, 0]} castShadow>
+            <mesh rotation={[0.6, pos.x > 0 ? -0.5 : 0.5, 0]}>
               <cylinderGeometry args={[0.5, 0.3, 0.8, 12]} />
-              <meshStandardMaterial color="#fef08a" emissive="#fef08a" emissiveIntensity={1.2} />
+              <meshStandardMaterial color="#64748b" roughness={0.5} metalness={0.8} />
             </mesh>
-            <pointLight
-              color="#fffbeb"
-              intensity={2.0}
-              distance={40}
-              decay={2}
-            />
           </group>
         </group>
       ))}
@@ -180,25 +172,17 @@ export const EnvironmentalDetails: React.FC = () => {
       {[-90, -70, -50, -30, -10, 10, 30].map((z) => (
         <React.Fragment key={z}>
           {/* West boundary dry grass cluster */}
-          <group position={[-17.2, 0, z]}>
+          <group position={[-17.6, 0, z]}>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-              <planeGeometry args={[1.2, 2.5]} />
-              <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.7} transparent />
-            </mesh>
-            <mesh position={[0, 0.35, 0]} rotation={[0, 0.3, 0]}>
-              <coneGeometry args={[0.3, 0.7, 5]} />
-              <meshStandardMaterial color="#ba8d38" roughness={0.9} />
+              <planeGeometry args={[0.8, 1.8]} />
+              <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.6} transparent />
             </mesh>
           </group>
           {/* East boundary dry grass cluster */}
-          <group position={[17.2, 0, z]}>
+          <group position={[17.6, 0, z]}>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-              <planeGeometry args={[1.2, 2.5]} />
-              <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.7} transparent />
-            </mesh>
-            <mesh position={[0, 0.35, 0]} rotation={[0, -0.3, 0]}>
-              <coneGeometry args={[0.3, 0.7, 5]} />
-              <meshStandardMaterial color="#ba8d38" roughness={0.9} />
+              <planeGeometry args={[0.8, 1.8]} />
+              <meshStandardMaterial color="#c29a4a" roughness={0.9} opacity={0.6} transparent />
             </mesh>
           </group>
         </React.Fragment>

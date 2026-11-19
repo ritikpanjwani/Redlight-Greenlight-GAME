@@ -42,7 +42,7 @@ export function disposeTextures(): void {
   refCounts.clear();
 }
 
-// Procedural vast sandy playground texture builder
+// Procedural vast sandy playground texture builder (Matching authentic Squid Game playground earth)
 function buildSandTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -50,38 +50,38 @@ function buildSandTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    // Base warm golden playground sand
-    ctx.fillStyle = '#cca065';
+    // Base pale dry golden-beige playground sand
+    ctx.fillStyle = '#dfc79b';
     ctx.fillRect(0, 0, 512, 512);
 
     // Subtle gentle sand wind ripples
     for (let y = 0; y < 512; y += 4) {
-      const alpha = (Math.sin(y * 0.08) * 0.5 + 0.5) * 0.07;
-      ctx.fillStyle = `rgba(180, 130, 70, ${alpha.toFixed(3)})`;
+      const alpha = (Math.sin(y * 0.06) * 0.5 + 0.5) * 0.045;
+      ctx.fillStyle = `rgba(175, 135, 85, ${alpha.toFixed(3)})`;
       ctx.fillRect(0, y, 512, 4);
     }
 
     // Varied subtle tonal sand patches
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 1800; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
       const radius = Math.random() * 12 + 3;
-      const shades = ['#d5a86d', '#bf9357', '#deb378', '#b8894d', '#e5be85', '#c4965c'];
+      const shades = ['#e8d5ae', '#d8be8d', '#ecdab5', '#cfb482', '#f2e1be', '#dabf8e'];
       ctx.fillStyle = shades[Math.floor(Math.random() * shades.length)];
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Fine mineral grit and granular sand specks
-    for (let i = 0; i < 6000; i++) {
+    // Fine mineral grit and quartz specks
+    for (let i = 0; i < 7000; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
       const tones = [
-        'rgba(240, 210, 160, 0.45)', // Pale quartz speck
-        'rgba(140, 95, 45, 0.35)',   // Dark mineral grain
-        'rgba(215, 170, 110, 0.4)',  // Golden granule
-        'rgba(100, 70, 35, 0.25)',   // Pebble grit
+        'rgba(255, 248, 235, 0.55)', // Pale quartz speck
+        'rgba(145, 110, 65, 0.30)',  // Warm mineral grain
+        'rgba(225, 195, 145, 0.40)', // Golden granule
+        'rgba(120, 90, 50, 0.20)',   // Pebble grit
       ];
       ctx.fillStyle = tones[Math.floor(Math.random() * tones.length)];
       ctx.fillRect(x, y, Math.random() * 2 + 1, Math.random() * 2 + 1);
@@ -92,7 +92,7 @@ function buildSandTexture(): THREE.CanvasTexture {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   // Scaled for the extended 164m playing field: dense fine grain without stretching
-  texture.repeat.set(20, 80);
+  texture.repeat.set(24, 96);
   return texture;
 }
 
@@ -104,66 +104,105 @@ export function releaseSandTexture(): void {
   releaseTexture('sand');
 }
 
-// Procedural arena wall wheat field mural texture builder (Squid Game arena wall design)
+// Procedural arena wall painted countryside mural (Squid Game soundstage wall mural)
 function buildWheatMuralTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
+  canvas.width = 1024;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    // Upper pale sky/wall
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 300);
-    skyGrad.addColorStop(0, '#98c5e8'); // Clear blue sky
-    skyGrad.addColorStop(0.7, '#d2e7f7');
-    skyGrad.addColorStop(1.0, '#eaf2d7'); // Distant horizon haze
+    // 1. Upper Painted Summer Sky Gradient (Y: 0 to 330)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 330);
+    skyGrad.addColorStop(0, '#629fd6');   // Natural summer blue
+    skyGrad.addColorStop(0.5, '#99c7ea'); // Soft mid blue
+    skyGrad.addColorStop(0.85, '#cae4f7'); // Atmospheric horizon tint
+    skyGrad.addColorStop(1.0, '#eaf2d7');  // Warm distant ground glow
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillRect(0, 0, 1024, 330);
 
-    // Distant soft rolling hills
-    ctx.fillStyle = '#b8cf8a';
-    ctx.beginPath();
-    ctx.ellipse(150, 340, 220, 70, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(400, 350, 240, 80, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // 2. Soft, Painterly White Cumulus Clouds (Reference Panels 2, 4, 5)
+    const clouds = [
+      { x: 180, y: 110, w: 220, h: 65 },
+      { x: 420, y: 70,  w: 280, h: 80 },
+      { x: 780, y: 120, w: 250, h: 70 },
+      { x: 960, y: 60,  w: 190, h: 55 },
+      { x: 80,  y: 60,  w: 160, h: 50 },
+    ];
 
-    // Golden reed/wheat field background layer
-    const wheatGrad = ctx.createLinearGradient(0, 320, 0, 512);
-    wheatGrad.addColorStop(0, '#c79b38');
-    wheatGrad.addColorStop(0.5, '#deb34a');
-    wheatGrad.addColorStop(1.0, '#a87b22');
-    ctx.fillStyle = wheatGrad;
-    ctx.fillRect(0, 320, 512, 192);
-
-    // Individual dense wheat stalks and heads
-    const stalkColors = ['#e6bf55', '#d4a838', '#f2d06b', '#ba8a24', '#fce28a'];
-    for (let x = 0; x < 512; x += 3) {
-      const stalkHeight = 120 + Math.sin(x * 0.15) * 35 + Math.random() * 25;
-      const startY = 512;
-      const endY = startY - stalkHeight;
-      const sway = Math.sin(x * 0.08) * 8 + (Math.random() - 0.5) * 6;
-
-      ctx.strokeStyle = stalkColors[Math.floor(Math.random() * stalkColors.length)];
-      ctx.lineWidth = 1.5 + Math.random();
+    clouds.forEach((c) => {
+      // Cloud body base
+      ctx.fillStyle = 'rgba(235, 245, 255, 0.45)';
       ctx.beginPath();
-      ctx.moveTo(x, startY);
-      ctx.quadraticCurveTo(x + sway * 0.5, startY - stalkHeight * 0.5, x + sway, endY);
-      ctx.stroke();
-
-      // Wheat ear head
-      ctx.fillStyle = '#fce28a';
-      ctx.beginPath();
-      ctx.ellipse(x + sway, endY - 6, 2.5, 8, 0.1, 0, Math.PI * 2);
+      ctx.ellipse(c.x, c.y + 10, c.w * 0.5, c.h * 0.4, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Cloud sunlit fluffy top puffs
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, c.w * 0.35, c.h * 0.45, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x - c.w * 0.22, c.y + 6, c.w * 0.25, c.h * 0.35, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x + c.w * 0.22, c.y + 8, c.w * 0.26, c.h * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 3. Distant Rolling Green Countryside Hills & Horizon Tree Line
+    ctx.fillStyle = '#678d58';
+    ctx.beginPath();
+    ctx.ellipse(280, 335, 340, 45, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#567a48';
+    ctx.beginPath();
+    ctx.ellipse(750, 338, 380, 50, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft tree silhouettes along the horizon
+    ctx.fillStyle = '#395332';
+    for (let x = 0; x < 1024; x += 14) {
+      const h = 18 + Math.sin(x * 0.1) * 8 + (Math.random() * 8);
+      ctx.beginPath();
+      ctx.arc(x, 330 - h * 0.4, h * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Golden Painted Corn/Wheat Field (Bottom 35%, Y: 330 to 512)
+    const fieldGrad = ctx.createLinearGradient(0, 325, 0, 512);
+    fieldGrad.addColorStop(0, '#cca038');
+    fieldGrad.addColorStop(0.35, '#dbae44');
+    fieldGrad.addColorStop(0.7, '#caa034');
+    fieldGrad.addColorStop(1.0, '#a87f22');
+    ctx.fillStyle = fieldGrad;
+    ctx.fillRect(0, 325, 1024, 187);
+
+    // Painterly blended rolling field waves & organic brush textures (No vertical slats)
+    for (let i = 0; i < 400; i++) {
+      const x = Math.random() * 1024;
+      const y = 330 + Math.random() * 180;
+      const rx = 30 + Math.random() * 80;
+      const ry = 8 + Math.random() * 20;
+      const shades = ['#e6be50', '#c99a2c', '#dfb242', '#b38420', '#f0cd66'];
+      ctx.fillStyle = shades[Math.floor(Math.random() * shades.length)];
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. Soundstage Modular Panel Seams (Faint vertical seams every 256px)
+    ctx.strokeStyle = 'rgba(30, 40, 50, 0.12)';
+    ctx.lineWidth = 1.5;
+    for (let x = 256; x < 1024; x += 256) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 512);
+      ctx.stroke();
     }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.repeat.set(6, 1);
+  texture.repeat.set(2, 1);
   return texture;
 }
 
@@ -408,7 +447,7 @@ export function releaseHazardTexture(): void {
   releaseTexture('hazard');
 }
 
-// Safe zone checkered finish line texture builder
+// Authentic Squid Game arena finish line ribbon texture builder
 function buildFinishLineTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -416,20 +455,32 @@ function buildFinishLineTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    const size = 16;
-    for (let x = 0; x < 256; x += size) {
-      for (let y = 0; y < 64; y += size) {
-        const isWhite = ((x / size) + (y / size)) % 2 === 0;
-        ctx.fillStyle = isWhite ? '#ffffff' : '#10b981'; // Green checkered
-        ctx.fillRect(x, y, size, size);
-      }
+    // Clean chalky white boundary backdrop
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 256, 64);
+
+    // Iconic scarlet red finish stripe (center)
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 14, 256, 36);
+
+    // Subtle edge borders
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 14, 256, 3);
+    ctx.fillRect(0, 47, 256, 3);
+
+    // Weathered sand grain specks on paint
+    for (let i = 0; i < 200; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 64;
+      ctx.fillStyle = 'rgba(215, 185, 140, 0.35)';
+      ctx.fillRect(x, y, 1.5, 1.5);
     }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(6, 1);
+  texture.repeat.set(8, 1);
   return texture;
 }
 
@@ -532,32 +583,31 @@ export function releaseSandNormalMap(): void {
   releaseTexture('sandNormal');
 }
 
-// 2. Authentic Contestant Tracksuit Fabric Texture (Teal Textile Weave)
+// 2. Authentic Contestant Tracksuit Fabric Texture (Neutral PBR Textile Weave)
 function buildTracksuitTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Rich dark teal polyester/cotton tracksuit base
-    ctx.fillStyle = '#0f4d3e';
+    // Neutral base for accurate PBR material tinting
+    ctx.fillStyle = '#f0f3f2';
     ctx.fillRect(0, 0, 256, 256);
 
     // Fine textile weave pattern (interlocking yarn threads)
     for (let y = 0; y < 256; y += 2) {
       for (let x = 0; x < 256; x += 2) {
         const isWarp = (x + y) % 4 === 0;
-        const shade = isWarp ? '#145c4b' : '#0c3d31';
-        ctx.fillStyle = shade;
+        ctx.fillStyle = isWarp ? '#ffffff' : '#d8dedb';
         ctx.fillRect(x, y, 1.5, 1.5);
       }
     }
 
-    // Subtle fabric creasing & thread noise
-    for (let i = 0; i < 600; i++) {
+    // Subtle fabric thread noise and depth
+    for (let i = 0; i < 800; i++) {
       const x = Math.random() * 256;
       const y = Math.random() * 256;
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.07)';
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)';
       ctx.fillRect(x, y, Math.random() * 3 + 1, Math.random() * 2 + 1);
     }
   }
@@ -565,7 +615,7 @@ function buildTracksuitTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(4, 4);
+  texture.repeat.set(6, 6);
   return texture;
 }
 

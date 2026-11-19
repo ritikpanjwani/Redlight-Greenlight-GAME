@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Sky } from '@react-three/drei';
+import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 
 export const LightingAndSky: React.FC = () => {
@@ -13,52 +14,63 @@ export const LightingAndSky: React.FC = () => {
     return 512;
   }, [graphicsQuality]);
 
+  // Target object in the center of the vast 164m playing field (Z = -38)
+  const lightTarget = useMemo(() => {
+    const target = new THREE.Object3D();
+    target.position.set(0, 0, -38);
+    return target;
+  }, []);
+
   return (
     <>
-      {/* Cinematic Atmosphere Fog calibrated for extended 140m+ vast sandy arena */}
-      <fog attach="fog" args={['#c5ddf5', 90, 320]} />
+      <primitive object={lightTarget} />
 
-      {/* Atmospheric Sky Dome matching clear blue sky in reference image */}
+      {/* Cinematic Soft Atmosphere Fog matching the reference series horizon */}
+      <fog attach="fog" args={['#d0e2f2', 120, 360]} />
+
+      {/* Atmospheric Sky Dome matching clear natural sunny blue sky */}
       <Sky
         distance={450000}
-        sunPosition={[45, 50, 22]}
-        inclination={0.48}
-        azimuth={0.25}
-        mieCoefficient={0.0025}
-        mieDirectionalG={0.80}
-        rayleigh={0.58}
-        turbidity={5}
+        sunPosition={[15, 80, -20]}
+        inclination={0.52}
+        azimuth={0.22}
+        mieCoefficient={0.002}
+        mieDirectionalG={0.82}
+        rayleigh={0.48}
+        turbidity={4.2}
       />
 
-      {/* Natural Ambient & Hemisphere Lighting with warm sand ground bounce */}
-      <ambientLight intensity={0.42} color="#ffffff" />
+      {/* Natural Ambient & Warm Sand Ground Bounce Fill */}
+      <ambientLight intensity={0.52} color="#ffffff" />
       <hemisphereLight
-        args={['#7eb5ed', '#d4af7a', 0.62]}
+        args={['#8ec5fc', '#ebd4b2', 0.72]}
       />
 
-      {/* Main Directional Natural Sunlight */}
+      {/* Main Directional Natural Sunlight: High-noon summer angle matching Reference Panels 2 & 5 */}
       <directionalLight
-        position={[45, 52, 24]}
-        intensity={2.2}
-        color="#fff6e8"
+        position={[15, 85, -15]}
+        target={lightTarget}
+        intensity={2.3}
+        color="#fff9ef"
         castShadow={shadows}
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
-        shadow-bias={-0.00015}
+        shadow-bias={-0.00025}
         shadow-normalBias={0.035}
-        shadow-camera-near={0.5}
-        shadow-camera-far={260}
-        shadow-camera-left={-26}
-        shadow-camera-right={26}
-        shadow-camera-top={90}
-        shadow-camera-bottom={-135}
+        shadow-camera-near={5}
+        shadow-camera-far={200}
+        shadow-camera-left={-25}
+        shadow-camera-right={25}
+        shadow-camera-top={95}
+        shadow-camera-bottom={-95}
       />
 
-      {/* Secondary Soft Fill Light */}
+      {/* Secondary Soft Fill Light: Soft sky bounce illuminating player backs */}
       <directionalLight
-        position={[-35, 28, -75]}
-        intensity={0.32}
-        color="#cde2fe"
+        position={[-18, 48, 35]}
+        target={lightTarget}
+        intensity={0.48}
+        color="#dceaff"
       />
     </>
   );

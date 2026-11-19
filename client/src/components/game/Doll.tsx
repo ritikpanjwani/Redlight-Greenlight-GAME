@@ -301,18 +301,8 @@ export const Doll: React.FC = () => {
         </mesh>
       </group>
 
-      {/* 2. Elevated Stone Pedestal Platform in the Sand */}
-      <mesh position={[0, 0.35, 0]} receiveShadow castShadow>
-        <cylinderGeometry args={[2.8, 3.2, 0.7, 16]} />
-        <meshStandardMaterial color="#475569" roughness={0.8} metalness={0.1} />
-      </mesh>
-      <mesh position={[0, 0.75, 0]} receiveShadow>
-        <cylinderGeometry args={[2.5, 2.5, 0.1, 16]} />
-        <meshStandardMaterial color="#334155" roughness={0.6} />
-      </mesh>
-
-      {/* 3. The Giant Animatronic Schoolgirl Doll Young-hee (Panel 1, 3, 7 Reference) */}
-      <group ref={dollRotatorRef} position={[0, 0.8, 0]} rotation={[0, Math.PI, 0]}>
+      {/* 2. The Giant Animatronic Schoolgirl Doll Young-hee (Panel 1, 3, 7 Reference) rooted in the sand */}
+      <group ref={dollRotatorRef} position={[0, 0, 0]} rotation={[0, Math.PI, 0]}>
         {/* Glossy Black Mary-Jane Strap Shoes */}
         <group position={[-0.55, 0, 0]}>
           <mesh position={[0, 0.18, 0.08]} castShadow>

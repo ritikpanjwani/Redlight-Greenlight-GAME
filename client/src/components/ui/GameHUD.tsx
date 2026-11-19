@@ -12,7 +12,6 @@ import {
   HelpCircle,
   LogOut,
   Zap,
-  Gauge,
   Smartphone,
   CheckCircle2,
   AlertTriangle,
@@ -44,7 +43,6 @@ export const GameHUD: React.FC = () => {
   const playerName = useGameStore((state) => state.playerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const stamina = useGameStore((state) => state.stamina);
-  const speed = useGameStore((state) => state.speed);
   const distanceToFinish = useGameStore((state) => state.distanceToFinish);
   const serverStatus = useGameStore((state) => state.serverStatus);
   const connectionStatus = useGameStore((state) => state.connectionStatus);
@@ -322,9 +320,9 @@ export const GameHUD: React.FC = () => {
             )}
           </div>
 
-          {/* Lower Center: Match Timer & Distance Telemetry */}
-          <div className="mt-1.5 sm:mt-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3 sm:px-5 py-1.5 sm:py-2 rounded-2xl shadow-xl flex items-center gap-3 sm:gap-6">
-            {/* 5-Minute Match Countdown Timer */}
+          {/* Lower Center: Match Timer & Distance to Safe Zone */}
+          <div className="mt-1.5 sm:mt-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-4 sm:px-6 py-1.5 sm:py-2 rounded-2xl shadow-xl flex items-center gap-4 sm:gap-8">
+            {/* Match Countdown Timer (Synchronized with Arena Wall Scoreboard) */}
             <div className="flex flex-col items-center">
               <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
                 <Timer className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" /> Match Timer
@@ -340,7 +338,7 @@ export const GameHUD: React.FC = () => {
 
             <div className="w-[1px] h-6 sm:h-7 bg-neutral-800" />
 
-            {/* Distance Countdown */}
+            {/* Distance Countdown to Finish Line */}
             <div className="flex flex-col items-center">
               <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest">
                 Distance to Goal
@@ -348,25 +346,12 @@ export const GameHUD: React.FC = () => {
               <div className="flex items-baseline gap-1">
                 <span
                   className={`text-sm sm:text-xl font-black font-mono tracking-tight ${
-                    distanceToFinish <= 5 ? 'text-emerald-400 animate-pulse' : 'text-white'
+                    distanceToFinish <= 15 ? 'text-emerald-400 animate-pulse' : 'text-white'
                   }`}
                 >
                   {Math.max(0, distanceToFinish).toFixed(1)}
                 </span>
-                <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400">M</span>
-              </div>
-            </div>
-
-            <div className="w-[1px] h-6 sm:h-7 bg-neutral-800" />
-
-            {/* Speedometer */}
-            <div className="flex flex-col items-center">
-              <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
-                <Gauge className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-blue-400" /> Speed
-              </span>
-              <div className="flex items-baseline gap-1">
-                <span className="text-xs sm:text-lg font-black font-mono text-neutral-200">{speed.toFixed(1)}</span>
-                <span className="text-[8px] sm:text-[10px] font-mono text-neutral-500">m/s</span>
+                <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400">m</span>
               </div>
             </div>
           </div>

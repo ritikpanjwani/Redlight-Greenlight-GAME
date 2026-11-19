@@ -101,19 +101,18 @@ export const LandingScreen: React.FC = () => {
   };
 
   return (
-    <div className="relative w-full h-full min-h-screen bg-neutral-950 text-neutral-100 flex flex-col justify-between overflow-x-hidden overflow-y-auto selection:bg-red-600 selection:text-white">
-      {/* Background cinematic visuals: vignette, dark gradient, subtle grid & noise */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(220,38,38,0.25),rgba(255,255,255,0))] pointer-events-none" />
-      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_0%,rgba(10,10,10,0.85)_70%,rgba(10,10,10,1)_100%)] pointer-events-none" />
-      <div className="absolute inset-0 opacity-15 pointer-events-none bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px]" />
+    <div className="relative w-full h-full min-h-screen bg-[#0b0d11] text-neutral-100 flex flex-col justify-between overflow-x-hidden overflow-y-auto selection:bg-rose-600 selection:text-white">
+      {/* Background cinematic visuals: subtle dark atmospheric vignette and soundstage concrete depth */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(225,29,72,0.14),rgba(0,0,0,0))] pointer-events-none" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(11,13,17,0.3)_0%,rgba(11,13,17,0.85)_65%,rgba(11,13,17,1)_100%)] pointer-events-none" />
 
       {/* Top Navigation Bar */}
-      <header className="relative z-10 w-full px-6 py-5 flex items-center justify-between border-b border-neutral-800/80 backdrop-blur-md bg-neutral-950/60">
+      <header className="relative z-10 w-full px-6 py-5 flex items-center justify-between border-b border-neutral-800/80 backdrop-blur-md bg-[#0b0d11]/80">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-red-500/20 border border-neutral-700 flex items-center justify-center font-black text-xs tracking-tighter text-neutral-200 shadow-[0_0_15px_rgba(239,68,68,0.3)]">
+          <div className="w-10 h-10 rounded-xl bg-neutral-900 border border-neutral-700 flex items-center justify-center font-black text-xs tracking-tighter text-neutral-200 shadow-md">
             <span className="text-emerald-400">GL</span>
-            <span className="text-neutral-500 font-light">/</span>
-            <span className="text-red-400">RL</span>
+            <span className="text-neutral-500 font-light mx-0.5">/</span>
+            <span className="text-rose-400">RL</span>
           </div>
           <div className="flex flex-col">
             <span className="font-extrabold tracking-widest text-sm text-neutral-200 uppercase font-mono">
@@ -155,26 +154,26 @@ export const LandingScreen: React.FC = () => {
       {/* Hero & Center Menu */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 max-w-4xl mx-auto w-full text-center">
         {/* Squid Game Iconic Symbols & Trial Badge */}
-        <div className="inline-flex items-center gap-3 px-4 py-1.5 rounded-full border border-rose-500/40 bg-neutral-900/80 text-rose-400 text-xs font-mono tracking-widest uppercase mb-4 shadow-[0_0_20px_rgba(244,63,94,0.25)]">
+        <div className="inline-flex items-center gap-3 px-5 py-2 rounded-full border border-rose-500/50 bg-neutral-900/90 text-rose-400 text-xs font-mono tracking-widest uppercase mb-5 shadow-[0_0_25px_rgba(225,29,72,0.25)]">
           <span className="text-base text-rose-400 tracking-widest font-black">○ △ □</span>
-          <span className="text-neutral-500">|</span>
-          <span className="text-neutral-300 font-semibold">TRIAL 01 • PLAYGROUND SURVIVAL</span>
+          <span className="text-neutral-600">|</span>
+          <span className="text-neutral-200 font-bold tracking-wider">TRIAL 01 • PLAYGROUND SURVIVAL</span>
         </div>
 
         {/* Main Title */}
         <div className="flex flex-col items-center">
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight uppercase leading-tight drop-shadow-[0_4px_30px_rgba(16,185,129,0.25)]">
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-green-400 to-teal-300">
+          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight uppercase leading-tight">
+            <span className="text-emerald-400 drop-shadow-[0_2px_20px_rgba(16,185,129,0.3)]">
               GREEN LIGHT
             </span>
-            <span className="mx-2 sm:mx-3 text-neutral-500 font-light">&amp;</span>
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-rose-500 via-red-500 to-amber-500 drop-shadow-[0_4px_30px_rgba(239,68,68,0.35)]">
+            <span className="mx-2 sm:mx-4 text-neutral-500 font-light">&amp;</span>
+            <span className="text-rose-500 drop-shadow-[0_2px_20px_rgba(244,63,94,0.35)]">
               RED LIGHT
             </span>
           </h1>
         </div>
 
-        <p className="mt-3 text-base sm:text-lg text-neutral-400 max-w-xl mx-auto font-light leading-relaxed">
+        <p className="mt-3 text-base sm:text-lg text-neutral-300 max-w-xl mx-auto font-light leading-relaxed">
           Sprint on Green Light. Freeze instantly on Red Light. Any movement caught by the surveillance doll is fatal.
         </p>
 
@@ -238,7 +237,7 @@ export const LandingScreen: React.FC = () => {
           {/* Main Play Button */}
           <button
             onClick={handleStartGame}
-            className="group relative flex-1 flex items-center justify-center gap-3 px-8 py-4 rounded-xl font-black text-lg uppercase tracking-wider text-black bg-gradient-to-r from-emerald-400 via-teal-300 to-green-500 shadow-[0_0_35px_rgba(16,185,129,0.4)] hover:shadow-[0_0_50px_rgba(16,185,129,0.7)] hover:scale-[1.02] active:scale-[0.98] transition-all overflow-hidden"
+            className="group relative flex-1 flex items-center justify-center gap-3 px-8 py-4 rounded-xl font-black text-lg uppercase tracking-wider text-neutral-950 bg-emerald-500 hover:bg-emerald-400 shadow-[0_4px_25px_rgba(16,185,129,0.35)] hover:shadow-[0_4px_35px_rgba(16,185,129,0.6)] hover:scale-[1.02] active:scale-[0.98] transition-all overflow-hidden"
           >
             <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
             <Play className="w-5 h-5 fill-current transition-transform group-hover:scale-110" />
