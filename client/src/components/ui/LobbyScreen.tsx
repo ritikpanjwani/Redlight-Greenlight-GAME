@@ -342,7 +342,7 @@ export const LobbyScreen: React.FC = () => {
           <div className="bg-neutral-900/50 border border-neutral-800/80 rounded-2xl p-5 text-xs text-neutral-400 flex flex-col gap-2">
             <h4 className="font-semibold text-neutral-300 uppercase tracking-wider text-[11px]">Arena Guidelines</h4>
             <ul className="space-y-1.5 list-disc pl-4 text-neutral-400">
-              <li>Track length is 140 meters to the Finish Line safe zone.</li>
+              <li>Track length is 190 meters to the Finish Line safe zone.</li>
               <li>Green Light: Sprint or walk towards the finish.</li>
               <li>Red Light: Stop immediately. Any movement results in instant elimination.</li>
               <li>Match duration is 5 minutes (300 seconds).</li>

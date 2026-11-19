@@ -27,7 +27,7 @@ export const Arena: React.FC = () => {
   const wheatMuralTexture = useMemo(() => createWheatMuralTexture(), []);
   const sideWallMuralTexture = useMemo(() => {
     const tex = wheatMuralTexture.clone();
-    tex.repeat.set(8, 1);
+    tex.repeat.set(10.5, 1);
     tex.needsUpdate = true;
     return tex;
   }, [wheatMuralTexture]);
@@ -56,13 +56,13 @@ export const Arena: React.FC = () => {
 
   return (
     <group>
-      {/* 1. Vast Sandy Playground Ground (Length: 164m, Width: 38m, centered at Z: -38) */}
+      {/* 1. Vast Sandy Playground Ground (Length: 214m, Width: 38m, centered at Z: -63) */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0, -38]}
+        position={[0, 0, -63]}
         receiveShadow
       >
-        <planeGeometry args={[38, 164]} />
+        <planeGeometry args={[38, 214]} />
         <meshStandardMaterial
           map={sandTexture}
           normalMap={sandNormalMap}
@@ -74,13 +74,13 @@ export const Arena: React.FC = () => {
       </mesh>
 
       {/* 2. Perimeter Enclosure Walls with Painted Countryside Mural (Height: 14m, Thickness: 2m) */}
-      {/* North Wall (Behind Doll and Cottages at Z = -119) */}
-      <mesh position={[0, 7, -119]} receiveShadow castShadow={false}>
+      {/* North Wall (Behind Doll and Cottages at Z = -169) */}
+      <mesh position={[0, 7, -169]} receiveShadow castShadow={false}>
         <boxGeometry args={[40, 14, 2]} />
         <meshStandardMaterial map={wheatMuralTexture} roughness={0.9} color="#ffffff" />
       </mesh>
       {/* North Wall Top Trim */}
-      <mesh position={[0, 14.2, -119]}>
+      <mesh position={[0, 14.2, -169]}>
         <boxGeometry args={[40.5, 0.6, 2.4]} />
         <meshStandardMaterial color="#2d2a26" roughness={0.6} />
       </mesh>
@@ -96,29 +96,29 @@ export const Arena: React.FC = () => {
         <meshStandardMaterial color="#2d2a26" roughness={0.6} />
       </mesh>
 
-      {/* West Wall (Length: 163m, centered at Z: -38) */}
-      <mesh position={[-19, 7, -38]} receiveShadow castShadow={false}>
-        <boxGeometry args={[2, 14, 163]} />
+      {/* West Wall (Length: 213m, centered at Z: -63) */}
+      <mesh position={[-19, 7, -63]} receiveShadow castShadow={false}>
+        <boxGeometry args={[2, 14, 213]} />
         <meshStandardMaterial map={sideWallMuralTexture} roughness={0.9} color="#ffffff" />
       </mesh>
-      <mesh position={[-19, 14.2, -38]}>
-        <boxGeometry args={[2.4, 0.6, 163.5]} />
+      <mesh position={[-19, 14.2, -63]}>
+        <boxGeometry args={[2.4, 0.6, 213.5]} />
         <meshStandardMaterial color="#2d2a26" roughness={0.6} />
       </mesh>
 
-      {/* East Wall (Length: 163m, centered at Z: -38) - castShadow={false} eliminates the harsh shadow box */}
-      <mesh position={[19, 7, -38]} receiveShadow castShadow={false}>
-        <boxGeometry args={[2, 14, 163]} />
+      {/* East Wall (Length: 213m, centered at Z: -63) - castShadow={false} eliminates the harsh shadow box */}
+      <mesh position={[19, 7, -63]} receiveShadow castShadow={false}>
+        <boxGeometry args={[2, 14, 213]} />
         <meshStandardMaterial map={sideWallMuralTexture} roughness={0.9} color="#ffffff" />
       </mesh>
-      <mesh position={[19, 14.2, -38]}>
-        <boxGeometry args={[2.4, 0.6, 163.5]} />
+      <mesh position={[19, 14.2, -63]}>
+        <boxGeometry args={[2.4, 0.6, 213.5]} />
         <meshStandardMaterial color="#2d2a26" roughness={0.6} />
       </mesh>
 
       {/* 3. The Two Distant Cottages Flanking the Tree (Reference Panel 2, 4, 5, 8) */}
       {/* Left Cottage */}
-      <group position={[-11.5, 0, -113]}>
+      <group position={[-11.5, 0, -163]}>
         {/* Main white stucco building */}
         <mesh position={[0, 2.2, 0]} castShadow receiveShadow>
           <boxGeometry args={[6.5, 4.4, 5.0]} />
@@ -191,7 +191,7 @@ export const Arena: React.FC = () => {
       </group>
 
       {/* Right Cottage */}
-      <group position={[11.5, 0, -113]}>
+      <group position={[11.5, 0, -163]}>
         <mesh position={[0, 2.2, 0]} castShadow receiveShadow>
           <boxGeometry args={[6.5, 4.4, 5.0]} />
           <meshStandardMaterial color="#f6f5ee" roughness={0.7} />
@@ -255,7 +255,7 @@ export const Arena: React.FC = () => {
       </group>
 
       {/* 4. Authentic Arena Wall Digital Countdown Scoreboard (Panel 9 Reference) */}
-      <group position={[16.8, 6.0, -95]}>
+      <group position={[16.8, 6.0, -145]}>
         {/* Concrete Mounting Slab */}
         <mesh castShadow receiveShadow>
           <boxGeometry args={[0.8, 4.2, 6.8]} />
@@ -282,7 +282,7 @@ export const Arena: React.FC = () => {
 
       {/* 5. Authentic Signal Traffic Light Boxes on Steel Posts (Panel 6 Reference) */}
       {/* West Boundary Traffic Light */}
-      <group position={[-16.0, 0, -85]}>
+      <group position={[-16.0, 0, -135]}>
         {/* Steel Mounting Post */}
         <mesh position={[0, 4.5, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.18, 0.18, 9, 12]} />
@@ -326,7 +326,7 @@ export const Arena: React.FC = () => {
       </group>
 
       {/* East Boundary Traffic Light */}
-      <group position={[16.0, 0, -85]}>
+      <group position={[16.0, 0, -135]}>
         {/* Steel Mounting Post */}
         <mesh position={[0, 4.5, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.18, 0.18, 9, 12]} />
@@ -408,9 +408,9 @@ export const Arena: React.FC = () => {
         </mesh>
       </group>
 
-      {/* 7. Authentic Squid Game Finish Line (Z = -104, exactly 140m from Start Z = 36) */}
+      {/* 7. Authentic Squid Game Finish Line (Z = -154, exactly 190m from Start Z = 36) */}
       {/* Scarlet & White Finish Line Ribbon (Panels 2, 4, 5 Reference) */}
-      <mesh position={[0, 0.02, -104]} receiveShadow>
+      <mesh position={[0, 0.02, -154]} receiveShadow>
         <planeGeometry args={[37.5, 1.2]} />
         <meshStandardMaterial
           map={finishTexture}

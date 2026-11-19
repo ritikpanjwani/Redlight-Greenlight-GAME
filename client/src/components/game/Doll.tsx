@@ -594,7 +594,7 @@ export const Doll: React.FC = () => {
       <PinkGuard position={[3.2, 0, 0.4]} rotation={[0, -0.12, 0]} symbol="triangle" hasRifle={true} />
 
       {/* 6. Overhead Surveillance Scanning Spotlight */}
-      <object3D ref={spotlightTargetRef} position={[0, 0, 75]} />
+      <object3D ref={spotlightTargetRef} position={[0, 0, 100]} />
       <spotLight
         ref={spotlightRef}
         position={[0, 11, 4]}
@@ -602,7 +602,7 @@ export const Doll: React.FC = () => {
         color="#fffbeb"
         angle={0.38}
         penumbra={0.65}
-        distance={180}
+        distance={250}
         castShadow
         shadow-bias={-0.001}
       />

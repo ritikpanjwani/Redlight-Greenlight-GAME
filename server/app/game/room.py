@@ -32,13 +32,14 @@ from server.app.game.cover import (
 
 logger = logging.getLogger("last_step.room")
 
-# Game Arena & Timing Constants (Matching gameConfig.ts)
+# Game Arena & Timing Constants (Matching gameConfig.ts: 190m track)
 START_Z = 36.0
-FINISH_LINE_Z = -104.0
+FINISH_LINE_Z = -154.0
 ARENA_MIN_X = -17.5
 ARENA_MAX_X = 17.5
-ARENA_MIN_Z = -116.5
+ARENA_MIN_Z = -166.5
 ARENA_MAX_Z = 41.5
+DOLL_Z = -164.0
 
 MATCH_DURATION_SECONDS = 180.0  # Exactly 3 minutes (180 seconds)
 PRE_GAME_COUNTDOWN_SECONDS = 3
@@ -229,10 +230,14 @@ class GameRoom:
     def schedule_task(self, coro) -> Optional[asyncio.Task]:
         """Schedules and tracks a room-owned background coroutine safely (NET-002)."""
         if not self.is_active or self.is_closing:
+            if asyncio.iscoroutine(coro):
+                coro.close()
             return None
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
+            if asyncio.iscoroutine(coro):
+                coro.close()
             return None
         task = loop.create_task(coro)
         return self.track_task(task)
@@ -876,6 +881,10 @@ class GameRoom:
             await self.cancel_interaction(i_id, reason)
 
     async def _eliminate_player(self, player: RoomPlayer, reason: str):
+        # Prevent duplicate elimination processing for already eliminated/finished player
+        if player.status != PlayerStatus.ALIVE:
+            return
+
         # Cancel any active interactions involving this player
         await self.cancel_player_interaction(player.id, "Player eliminated")
 
@@ -883,11 +892,12 @@ class GameRoom:
         player.elimination_position = list(player.position)
         player.elimination_distance = round(max(0.0, START_Z - player.position[2]), 1)
         player.status = PlayerStatus.ELIMINATED
-        player.is_ghost = True
+        player.is_ghost = False  # Stays false during collapse animation!
         player.elimination_reason = reason
         player.speed = 0.0
         player.is_moving = False
 
+        shot_origin = [0.0, 4.2, DOLL_Z + 0.8]
         logger.info(f"[Room {self.room_code}] Player {player.name} (#{player.number}) ELIMINATED: {reason}")
 
         payload = PlayerEliminatedPayload(
@@ -898,25 +908,30 @@ class GameRoom:
             alive_count=self.alive_count,
             eliminated_count=self.eliminated_count,
             elimination_position=player.elimination_position,
+            shot_origin=shot_origin,
         )
         await self.broadcast({
             "type": WebSocketAction.PLAYER_ELIMINATED,
             "payload": payload.model_dump(),
         })
 
-        # Transition to Ghost Mode: elevation to 2.5m for free spectator flying
-        player.position[1] = 2.5
+        # Transition to Ghost Mode after natural collapse animation (1.4s delay)
+        async def activate_ghost_mode_after_collapse():
+            await asyncio.sleep(1.4)
+            if player.status == PlayerStatus.ELIMINATED:
+                player.is_ghost = True
+                player.position[1] = 2.5
+                ghost_payload = GhostModeActivatedPayload(
+                    player_id=player.id,
+                    position=list(player.position),
+                    alive_count=self.alive_count,
+                )
+                await self.broadcast({
+                    "type": WebSocketAction.GHOST_MODE_ACTIVATED,
+                    "payload": ghost_payload.model_dump(),
+                })
 
-        ghost_payload = GhostModeActivatedPayload(
-            player_id=player.id,
-            position=list(player.position),
-            alive_count=self.alive_count,
-        )
-        await self.broadcast({
-            "type": WebSocketAction.GHOST_MODE_ACTIVATED,
-            "payload": ghost_payload.model_dump(),
-        })
-
+        self.schedule_task(activate_ghost_mode_after_collapse())
         self._check_match_completion()
 
     async def _finish_player(self, player: RoomPlayer):
@@ -951,7 +966,11 @@ class GameRoom:
             return
 
         if self.alive_count == 0:
-            self._end_match("ALL_RESOLVED")
+            async def delayed_end_match():
+                await asyncio.sleep(1.6)
+                if self.status == RoomStatus.IN_PROGRESS and self.alive_count == 0:
+                    self._end_match("ALL_RESOLVED")
+            self.schedule_task(delayed_end_match())
 
     def _end_match(self, reason: str):
         # Idempotency guard (GAME-001)
@@ -984,7 +1003,7 @@ class GameRoom:
                 return p.elimination_distance
             return round(max(0.0, START_Z - p.position[2]), 1)
 
-        # Rule 3: Among unfinished players, rank by greatest distance travelled (start Z=36.0 -> finish Z=-104.0).
+        # Rule 3: Among unfinished players, rank by greatest distance travelled (start Z=36.0 -> finish Z=-154.0).
         # Larger elimination_distance = closer to finish line = greater distance travelled.
         # Rule 4: Consistent tie-breaker for equal results (p.number, p.id).
         unfinished = sorted(

@@ -60,17 +60,17 @@ export const GAME_CONFIG = {
     },
   },
 
-  // Track Dimensions (Phase 2.3 - Doubled Arena: 140 meters playable distance)
+  // Track Dimensions (190 meters playable distance)
   START_Z: 36.0,
-  FINISH_LINE_Z: -104.0, // Crossing <= -104.0 wins the trial (36 - (-104) = 140.0m total track)
-  PLAYABLE_DISTANCE_METERS: 140.0,
+  FINISH_LINE_Z: -154.0, // Crossing <= -154.0 wins the trial (36 - (-154) = 190.0m total track)
+  PLAYABLE_DISTANCE_METERS: 190.0,
   ARENA_MIN_X: -17.2,
   ARENA_MAX_X: 17.2,
-  ARENA_MIN_Z: -116.5, // Before North wall at -119
+  ARENA_MIN_Z: -166.5, // Before North wall at -169
   ARENA_MAX_Z: 40.5, // Before South wall at +43
-  WALL_NORTH_Z: -119.0,
+  WALL_NORTH_Z: -169.0,
   WALL_SOUTH_Z: 43.0,
-  DOLL_Z: -114.0,
+  DOLL_Z: -164.0,
 
   // Player Physics
   WALK_SPEED: 5.2,

@@ -39,6 +39,8 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
   const currentPos = useRef(new THREE.Vector3(player.position[0], player.position[1], player.position[2]));
   const currentRot = useRef(player.rotation);
   const animTime = useRef(0);
+  const eliminationTimeRef = useRef<number | null>(null);
+  const eliminationPosRef = useRef<[number, number, number] | null>(null);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -77,16 +79,46 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       if (leftLegRef.current) leftLegRef.current.rotation.set(-0.15 + Math.sin(animTime.current * 2.0) * 0.05, 0, 0.05);
       if (rightLegRef.current) rightLegRef.current.rotation.set(-0.25 - Math.sin(animTime.current * 2.0) * 0.05, 0, -0.05);
     } else if (player.status === 'eliminated') {
-      // Rapid crumple collapse posture on sniper elimination
-      if (bodyRef.current) {
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.22, 18 * dt);
-        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.15, 18 * dt);
-        bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.35, 16 * dt);
+      if (eliminationTimeRef.current === null) {
+        eliminationTimeRef.current = performance.now();
+        eliminationPosRef.current = [player.position[0], 0.025, player.position[2]];
       }
-      if (leftArmRef.current) leftArmRef.current.rotation.x = 1.2;
-      if (rightArmRef.current) rightArmRef.current.rotation.x = 0.9;
-      if (leftLegRef.current) leftLegRef.current.rotation.x = -0.3;
-      if (rightLegRef.current) rightLegRef.current.rotation.x = 0.4;
+
+      const elapsed = (performance.now() - eliminationTimeRef.current) / 1000;
+
+      if (elapsed < 0.22) {
+        // Bullet in flight (0.0s to 0.22s) - frozen in motion
+        if (bodyRef.current) {
+          bodyRef.current.position.set(0, 0, 0);
+        }
+      } else if (elapsed < 0.45) {
+        // Bullet Impact Hit Reaction (0.22s to 0.45s) - violent recoil flinch
+        const recoilIntensity = Math.sin(((elapsed - 0.22) / 0.23) * Math.PI);
+        if (bodyRef.current) {
+          bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.08 * recoilIntensity, 24 * dt);
+          bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.42 * recoilIntensity, 24 * dt);
+        }
+        if (torsoRef.current) torsoRef.current.rotation.x = -0.35 * recoilIntensity;
+        if (headRef.current) headRef.current.rotation.x = -0.30 * recoilIntensity;
+        if (leftArmRef.current) leftArmRef.current.rotation.set(0.6 * recoilIntensity, 0.2, 0.4);
+        if (rightArmRef.current) rightArmRef.current.rotation.set(0.6 * recoilIntensity, -0.2, -0.4);
+      } else {
+        // Natural Collapse Crumple to Ground (0.45s to 1.40s)
+        const collapseProg = Math.min(1.0, (elapsed - 0.45) / 0.85);
+        const fallEase = collapseProg * collapseProg;
+
+        if (bodyRef.current) {
+          bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.16, 16 * dt);
+          bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.12, 16 * dt);
+          bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.32, 14 * dt);
+        }
+        if (torsoRef.current) torsoRef.current.rotation.set(0, 0, 0);
+        if (headRef.current) headRef.current.rotation.set(0.2, 0.1, 0);
+        if (leftArmRef.current) leftArmRef.current.rotation.set(1.1 * fallEase, 0, 0.2);
+        if (rightArmRef.current) rightArmRef.current.rotation.set(0.9 * fallEase, 0, -0.2);
+        if (leftLegRef.current) leftLegRef.current.rotation.set(-0.25 * fallEase, 0, 0.1);
+        if (rightLegRef.current) rightLegRef.current.rotation.set(0.35 * fallEase, 0, -0.1);
+      }
     } else if (player.status === 'finished') {
       // Victorious celebration in safe zone
       if (torsoRef.current) {
@@ -184,7 +216,25 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
     : {};
 
   return (
-    <group ref={rootRef} position={[player.position[0], player.position[1], player.position[2]]}>
+    <>
+      {/* Elimination Blood Pool on Sand pinned to ground at elimination coordinate */}
+      {(isEliminated || isGhost) && eliminationPosRef.current && (
+        <group position={eliminationPosRef.current}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[2.5, 2.5]} />
+            <meshStandardMaterial
+              map={bloodSplatterTexture}
+              transparent
+              opacity={0.94}
+              roughness={0.12}
+              metalness={0.08}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+      )}
+
+      <group ref={rootRef} position={[player.position[0], player.position[1], player.position[2]]}>
       {/* Overhead Floating Nametag (Billboards to Camera) */}
       <group position={[0, 2.15, 0]}>
         <Text
@@ -590,5 +640,6 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         </group>
       </group>
     </group>
+    </>
   );
 };

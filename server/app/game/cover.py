@@ -18,10 +18,10 @@ class VisibilityState(str, Enum):
     EXPOSED = "EXPOSED"
 
 
-# Doll Eye Position in World Space
-DOLL_EYE_POSITION = (0.0, 4.0, -114.0)
+# Doll Eye Position in World Space (190m arena)
+DOLL_EYE_POSITION = (0.0, 4.0, -164.0)
 DOLL_FACING_DIRECTION = (0.0, 0.0, 1.0)  # Downfield towards players (+Z) during Red Light surveillance
-DOLL_MAX_VIEW_DISTANCE = 220.0
+DOLL_MAX_VIEW_DISTANCE = 250.0
 DOLL_FOV_DEGREES = 150.0  # Wide peripheral surveillance covering entire arena width
 
 # Sunlight Direction Vector (based on LightingAndSky position [60, 45, 30] pointing to origin)

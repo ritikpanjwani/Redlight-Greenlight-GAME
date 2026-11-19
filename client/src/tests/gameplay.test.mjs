@@ -6,9 +6,9 @@ import { GAME_CONFIG, easeInOutCubic, getRandomRange } from '../game-logic/gameC
 test('1. Configuration values check (Fast Doll Turn, Watching Duration & Music Timing)', () => {
   assert.equal(GAME_CONFIG.MATCH_DURATION_SECONDS, 180, 'Match duration should be 180 seconds (3 minutes)');
   assert.equal(GAME_CONFIG.PRE_GAME_COUNTDOWN_SECONDS, 3, 'Pre-game countdown should be 3 seconds');
-  assert.equal(GAME_CONFIG.FINISH_LINE_Z, -104.0, 'Finish line should be at Z = -104.0 (140 meters playable track)');
+  assert.equal(GAME_CONFIG.FINISH_LINE_Z, -154.0, 'Finish line should be at Z = -154.0 (190 meters playable track)');
   assert.equal(GAME_CONFIG.START_Z, 36.0, 'Start line should be at Z = 36.0');
-  assert.equal(GAME_CONFIG.PLAYABLE_DISTANCE_METERS, 140.0, 'Playable distance should be 140.0 meters');
+  assert.equal(GAME_CONFIG.PLAYABLE_DISTANCE_METERS, 190.0, 'Playable distance should be 190.0 meters');
   assert.equal(GAME_CONFIG.DOLL_TURN_DURATION_SECONDS, 0.30, 'Doll head turn duration must be 0.30 seconds (300ms)');
   assert.equal(GAME_CONFIG.DOLL_TURN_AWAY_DURATION_SECONDS, 0.40, 'Doll turn away duration must be 0.40 seconds');
   assert.equal(GAME_CONFIG.DOLL_WATCHING_MIN_SECONDS, 2.5, 'Doll watching min duration must be 2.5 seconds');
@@ -459,28 +459,28 @@ test('19. Two-phrase musical structure: Line 1 locked at 1.0x, Line 2 randomly v
   assert.equal(soundManager.getCurrentPlaybackRate(), 1.0, 'Melody stop must restore 1.0x rate');
 });
 
-test('20. Extended 140m Arena geometry: finish line, distance-to-goal calculation and boundaries', () => {
+test('20. Extended 190m Arena geometry: finish line, distance-to-goal calculation and boundaries', () => {
   const startZ = GAME_CONFIG.START_Z; // 36.0
-  const finishZ = GAME_CONFIG.FINISH_LINE_Z; // -104.0
+  const finishZ = GAME_CONFIG.FINISH_LINE_Z; // -154.0
   const totalPlayable = startZ - finishZ;
 
-  assert.equal(totalPlayable, 140.0, 'Total playable distance must be 140.0 meters');
-  assert.equal(GAME_CONFIG.PLAYABLE_DISTANCE_METERS, 140.0);
+  assert.equal(totalPlayable, 190.0, 'Total playable distance must be 190.0 meters');
+  assert.equal(GAME_CONFIG.PLAYABLE_DISTANCE_METERS, 190.0);
 
-  // Distance to finish calculations along the 140m track
+  // Distance to finish calculations along the 190m track
   const calcDist = (z) => Math.max(0, z - finishZ);
 
-  assert.equal(calcDist(36.0), 140.0, 'At starting pod (Z=36), distance to goal is exactly 140.0m');
-  assert.equal(calcDist(6.0), 110.0, 'At Z=6 (30m marker), distance to goal is 110.0m');
-  assert.equal(calcDist(-34.0), 70.0, 'At midpoint Z=-34 (70m marker), distance to goal is 70.0m');
-  assert.equal(calcDist(-84.0), 20.0, 'At Z=-84 (120m marker), distance to goal is 20.0m');
-  assert.equal(calcDist(-104.0), 0.0, 'At finish line (Z=-104), distance to goal is 0.0m');
-  assert.equal(calcDist(-108.0), 0.0, 'Past finish line in safe zone, distance to goal clamps to 0.0m');
+  assert.equal(calcDist(36.0), 190.0, 'At starting pod (Z=36), distance to goal is exactly 190.0m');
+  assert.equal(calcDist(6.0), 160.0, 'At Z=6 (30m marker), distance to goal is 160.0m');
+  assert.equal(calcDist(-34.0), 120.0, 'At midpoint Z=-34 (70m marker), distance to goal is 120.0m');
+  assert.equal(calcDist(-84.0), 70.0, 'At Z=-84 (120m marker), distance to goal is 70.0m');
+  assert.equal(calcDist(-154.0), 0.0, 'At finish line (Z=-154), distance to goal is 0.0m');
+  assert.equal(calcDist(-158.0), 0.0, 'Past finish line in safe zone, distance to goal clamps to 0.0m');
 
   // Boundary checks: player cannot walk beyond walls
   assert.ok(GAME_CONFIG.ARENA_MIN_Z < GAME_CONFIG.FINISH_LINE_Z, 'Safe zone allows crossing beyond finish line');
-  assert.ok(GAME_CONFIG.ARENA_MIN_Z > GAME_CONFIG.WALL_NORTH_Z, 'Player is clamped before North wall (-119.0)');
-  assert.equal(GAME_CONFIG.DOLL_Z, -114.0, 'Doll is positioned in safe zone beyond finish line');
+  assert.ok(GAME_CONFIG.ARENA_MIN_Z > GAME_CONFIG.WALL_NORTH_Z, 'Player is clamped before North wall (-169.0)');
+  assert.equal(GAME_CONFIG.DOLL_Z, -164.0, 'Doll is positioned in safe zone beyond finish line');
 });
 
 test('21. Green Light duration calibrated for single singing cycle [3.43s to 5.23s]', () => {

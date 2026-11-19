@@ -24,7 +24,7 @@ const PODIUM_SLOTS: PodiumSlotConfig[] = [
   {
     rank: 4,
     x: -4.3,
-    z: -107.5,
+    z: -157.5,
     height: 0.7,
     radius: 0.65,
     color: '#334155',
@@ -37,7 +37,7 @@ const PODIUM_SLOTS: PodiumSlotConfig[] = [
   {
     rank: 2,
     x: -2.15,
-    z: -108.0,
+    z: -158.0,
     height: 1.4,
     radius: 0.72,
     color: '#e2e8f0',
@@ -50,7 +50,7 @@ const PODIUM_SLOTS: PodiumSlotConfig[] = [
   {
     rank: 1,
     x: 0.0,
-    z: -108.3,
+    z: -158.3,
     height: 2.1,
     radius: 0.88,
     color: '#f59e0b',
@@ -63,7 +63,7 @@ const PODIUM_SLOTS: PodiumSlotConfig[] = [
   {
     rank: 3,
     x: 2.15,
-    z: -108.0,
+    z: -158.0,
     height: 1.0,
     radius: 0.72,
     color: '#b45309',
@@ -76,7 +76,7 @@ const PODIUM_SLOTS: PodiumSlotConfig[] = [
   {
     rank: 5,
     x: 4.3,
-    z: -107.5,
+    z: -157.5,
     height: 0.55,
     radius: 0.65,
     color: '#334155',
@@ -406,7 +406,7 @@ export const WinnersPodium: React.FC = () => {
       data.push({
         x: (Math.random() - 0.5) * 12,
         y: Math.random() * 8 + 3,
-        z: -108 + (Math.random() - 0.5) * 5,
+        z: -158 + (Math.random() - 0.5) * 5,
         speedY: Math.random() * 1.5 + 0.8,
         rotSpeedX: Math.random() * 3 + 1,
         rotSpeedY: Math.random() * 4 + 1,
@@ -437,7 +437,7 @@ export const WinnersPodium: React.FC = () => {
       number: playerNumber || 456,
       status: gamePhase === 'PLAYER_WON' ? 'finished' : 'eliminated',
       finish_time: gamePhase === 'PLAYER_WON' ? 84.5 : undefined,
-      distance_traveled: 140.0,
+      distance_traveled: 190.0,
       elimination_reason: gamePhase === 'TIME_UP' ? 'Time expired' : undefined,
     };
 
@@ -476,13 +476,13 @@ export const WinnersPodium: React.FC = () => {
   return (
     <group position={[0, 0, 0]}>
       {/* 1. Ceremonial Grand Stage Floor (Length 14m, Depth 7m) */}
-      <mesh position={[0, 0.12, -108]} receiveShadow castShadow>
+      <mesh position={[0, 0.12, -158]} receiveShadow castShadow>
         <boxGeometry args={[14.0, 0.24, 7.0]} />
         <meshStandardMaterial color="#0f172a" roughness={0.4} metalness={0.7} />
       </mesh>
 
       {/* Neon Edge Trim on Stage Floor (Squid Game Pink Glowing Line) */}
-      <mesh position={[0, 0.25, -104.5]}>
+      <mesh position={[0, 0.25, -154.5]}>
         <boxGeometry args={[14.1, 0.04, 0.08]} />
         <meshStandardMaterial
           color="#ff2079"
@@ -491,7 +491,7 @@ export const WinnersPodium: React.FC = () => {
           roughness={0.2}
         />
       </mesh>
-      <mesh position={[-7.0, 0.25, -108]}>
+      <mesh position={[-7.0, 0.25, -158]}>
         <boxGeometry args={[0.08, 0.04, 7.0]} />
         <meshStandardMaterial
           color="#ff2079"
@@ -500,7 +500,7 @@ export const WinnersPodium: React.FC = () => {
           roughness={0.2}
         />
       </mesh>
-      <mesh position={[7.0, 0.25, -108]}>
+      <mesh position={[7.0, 0.25, -158]}>
         <boxGeometry args={[0.08, 0.04, 7.0]} />
         <meshStandardMaterial
           color="#ff2079"
@@ -511,8 +511,8 @@ export const WinnersPodium: React.FC = () => {
       </mesh>
 
       {/* Sentry Pink Guards Flanking the Winners' Stage */}
-      <PinkGuard position={[-6.2, 0.24, -107]} rotation={[0, 0.35, 0]} symbol="triangle" hasRifle={true} />
-      <PinkGuard position={[6.2, 0.24, -107]} rotation={[0, -0.35, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[-6.2, 0.24, -157]} rotation={[0, 0.35, 0]} symbol="triangle" hasRifle={true} />
+      <PinkGuard position={[6.2, 0.24, -157]} rotation={[0, -0.35, 0]} symbol="triangle" hasRifle={true} />
 
       {/* 2. Top 5 Ranked Podium Pedestals */}
       {PODIUM_SLOTS.map((slot, idx) => {

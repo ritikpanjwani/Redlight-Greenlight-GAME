@@ -39,7 +39,7 @@ def test_02_directly_visible_player_in_open_track():
         (0.0, 0.0, -34.0),   # Former midfield cluster 3
         (-6.0, 0.0, -64.0),  # Former playground cluster 4
         (5.5, 0.0, -91.0),   # Former defensive wall cluster 5
-        (0.0, 0.0, -104.0),  # Finish line
+        (0.0, 0.0, -154.0),  # Finish line
     ]
     for pos in checkpoints:
         vis = evaluate_player_visibility(pos, other_alive_players=[], doll_facing_players=True)

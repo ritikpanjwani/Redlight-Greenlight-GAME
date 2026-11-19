@@ -85,11 +85,13 @@ export const Player: React.FC = () => {
   const dustTimerRef = useRef(0);
   const dustNextIdxRef = useRef(0);
   const eliminationPos = useRef<[number, number, number] | null>(null);
+  const eliminationTimeRef = useRef<number | null>(null);
 
   // Sync internal ref when store player position resets (e.g. restart)
   useEffect(() => {
     if (gamePhase === 'COUNTDOWN' || gamePhase === 'WAITING') {
       eliminationPos.current = null;
+      eliminationTimeRef.current = null;
       position.current.set(storePlayerPosition[0], storePlayerPosition[1], storePlayerPosition[2]);
       velocityY.current = 0;
       isGrounded.current = true;
@@ -379,7 +381,7 @@ export const Player: React.FC = () => {
 
     // Victory Area Confinement (GAME-003)
     if (gamePhase === 'PLAYER_WON' || (gameMode === 'multiplayer' && useGameStore.getState().hasFinished)) {
-      position.current.z = THREE.MathUtils.clamp(position.current.z, -114.0, -105.0);
+      position.current.z = THREE.MathUtils.clamp(position.current.z, GAME_CONFIG.DOLL_Z, GAME_CONFIG.FINISH_LINE_Z - 1.0);
       currentSpeed.current = THREE.MathUtils.lerp(currentSpeed.current, 0, 10 * dt);
     }
 
@@ -548,17 +550,53 @@ export const Player: React.FC = () => {
     }
 
     // 10. Procedural Animations based on Game State
-    if (gamePhase === 'PLAYER_ELIMINATED') {
-      // Rapid sniper elimination crumple collapse to the floor
-      if (bodyRef.current) {
-        bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.22, 18 * dt);
-        bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.15, 18 * dt);
-        bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.35, 16 * dt);
+    if (gamePhase === 'PLAYER_ELIMINATED' && !isGhost) {
+      if (eliminationTimeRef.current === null) {
+        eliminationTimeRef.current = performance.now();
+        if (!eliminationPos.current) {
+          eliminationPos.current = [position.current.x, 0.025, position.current.z];
+        }
       }
-      if (leftArmRef.current) leftArmRef.current.rotation.x = 1.2;
-      if (rightArmRef.current) rightArmRef.current.rotation.x = 0.9;
-      if (leftLegRef.current) leftLegRef.current.rotation.x = -0.3;
-      if (rightLegRef.current) rightLegRef.current.rotation.x = 0.4;
+
+      const elapsed = (performance.now() - eliminationTimeRef.current) / 1000;
+
+      if (elapsed < 0.22) {
+        // Phase A: Bullet in flight (0.0s to 0.22s) - frozen in motion
+        if (bodyRef.current) {
+          bodyRef.current.position.set(0, 0, 0);
+        }
+      } else if (elapsed < 0.45) {
+        // Phase B: Bullet Impact Hit Reaction (0.22s to 0.45s) - violent backward recoil
+        const recoilIntensity = Math.sin(((elapsed - 0.22) / 0.23) * Math.PI);
+        if (bodyRef.current) {
+          bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.08 * recoilIntensity, 24 * dt);
+          bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -0.42 * recoilIntensity, 24 * dt);
+        }
+        if (torsoRef.current) {
+          torsoRef.current.rotation.x = -0.35 * recoilIntensity;
+        }
+        if (headRef.current) {
+          headRef.current.rotation.x = -0.30 * recoilIntensity;
+        }
+        if (leftArmRef.current) leftArmRef.current.rotation.set(0.6 * recoilIntensity, 0.2, 0.4);
+        if (rightArmRef.current) rightArmRef.current.rotation.set(0.6 * recoilIntensity, -0.2, -0.4);
+      } else {
+        // Phase C: Natural Collapse Crumple to Ground (0.45s to 1.40s)
+        const collapseProg = Math.min(1.0, (elapsed - 0.45) / 0.85);
+        const fallEase = collapseProg * collapseProg;
+
+        if (bodyRef.current) {
+          bodyRef.current.position.y = THREE.MathUtils.lerp(bodyRef.current.position.y, 0.16, 16 * dt);
+          bodyRef.current.rotation.x = THREE.MathUtils.lerp(bodyRef.current.rotation.x, -Math.PI / 2 + 0.12, 16 * dt);
+          bodyRef.current.rotation.z = THREE.MathUtils.lerp(bodyRef.current.rotation.z, 0.32, 14 * dt);
+        }
+        if (torsoRef.current) torsoRef.current.rotation.set(0, 0, 0);
+        if (headRef.current) headRef.current.rotation.set(0.2, 0.1, 0);
+        if (leftArmRef.current) leftArmRef.current.rotation.set(1.1 * fallEase, 0, 0.2);
+        if (rightArmRef.current) rightArmRef.current.rotation.set(0.9 * fallEase, 0, -0.2);
+        if (leftLegRef.current) leftLegRef.current.rotation.set(-0.25 * fallEase, 0, 0.1);
+        if (rightLegRef.current) rightLegRef.current.rotation.set(0.35 * fallEase, 0, -0.1);
+      }
     } else if (gamePhase === 'PLAYER_WON') {
       // Victorious celebration posture
       if (torsoRef.current) {

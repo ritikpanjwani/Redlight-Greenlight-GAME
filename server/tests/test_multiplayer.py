@@ -225,13 +225,13 @@ def test_anti_cheat_speed_limit_and_finish_line():
         assert p1.position[2] > -50.0  # Must be clamped, NOT at -90.0!
 
         # 2. Legitimate finish line crossing
-        p1.position = [0.0, 0.0, -103.5]
+        p1.position = [0.0, 0.0, -153.5]
         p1.last_update_server_time = time.time()
         time.sleep(0.1)
         ws1.send_json({
             "type": WebSocketAction.PLAYER_UPDATE,
             "payload": {
-                "position": [0.0, 0.0, -104.5],  # Just crossed -104.0m
+                "position": [0.0, 0.0, -154.5],  # Just crossed -154.0m
                 "rotation": 3.14,
                 "speed": 5.0,
                 "is_moving": True,

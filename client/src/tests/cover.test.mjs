@@ -25,7 +25,7 @@ test('2. Unobstructed physical movement: zero collisions across entire running t
     [0.0, -34.0],  // Former midfield cluster 3
     [-6.0, -64.0], // Former playground cluster 4
     [5.5, -91.0],  // Former defensive wall cluster 5
-    [0.0, -104.0], // Finish line
+    [0.0, -154.0], // Finish line
   ];
 
   for (const [x, z] of checkpoints) {

@@ -144,6 +144,7 @@ class PlayerEliminatedPayload(BaseModel):
     alive_count: int
     eliminated_count: int
     elimination_position: Optional[List[float]] = None
+    shot_origin: Optional[List[float]] = None
 
 
 class GhostModeActivatedPayload(BaseModel):

@@ -46,9 +46,9 @@ export interface VisibilityResult {
   shadowExposedReason?: string;
 }
 
-// Doll Eye Position in World Space
-export const DOLL_EYE_POSITION: [number, number, number] = [0.0, 4.0, -114.0];
-export const DOLL_MAX_VIEW_DISTANCE = 220.0;
+// Doll Eye Position in World Space (190m arena)
+export const DOLL_EYE_POSITION: [number, number, number] = [0.0, 4.0, -164.0];
+export const DOLL_MAX_VIEW_DISTANCE = 250.0;
 export const DOLL_FOV_DEGREES = 150.0;
 
 // Sunlight Projection ratios matching LightingAndSky position [60, 45, 30]

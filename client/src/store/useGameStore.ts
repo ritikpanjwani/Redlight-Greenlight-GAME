@@ -16,6 +16,7 @@ import type {
 import { soundManager } from '../game-logic/audioManager.ts';
 import { getStoredGuestName, saveStoredGuestName } from '../utils/nameValidator.ts';
 import type { VisibilityState } from '../game-logic/coverSystem.ts';
+import { GAME_CONFIG } from '../game-logic/gameConfig.ts';
 
 export interface ActiveInteractionState {
   id: string;
@@ -232,7 +233,7 @@ export const useGameStore = create<GameState>((set) => ({
       peakSpeed: Math.max(state.peakSpeed, speed),
     })),
   peakSpeed: 0,
-  distanceToFinish: 68,
+  distanceToFinish: 190.0,
   setDistanceToFinish: (distanceToFinish) => set({ distanceToFinish }),
   hasFinished: false,
   setHasFinished: (hasFinished) => set({ hasFinished }),
@@ -355,11 +356,11 @@ export const useGameStore = create<GameState>((set) => ({
   recentSniperShots: [],
   triggerSniperShot: (targetPos, originPos) =>
     set((state) => {
-      // Elevated sniper positions on watchtowers / perimeter perches
+      // Default sniper firing origin: Surveillance doll sensor / chest
       const defaultOrigin: [number, number, number] = [
-        targetPos[0] >= 0 ? 12.0 : -12.0,
-        8.5,
-        -114.0,
+        0.0,
+        4.2,
+        GAME_CONFIG.DOLL_Z + 0.8,
       ];
       const origin = originPos || defaultOrigin;
       const newShot: SniperShotEffect = {
@@ -368,8 +369,8 @@ export const useGameStore = create<GameState>((set) => ({
         target: targetPos,
         timestamp: performance.now(),
       };
-      // Keep up to 6 recent active shots
-      const updated = [...state.recentSniperShots.slice(-5), newShot];
+      // Keep up to 8 recent active shots
+      const updated = [...state.recentSniperShots.slice(-7), newShot];
       return { recentSniperShots: updated };
     }),
   clearSniperShots: () => set({ recentSniperShots: [] }),

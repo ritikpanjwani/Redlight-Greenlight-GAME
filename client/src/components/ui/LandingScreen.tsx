@@ -290,7 +290,7 @@ export const LandingScreen: React.FC = () => {
             </div>
             <h4 className="text-sm font-bold text-neutral-200">Finish Line Goal</h4>
             <p className="text-xs text-neutral-400 mt-1">
-              Sprint 140 meters across the extended arena to cross the safe zone line before time expires.
+              Sprint 190 meters across the extended arena to cross the safe zone line before time expires.
             </p>
           </div>
 

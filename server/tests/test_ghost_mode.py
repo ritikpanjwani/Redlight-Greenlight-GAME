@@ -34,9 +34,13 @@ def test_ghost_mode_activation_on_elimination():
         await room._eliminate_player(player, "Movement detected during surveillance")
 
         assert player.status == PlayerStatus.ELIMINATED
-        assert player.is_ghost is True
+        assert player.is_ghost is False
         assert player.elimination_position == [0.0, 0.0, 20.0]
         assert player.elimination_distance == round(START_Z - 20.0, 1)
+
+        # Allow collapse delay (1.4s) to complete and trigger ghost mode
+        await asyncio.sleep(1.5)
+        assert player.is_ghost is True
         assert player.position[1] == 2.5
 
         # Snapshot should report status as GHOST
@@ -163,7 +167,7 @@ def test_ghost_crossing_finish_line_no_finish():
         player.position = [0.0, 5.0, 0.0]
 
         now = time.time()
-        # Ghost flies past finish line (Z <= -104.0)
+        # Ghost flies past finish line (Z <= -154.0)
         payload = PlayerTransformPayload(
             position=(0.0, 4.0, FINISH_LINE_Z - 5.0),
             rotation=math.pi,
@@ -197,14 +201,14 @@ def test_ghost_frozen_distance_preserved_on_match_end():
     p1.status = PlayerStatus.FINISHED
     p1.finish_rank = 1
     p1.finish_time = 45.2
-    p1.position = [0.0, 0.0, -105.0]
+    p1.position = [0.0, 0.0, -155.0]
 
-    # P2 eliminated at Z = 20.0 (distance = 16.0m), then flew to Z = -110.0 as ghost
+    # P2 eliminated at Z = 20.0 (distance = 16.0m), then flew to Z = -160.0 as ghost
     p2.status = PlayerStatus.ELIMINATED
     p2.is_ghost = True
     p2.elimination_position = [0.0, 0.0, 20.0]
     p2.elimination_distance = 16.0
-    p2.position = [0.0, 8.0, -110.0]  # ghost flight position!
+    p2.position = [0.0, 8.0, -160.0]  # ghost flight position!
 
     # P3 eliminated at Z = 10.0 (distance = 26.0m), stayed at Z = 10.0
     p3.status = PlayerStatus.ELIMINATED

@@ -18,22 +18,22 @@ const ARENA_INTERIOR = {
   maxX: 17.6,
   minY: 0.35, // Prevent camera from dipping under the sand ground
   maxY: 13.5,
-  minZ: -117.5,
+  minZ: -167.5,
   maxZ: 41.5,
 };
 
 // Cottages bounding boxes
 const OBSTACLE_BOXES: AABB[] = [
   // Left Cottage
-  { minX: -15.3, maxX: -7.7, minY: 0, maxY: 6.5, minZ: -116.2, maxZ: -109.8 },
+  { minX: -15.3, maxX: -7.7, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
   // Right Cottage
-  { minX: 7.7, maxX: 15.3, minY: 0, maxY: 6.5, minZ: -116.2, maxZ: -109.8 },
+  { minX: 7.7, maxX: 15.3, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
 ];
 
-// Giant tree trunk cylinder (X: 0.6, Z: -107.6, radius: 2.8)
+// Giant tree trunk cylinder (X: 0.6, Z: -166.6, radius: 2.8)
 const TREE_CYLINDER = {
   x: 0.6,
-  z: -107.6,
+  z: -166.6,
   radius: 2.8,
   maxY: 14.0,
 };
@@ -321,7 +321,7 @@ export const ThirdPersonCamera: React.FC = () => {
 
     // 0. Cinematic Winners' Stage Camera on Match Completion
     if (gamePhase === 'MATCH_OVER' || gamePhase === 'TIME_UP' || gamePhase === 'PLAYER_WON') {
-      const podiumTarget = new THREE.Vector3(0, 1.9, -108.2);
+      const podiumTarget = new THREE.Vector3(0, 1.9, -158.2);
       const time = performance.now() * 0.0006;
       // Gentle cinematic sweeping arc, responding smoothly to user yaw interaction
       const sweepAngle = Math.sin(time) * 0.18 + currentYaw.current;

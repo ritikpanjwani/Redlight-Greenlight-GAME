@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 // Constants matching GAME_CONFIG
 const ARENA_MIN_X = -17.5;
 const ARENA_MAX_X = 17.5;
-const ARENA_MIN_Z = -116.5;
+const ARENA_MIN_Z = -166.5;
 const ARENA_MAX_Z = 41.5;
 const GHOST_MIN_Y = 0.5;
 const GHOST_MAX_Y = 20.0;
 const START_Z = 36.0;
-const FINISH_LINE_Z = -104.0;
+const FINISH_LINE_Z = -154.0;
 
 test('1. Ghost flight position and boundary constraints', () => {
   // Test altitude clamp
@@ -28,7 +28,7 @@ test('1. Ghost flight position and boundary constraints', () => {
 
   assert.equal(clampZ(0.0), 0.0);
   assert.equal(clampZ(100.0), 41.5);
-  assert.equal(clampZ(-200.0), -116.5);
+  assert.equal(clampZ(-200.0), -166.5);
 });
 
 test('2. Ghost 3D flight velocity and boost speed', () => {
@@ -74,7 +74,7 @@ test('3. Ghost capsule separation exclusion: living players ignore ghosts', () =
 });
 
 test('4. Ghost crossing finish line does not trigger victory', () => {
-  const ghostZ = FINISH_LINE_Z - 10.0; // -114.0
+  const ghostZ = FINISH_LINE_Z - 10.0; // -164.0
   const isGhost = true;
 
   let wonMatch = false;

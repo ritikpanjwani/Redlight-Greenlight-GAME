@@ -430,19 +430,22 @@ export class MultiplayerService {
               ? store.playerPosition
               : (store.remotePlayers[payload.player_id]?.position || [0, 0, 0]));
 
-        store.triggerSniperShot(targetPos);
+        const shotOrigin: [number, number, number] = payload.shot_origin
+          ? [payload.shot_origin[0], payload.shot_origin[1], payload.shot_origin[2]]
+          : [0.0, 4.2, GAME_CONFIG.DOLL_Z + 0.8];
+
+        store.triggerSniperShot(targetPos, shotOrigin);
         soundManager.playEliminationSound();
 
         if (payload.player_id === store.myPlayerId) {
-          // Local player eliminated by server authority -> enter ghost spectator mode
+          // Local player eliminated: set phase and reason, stop chant, but do NOT set isGhost yet!
+          // Ghost mode activates when GHOST_MODE_ACTIVATED is received from server after collapse
           store.setGamePhase('PLAYER_ELIMINATED');
           store.setEliminationReason(payload.reason);
-          store.setIsSpectating(true);
-          store.setIsGhost(true);
-          store.setGhostNotification('ELIMINATED — GHOST MODE ACTIVATED');
+          store.setSpeed(0);
           soundManager.stopGreenLightMelody();
         } else {
-          // Remote player eliminated
+          // Remote player eliminated: set status to 'eliminated' so collapse animation plays
           store.setRemotePlayers((prev) => {
             if (!prev[payload.player_id]) return prev;
             return {

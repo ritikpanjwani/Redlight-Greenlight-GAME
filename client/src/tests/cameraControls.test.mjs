@@ -7,18 +7,18 @@ const ARENA_INTERIOR = {
   maxX: 17.6,
   minY: 0.35,
   maxY: 13.5,
-  minZ: -117.5,
+  minZ: -167.5,
   maxZ: 41.5,
 };
 
 const OBSTACLE_BOXES = [
-  { minX: -15.3, maxX: -7.7, minY: 0, maxY: 6.5, minZ: -116.2, maxZ: -109.8 },
-  { minX: 7.7, maxX: 15.3, minY: 0, maxY: 6.5, minZ: -116.2, maxZ: -109.8 },
+  { minX: -15.3, maxX: -7.7, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
+  { minX: 7.7, maxX: 15.3, minY: 0, maxY: 6.5, minZ: -166.2, maxZ: -159.8 },
 ];
 
 const TREE_CYLINDER = {
   x: 0.6,
-  z: -107.6,
+  z: -166.6,
   radius: 2.8,
   maxY: 14.0,
 };
@@ -182,6 +182,7 @@ test('6. Open running track is completely unobstructed for camera at preferred d
     { x: 0, y: 1.35, z: -30 },
     { x: 0, y: 1.35, z: -60 },
     { x: 0, y: 1.35, z: -85 },
+    { x: 0, y: 1.35, z: -140 },
   ];
 
   // Looking forward (-Z), camera is at +Z

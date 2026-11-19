@@ -8,11 +8,19 @@ interface ActiveShotProps {
   shot: SniperShotEffect;
 }
 
+const TRAVEL_DURATION = 0.22; // 220ms bullet flight time from doll to target
+
 const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
-  const meshRef = useRef<THREE.Mesh>(null);
-  const flashRef = useRef<THREE.Mesh>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
-  const sparksRef = useRef<THREE.Points>(null);
+  const muzzleFlashRef = useRef<THREE.Mesh>(null);
+  const muzzleLightRef = useRef<THREE.PointLight>(null);
+
+  const tracerMeshRef = useRef<THREE.Mesh>(null);
+  const bulletHeadRef = useRef<THREE.Mesh>(null);
+  const bulletLightRef = useRef<THREE.PointLight>(null);
+
+  const impactSparksRef = useRef<THREE.Points>(null);
+  const impactLightRef = useRef<THREE.PointLight>(null);
+  const impactRingRef = useRef<THREE.Mesh>(null);
 
   const originVec = useMemo(() => new THREE.Vector3(...shot.origin), [shot.origin]);
   const targetVec = useMemo(
@@ -20,36 +28,26 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
     [shot.target]
   );
 
-  const { position, quaternion, length } = useMemo(() => {
-    const dir = new THREE.Vector3().subVectors(targetVec, originVec);
-    const dist = dir.length();
-    const mid = new THREE.Vector3().addVectors(originVec, targetVec).multiplyScalar(0.5);
+  const shotDir = useMemo(
+    () => targetVec.clone().sub(originVec).normalize(),
+    [originVec, targetVec]
+  );
+  const totalDistance = useMemo(() => originVec.distanceTo(targetVec), [originVec, targetVec]);
 
-    const orientation = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    orientation.setFromUnitVectors(up, dir.clone().normalize());
-
-    return {
-      position: mid,
-      quaternion: orientation,
-      length: dist,
-    };
-  }, [originVec, targetVec]);
-
-  // Pre-generate spark particle offsets
+  // Pre-generate spark particle offsets for impact burst
   const sparkParticles = useMemo(() => {
-    const count = 16;
+    const count = 24;
     const positions = new Float32Array(count * 3);
     const velocities = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = shot.target[0];
+      positions[i * 3] = targetVec.x;
       positions[i * 3 + 1] = targetVec.y;
-      positions[i * 3 + 2] = shot.target[2];
+      positions[i * 3 + 2] = targetVec.z;
 
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.random() * Math.PI * 0.5;
-      const speed = 2.5 + Math.random() * 4.0;
+      const phi = Math.random() * Math.PI * 0.6;
+      const speed = 3.0 + Math.random() * 5.5;
 
       velocities[i * 3] = Math.cos(theta) * Math.sin(phi) * speed;
       velocities[i * 3 + 1] = Math.cos(phi) * speed;
@@ -57,89 +55,148 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
     }
 
     return { positions, velocities, count };
-  }, [shot.target, targetVec.y]);
+  }, [targetVec]);
+
+  // Helper orientation quaternion for tracer cylinder aligned along shot direction
+  const tracerQuat = useMemo(() => {
+    const orientation = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    orientation.setFromUnitVectors(up, shotDir);
+    return orientation;
+  }, [shotDir]);
 
   useFrame(() => {
     const elapsed = (performance.now() - shot.timestamp) / 1000;
 
-    // 1. Muzzle Flash (0.12s duration)
-    if (flashRef.current) {
+    // 1. Muzzle Flash at the Doll (0.0 to 0.12s)
+    if (muzzleFlashRef.current) {
       if (elapsed < 0.12) {
-        const flashScale = 1.0 + Math.sin(elapsed / 0.12 * Math.PI) * 1.5;
-        flashRef.current.scale.setScalar(flashScale);
-        (flashRef.current.material as THREE.MeshBasicMaterial).opacity = 1.0 - elapsed / 0.12;
+        const flashScale = 1.0 + Math.sin((elapsed / 0.12) * Math.PI) * 1.8;
+        muzzleFlashRef.current.scale.setScalar(flashScale);
+        (muzzleFlashRef.current.material as THREE.MeshBasicMaterial).opacity = 1.0 - elapsed / 0.12;
       } else {
-        flashRef.current.visible = false;
+        muzzleFlashRef.current.visible = false;
       }
     }
-
-    if (lightRef.current) {
-      lightRef.current.intensity = Math.max(0, 8.0 * (1.0 - elapsed / 0.15));
+    if (muzzleLightRef.current) {
+      muzzleLightRef.current.intensity = Math.max(0, 9.0 * (1.0 - elapsed / 0.14));
     }
 
-    // 2. High-Velocity Sniper Tracer Beam (0.35s duration)
-    if (meshRef.current) {
-      if (elapsed < 0.35) {
-        const tracerFade = Math.max(0, 1.0 - elapsed / 0.35);
-        const mat = meshRef.current.material as THREE.MeshStandardMaterial;
-        mat.opacity = tracerFade * 0.95;
-        mat.emissiveIntensity = tracerFade * 5.0;
-      } else {
-        meshRef.current.visible = false;
+    // 2. Visible Flying Bullet & High-Velocity Tracer (0.0 to TRAVEL_DURATION)
+    if (elapsed < TRAVEL_DURATION) {
+      const progress = Math.min(1.0, elapsed / TRAVEL_DURATION);
+      const headPos = originVec.clone().lerp(targetVec, progress);
+
+      // Trailing length grows as bullet moves, max 12m long
+      const trailLength = Math.max(1.0, Math.min(12.0, totalDistance * progress));
+      const tailPos = headPos.clone().sub(shotDir.clone().multiplyScalar(trailLength));
+      const midPos = headPos.clone().add(tailPos).multiplyScalar(0.5);
+
+      // Position and stretch tracer cylinder
+      if (tracerMeshRef.current) {
+        tracerMeshRef.current.visible = true;
+        tracerMeshRef.current.position.copy(midPos);
+        tracerMeshRef.current.quaternion.copy(tracerQuat);
+        tracerMeshRef.current.scale.set(1.0, trailLength, 1.0);
       }
-    }
 
-    // 3. Impact Spark Burst (0.45s duration)
-    if (sparksRef.current) {
-      if (elapsed < 0.45) {
-        const posAttr = sparksRef.current.geometry.attributes.position as THREE.BufferAttribute;
-        for (let i = 0; i < sparkParticles.count; i++) {
-          const vx = sparkParticles.velocities[i * 3];
-          const vy = sparkParticles.velocities[i * 3 + 1] - 9.8 * elapsed; // Gravity
-          const vz = sparkParticles.velocities[i * 3 + 2];
+      // Position glowing bullet projectile head
+      if (bulletHeadRef.current) {
+        bulletHeadRef.current.visible = true;
+        bulletHeadRef.current.position.copy(headPos);
+      }
 
-          posAttr.setXYZ(
-            i,
-            shot.target[0] + vx * elapsed,
-            Math.max(0.05, targetVec.y + vy * elapsed),
-            shot.target[2] + vz * elapsed
-          );
+      // Dynamic light tracking flying bullet downfield
+      if (bulletLightRef.current) {
+        bulletLightRef.current.visible = true;
+        bulletLightRef.current.position.copy(headPos);
+        bulletLightRef.current.intensity = 6.0;
+      }
+
+      // Hide impact components during bullet flight
+      if (impactLightRef.current) impactLightRef.current.visible = false;
+      if (impactSparksRef.current) impactSparksRef.current.visible = false;
+      if (impactRingRef.current) impactRingRef.current.visible = false;
+    } else {
+      // Bullet has arrived at target! Hide travelling projectile
+      if (tracerMeshRef.current) tracerMeshRef.current.visible = false;
+      if (bulletHeadRef.current) bulletHeadRef.current.visible = false;
+      if (bulletLightRef.current) bulletLightRef.current.visible = false;
+
+      const impactElapsed = elapsed - TRAVEL_DURATION;
+
+      // 3. Impact Flash Light at Target (0.22s to 0.45s)
+      if (impactLightRef.current) {
+        if (impactElapsed < 0.25) {
+          impactLightRef.current.visible = true;
+          impactLightRef.current.intensity = Math.max(0, 10.0 * (1.0 - impactElapsed / 0.25));
+        } else {
+          impactLightRef.current.visible = false;
         }
-        posAttr.needsUpdate = true;
-        (sparksRef.current.material as THREE.PointsMaterial).opacity = 1.0 - elapsed / 0.45;
-      } else {
-        sparksRef.current.visible = false;
+      }
+
+      // 4. Impact Sparks Explosive Burst (0.22s to 0.65s)
+      if (impactSparksRef.current) {
+        if (impactElapsed < 0.45) {
+          impactSparksRef.current.visible = true;
+          const posAttr = impactSparksRef.current.geometry.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < sparkParticles.count; i++) {
+            const vx = sparkParticles.velocities[i * 3];
+            const vy = sparkParticles.velocities[i * 3 + 1] - 9.8 * impactElapsed;
+            const vz = sparkParticles.velocities[i * 3 + 2];
+
+            posAttr.setXYZ(
+              i,
+              targetVec.x + vx * impactElapsed,
+              Math.max(0.04, targetVec.y + vy * impactElapsed),
+              targetVec.z + vz * impactElapsed
+            );
+          }
+          posAttr.needsUpdate = true;
+          (impactSparksRef.current.material as THREE.PointsMaterial).opacity = 1.0 - impactElapsed / 0.45;
+        } else {
+          impactSparksRef.current.visible = false;
+        }
+      }
+
+      // 5. Expanding Crimson Ground Impact Shockwave (0.22s to 0.70s)
+      if (impactRingRef.current) {
+        if (impactElapsed < 0.48) {
+          impactRingRef.current.visible = true;
+          const ringProgress = impactElapsed / 0.48;
+          const scale = 0.5 + ringProgress * 1.8;
+          impactRingRef.current.scale.set(scale, scale, 1.0);
+          (impactRingRef.current.material as THREE.MeshBasicMaterial).opacity = (1.0 - ringProgress) * 0.75;
+        } else {
+          impactRingRef.current.visible = false;
+        }
       }
     }
   });
 
   return (
     <group>
-      {/* 1. Muzzle Flash at Sniper Perch */}
-      <mesh ref={flashRef} position={shot.origin}>
-        <sphereGeometry args={[0.6, 12, 12]} />
+      {/* 1. Muzzle Flash at Doll Sensor Perch */}
+      <mesh ref={muzzleFlashRef} position={shot.origin}>
+        <sphereGeometry args={[0.55, 12, 12]} />
         <meshBasicMaterial color="#fef08a" transparent opacity={0.9} />
       </mesh>
       <pointLight
-        ref={lightRef}
+        ref={muzzleLightRef}
         position={shot.origin}
         color="#f59e0b"
         distance={25}
         decay={2}
-        intensity={8}
+        intensity={9}
       />
 
-      {/* 2. Sniper Laser Bullet Tracer Cylinder */}
-      <mesh
-        ref={meshRef}
-        position={position}
-        quaternion={quaternion}
-      >
-        <cylinderGeometry args={[0.045, 0.045, length, 8]} />
+      {/* 2. Travelling Supersonic Tracer Cylinder */}
+      <mesh ref={tracerMeshRef} visible={false}>
+        <cylinderGeometry args={[0.045, 0.045, 1.0, 8]} />
         <meshStandardMaterial
-          color="#ef4444"
-          emissive="#f87171"
-          emissiveIntensity={4.5}
+          color="#ff2222"
+          emissive="#ef4444"
+          emissiveIntensity={5.5}
           roughness={0.1}
           metalness={0.9}
           transparent
@@ -147,8 +204,35 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
         />
       </mesh>
 
-      {/* 3. Impact Sparks at Eliminated Player Position */}
-      <points ref={sparksRef}>
+      {/* 3. Glowing Bullet Projectile Head */}
+      <mesh ref={bulletHeadRef} visible={false}>
+        <sphereGeometry args={[0.08, 10, 10]} />
+        <meshBasicMaterial color="#fffbeb" />
+      </mesh>
+
+      {/* 4. Dynamic Point Light Moving with Bullet */}
+      <pointLight
+        ref={bulletLightRef}
+        visible={false}
+        color="#fb923c"
+        distance={18}
+        decay={2}
+        intensity={6}
+      />
+
+      {/* 5. Impact Flash Light at Target */}
+      <pointLight
+        ref={impactLightRef}
+        position={[targetVec.x, targetVec.y, targetVec.z]}
+        color="#ef4444"
+        distance={20}
+        decay={2}
+        intensity={10}
+        visible={false}
+      />
+
+      {/* 6. Impact Spark Burst */}
+      <points ref={impactSparksRef} visible={false}>
         <bufferGeometry>
           <bufferAttribute
             attach="attributes-position"
@@ -156,21 +240,23 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
           />
         </bufferGeometry>
         <pointsMaterial
-          size={0.18}
-          color="#fbbf24"
+          size={0.22}
+          color="#fde047"
           transparent
           opacity={1.0}
           blending={THREE.AdditiveBlending}
         />
       </points>
 
-      {/* Ground Impact Ring */}
+      {/* 7. Crimson Shockwave Decal Ring Expanding on Sand Ground */}
       <mesh
-        position={[shot.target[0], 0.04, shot.target[2]]}
+        ref={impactRingRef}
+        position={[shot.target[0], 0.035, shot.target[2]]}
         rotation={[-Math.PI / 2, 0, 0]}
+        visible={false}
       >
         <ringGeometry args={[0.2, 0.75, 24]} />
-        <meshBasicMaterial color="#ef4444" transparent opacity={0.6} />
+        <meshBasicMaterial color="#dc2626" transparent opacity={0.7} />
       </mesh>
     </group>
   );
@@ -179,9 +265,9 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
 export const EliminationShootingEffects: React.FC = () => {
   const recentSniperShots = useGameStore((state) => state.recentSniperShots);
 
-  // Render active shots fired within the last 600ms
+  // Render active shots fired within the last 1000ms
   const now = performance.now();
-  const visibleShots = recentSniperShots.filter((shot) => now - shot.timestamp < 600);
+  const visibleShots = recentSniperShots.filter((shot) => now - shot.timestamp < 1000);
 
   if (visibleShots.length === 0) return null;
 
