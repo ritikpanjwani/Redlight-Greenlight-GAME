@@ -131,13 +131,14 @@ export const Player: React.FC = () => {
 
       let moveForward = 0;
       let moveRight = 0;
-      if (input.forward) moveForward += 1;
-      if (input.backward) moveForward -= 1;
-      if (input.right) moveRight += 1;
-      if (input.left) moveRight -= 1;
       if (input.joystickY !== 0 || input.joystickX !== 0) {
-        moveForward += input.joystickY;
-        moveRight += input.joystickX;
+        moveForward = input.joystickY;
+        moveRight = input.joystickX;
+      } else {
+        if (input.forward) moveForward += 1;
+        if (input.backward) moveForward -= 1;
+        if (input.right) moveRight += 1;
+        if (input.left) moveRight -= 1;
       }
 
       const inputLen = Math.hypot(moveForward, moveRight);
@@ -264,15 +265,14 @@ export const Player: React.FC = () => {
     let moveRight = 0;
 
     if (canAcceptMovementInput) {
-      if (input.forward) moveForward += 1;
-      if (input.backward) moveForward -= 1;
-      if (input.right) moveRight += 1;
-      if (input.left) moveRight -= 1;
-
-      // Add mobile virtual joystick input
       if (input.joystickY !== 0 || input.joystickX !== 0) {
-        moveForward += input.joystickY;
-        moveRight += input.joystickX;
+        moveForward = input.joystickY;
+        moveRight = input.joystickX;
+      } else {
+        if (input.forward) moveForward += 1;
+        if (input.backward) moveForward -= 1;
+        if (input.right) moveRight += 1;
+        if (input.left) moveRight -= 1;
       }
     }
 

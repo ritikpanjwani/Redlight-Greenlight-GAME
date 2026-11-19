@@ -70,7 +70,7 @@ export const LobbyScreen: React.FC = () => {
   };
 
   return (
-    <div className="relative flex flex-col items-center justify-between min-h-screen w-full bg-gradient-to-b from-neutral-950 via-neutral-900 to-black text-neutral-100 p-4 md:p-8 select-none">
+    <div className="relative flex flex-col items-center justify-between min-h-screen min-h-[100dvh] w-full bg-gradient-to-b from-neutral-950 via-neutral-900 to-black text-neutral-100 p-3 sm:p-4 md:p-8 select-none overflow-y-auto">
       {/* Background Ambience */}
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-red-950/20 via-transparent to-black pointer-events-none" />
 
@@ -345,7 +345,7 @@ export const LobbyScreen: React.FC = () => {
               <li>Track length is 190 meters to the Finish Line safe zone.</li>
               <li>Green Light: Sprint or walk towards the finish.</li>
               <li>Red Light: Stop immediately. Any movement results in instant elimination.</li>
-              <li>Match duration is 5 minutes (300 seconds).</li>
+              <li>Match duration is 3 minutes (180 seconds).</li>
             </ul>
           </div>
         </div>

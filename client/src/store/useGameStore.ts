@@ -17,6 +17,7 @@ import { soundManager } from '../game-logic/audioManager.ts';
 import { getStoredGuestName, saveStoredGuestName } from '../utils/nameValidator.ts';
 import type { VisibilityState } from '../game-logic/coverSystem.ts';
 import { GAME_CONFIG } from '../game-logic/gameConfig.ts';
+import { detectDeviceCapabilities } from '../utils/deviceDetection.ts';
 
 export interface ActiveInteractionState {
   id: string;
@@ -165,10 +166,12 @@ interface GameState {
   setStumbleUntil: (time: number) => void;
 }
 
+const initialProfile = detectDeviceCapabilities();
+
 const defaultSettings: GameSettings = {
-  graphicsQuality: 'high',
-  shadows: true,
-  pixelRatio: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1,
+  graphicsQuality: initialProfile.recommendedQuality,
+  shadows: initialProfile.recommendedQuality !== 'low',
+  pixelRatio: initialProfile.recommendedPixelRatio,
   mouseSensitivity: 1.0,
   invertY: false,
   cameraSmoothing: true,
@@ -177,7 +180,7 @@ const defaultSettings: GameSettings = {
   sfxVolume: 85,
   musicVolume: 60,
   showFps: true,
-  touchControls: typeof window !== 'undefined' ? ('ontouchstart' in window || navigator.maxTouchPoints > 0) : false,
+  touchControls: initialProfile.isTouchDevice,
 };
 
 export const useGameStore = create<GameState>((set) => ({
@@ -294,16 +297,17 @@ export const useGameStore = create<GameState>((set) => ({
   setGraphicsQuality: (quality) =>
     set((state) => {
       let shadows = true;
-      let pixelRatio = 1.5;
+      let pixelRatio = 1.25;
+      const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
       if (quality === 'low') {
         shadows = false;
         pixelRatio = 1.0;
       } else if (quality === 'medium') {
         shadows = true;
-        pixelRatio = 1.25;
+        pixelRatio = Math.min(rawDpr, 1.25);
       } else {
         shadows = true;
-        pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        pixelRatio = Math.min(rawDpr, 2.0);
       }
       return {
         settings: {

@@ -14,10 +14,10 @@ export const LightingAndSky: React.FC = () => {
     return 512;
   }, [graphicsQuality]);
 
-  // Target object in the center of the vast 164m playing field (Z = -38)
+  // Target object in the center of the vast 214m playing field (Z = -63)
   const lightTarget = useMemo(() => {
     const target = new THREE.Object3D();
-    target.position.set(0, 0, -38);
+    target.position.set(0, 0, -63);
     return target;
   }, []);
 
@@ -61,8 +61,8 @@ export const LightingAndSky: React.FC = () => {
         shadow-camera-far={200}
         shadow-camera-left={-25}
         shadow-camera-right={25}
-        shadow-camera-top={95}
-        shadow-camera-bottom={-95}
+        shadow-camera-top={125}
+        shadow-camera-bottom={-125}
       />
 
       {/* Secondary Soft Fill Light: Soft sky bounce illuminating player backs */}

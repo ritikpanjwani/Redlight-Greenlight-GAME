@@ -162,9 +162,9 @@ export const GameHUD: React.FC = () => {
 
       {/* 2. Top HUD Bar (Hidden during Cinematic Podium Presentation) */}
       {gamePhase !== 'MATCH_OVER' && gamePhase !== 'TIME_UP' && (
-        <div className="absolute top-0 left-0 right-0 p-2 sm:p-4 pointer-events-none select-none z-30 flex items-start justify-between gap-2">
+        <div className="absolute top-0 left-0 right-0 p-2 sm:p-4 pt-[max(0.5rem,env(safe-area-inset-top))] px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pointer-events-none select-none z-30 flex flex-wrap sm:flex-nowrap items-start justify-between gap-1.5 sm:gap-2">
         {/* Left: Player Profile, Stamina Bar, and Multiplayer Roster */}
-        <div className="flex flex-col gap-1.5 sm:gap-2 pointer-events-auto">
+        <div className="order-1 flex flex-col gap-1.5 sm:gap-2 pointer-events-auto">
           <div className="flex items-center gap-2 sm:gap-2.5 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl shadow-lg">
             <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg font-mono font-black text-[10px] sm:text-xs flex items-center justify-center ${
               isGhost ? 'bg-sky-500 text-black' : 'bg-red-600 text-black'
@@ -249,7 +249,7 @@ export const GameHUD: React.FC = () => {
         </div>
 
         {/* Center: Prominent GREEN LIGHT / RED LIGHT Phase Banner & 5-Min Timer */}
-        <div className="flex flex-col items-center pointer-events-auto">
+        <div className="order-3 sm:order-2 w-full sm:w-auto flex flex-col items-center pointer-events-auto mt-1 sm:mt-0">
           {/* Phase Banner */}
           <div
             className={`transition-all duration-200 px-3 sm:px-6 py-1.5 sm:py-2 rounded-2xl border-2 backdrop-blur-lg flex items-center gap-2 sm:gap-3 shadow-2xl ${
@@ -360,7 +360,7 @@ export const GameHUD: React.FC = () => {
         </div>
 
         {/* Right: Connection Status, FPS, Touch Toggle, Menu */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
           {/* Connection Status Indicator */}
           <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/80 backdrop-blur-md text-[11px] font-mono shadow-md">
             {connectionStatus === 'connected' ? (
@@ -390,7 +390,7 @@ export const GameHUD: React.FC = () => {
 
           <button
             onClick={() => updateSettings({ touchControls: !settings.touchControls })}
-            className={`p-2 rounded-xl border transition-all active:scale-95 ${
+            className={`min-w-[40px] min-h-[40px] p-2 rounded-xl border transition-all active:scale-95 flex items-center justify-center cursor-pointer ${
               settings.touchControls
                 ? 'border-amber-500/60 bg-amber-950/50 text-amber-400'
                 : 'border-neutral-800 bg-neutral-950/80 text-neutral-400 hover:text-white'
@@ -402,7 +402,7 @@ export const GameHUD: React.FC = () => {
 
           <button
             onClick={() => setScreen('paused')}
-            className="p-2 rounded-xl border border-neutral-800 bg-neutral-950/80 hover:bg-neutral-800 text-neutral-200 hover:text-white transition-all backdrop-blur-md active:scale-95"
+            className="min-w-[40px] min-h-[40px] p-2 rounded-xl border border-neutral-800 bg-neutral-950/80 hover:bg-neutral-800 text-neutral-200 hover:text-white transition-all backdrop-blur-md active:scale-95 flex items-center justify-center cursor-pointer"
             title="Pause Menu"
           >
             <Menu className="w-5 h-5" />
@@ -494,15 +494,15 @@ export const GameHUD: React.FC = () => {
       {/* 4. SINGLEPLAYER PLAYER ELIMINATED MODAL */}
       {gameMode === 'singleplayer' && gamePhase === 'PLAYER_ELIMINATED' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
-          <div className="relative w-full max-w-md bg-neutral-900 border-2 border-red-600 rounded-3xl p-6 text-center shadow-[0_0_70px_rgba(239,68,68,0.5)]">
-            <div className="w-16 h-16 rounded-2xl bg-red-600/20 border border-red-500/50 text-red-500 flex items-center justify-center mx-auto mb-3 animate-pulse">
-              <Skull className="w-9 h-9" />
+          <div className="relative w-full max-w-md bg-neutral-900 border-2 border-red-600 rounded-3xl p-5 sm:p-6 text-center shadow-[0_0_70px_rgba(239,68,68,0.5)] max-h-[90dvh] overflow-y-auto">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-red-600/20 border border-red-500/50 text-red-500 flex items-center justify-center mx-auto mb-3 animate-pulse">
+              <Skull className="w-8 h-8 sm:w-9 sm:h-9" />
             </div>
 
             <span className="text-xs font-mono uppercase tracking-widest text-red-500 font-black">
               SURVEILLANCE VIOLATION
             </span>
-            <h2 className="text-3xl font-black uppercase text-white mt-0.5 tracking-tight">ELIMINATED</h2>
+            <h2 className="text-2xl sm:text-3xl font-black uppercase text-white mt-0.5 tracking-tight">ELIMINATED</h2>
             <p className="text-xs text-red-300 mt-1.5 px-2 font-mono">
               {eliminationReason || 'Movement was detected during the active Red Light phase.'}
             </p>
@@ -531,7 +531,7 @@ export const GameHUD: React.FC = () => {
             <div className="mt-5 flex flex-col gap-2.5">
               <button
                 onClick={handleRestart}
-                className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(239,68,68,0.4)]"
+                className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(239,68,68,0.4)] cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Retry Trial</span>
@@ -539,7 +539,7 @@ export const GameHUD: React.FC = () => {
 
               <button
                 onClick={handleExitToMenu}
-                className="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all"
+                className="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer"
               >
                 Return to Lobby
               </button>
@@ -551,15 +551,15 @@ export const GameHUD: React.FC = () => {
       {/* 5. SINGLEPLAYER PLAYER WON MODAL */}
       {gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
-          <div className="relative w-full max-w-md bg-neutral-900 border-2 border-emerald-500 rounded-3xl p-6 text-center shadow-[0_0_70px_rgba(16,185,129,0.5)]">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-400 flex items-center justify-center mx-auto mb-3 animate-bounce">
-              <CheckCircle2 className="w-10 h-10" />
+          <div className="relative w-full max-w-md bg-neutral-900 border-2 border-emerald-500 rounded-3xl p-5 sm:p-6 text-center shadow-[0_0_70px_rgba(16,185,129,0.5)] max-h-[90dvh] overflow-y-auto">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-400 flex items-center justify-center mx-auto mb-3 animate-bounce">
+              <CheckCircle2 className="w-9 h-9 sm:w-10 sm:h-10" />
             </div>
 
             <span className="text-xs font-mono uppercase tracking-widest text-emerald-400 font-black">
               SAFE ZONE SECURED
             </span>
-            <h2 className="text-3xl font-black uppercase text-white mt-0.5 tracking-tight">TRIAL 1 SURVIVED!</h2>
+            <h2 className="text-2xl sm:text-3xl font-black uppercase text-white mt-0.5 tracking-tight">TRIAL 1 SURVIVED!</h2>
             <p className="text-xs text-neutral-300 mt-1 px-2 font-mono">
               Contestant #{String(playerNumber).padStart(3, '0')} crossed the finish line safely before time expired.
             </p>
@@ -567,7 +567,7 @@ export const GameHUD: React.FC = () => {
             <div className="mt-5 flex flex-col gap-2.5">
               <button
                 onClick={handleRestart}
-                className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.4)]"
+                className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.4)] cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Play Again</span>
@@ -575,7 +575,7 @@ export const GameHUD: React.FC = () => {
 
               <button
                 onClick={handleExitToMenu}
-                className="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all"
+                className="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer"
               >
                 Return to Lobby
               </button>
@@ -712,14 +712,14 @@ export const GameHUD: React.FC = () => {
       {/* 7. Pause Menu Overlay */}
       {screen === 'paused' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl p-6 text-neutral-100 shadow-2xl text-center">
+          <div className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl p-5 sm:p-6 text-neutral-100 shadow-2xl text-center max-h-[90dvh] overflow-y-auto">
             <span className="text-xs font-mono text-red-500 uppercase tracking-widest font-bold">MATCH PAUSED</span>
-            <h3 className="text-2xl font-black uppercase text-white mt-1 mb-6">Game Options</h3>
+            <h3 className="text-2xl font-black uppercase text-white mt-1 mb-5">Game Options</h3>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <button
                 onClick={() => setScreen('playing')}
-                className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 transition-all flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-xl font-black text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>Resume Game</span>
@@ -728,7 +728,7 @@ export const GameHUD: React.FC = () => {
               {gameMode === 'singleplayer' && (
                 <button
                   onClick={handleRestart}
-                  className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-all flex items-center justify-center gap-2"
+                  className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Restart Trial</span>
@@ -737,7 +737,7 @@ export const GameHUD: React.FC = () => {
 
               <button
                 onClick={() => setActiveModal('settings')}
-                className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-all flex items-center justify-center gap-2"
+                className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Sliders className="w-4 h-4" />
                 <span>Settings</span>
@@ -745,7 +745,7 @@ export const GameHUD: React.FC = () => {
 
               <button
                 onClick={() => setActiveModal('howToPlay')}
-                className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-all flex items-center justify-center gap-2"
+                className="w-full py-2.5 rounded-xl font-semibold text-sm uppercase tracking-wider bg-neutral-800 hover:bg-neutral-700 text-neutral-200 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <HelpCircle className="w-4 h-4" />
                 <span>Controls Guide</span>
@@ -754,7 +754,7 @@ export const GameHUD: React.FC = () => {
               <div className="pt-2">
                 <button
                   onClick={handleExitToMenu}
-                  className="w-full py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider bg-red-950/60 hover:bg-red-900/80 border border-red-500/40 text-red-300 transition-all flex items-center justify-center gap-2"
+                  className="w-full py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider bg-red-950/60 hover:bg-red-900/80 border border-red-500/40 text-red-300 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Exit to Main Menu</span>

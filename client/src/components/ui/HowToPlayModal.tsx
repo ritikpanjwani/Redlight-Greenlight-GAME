@@ -10,7 +10,7 @@ export const HowToPlayModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-xl bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl p-6 text-neutral-100 max-h-[90vh] overflow-y-auto">
+      <div className="relative w-full max-w-xl bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl p-5 sm:p-6 text-neutral-100 max-h-[90dvh] overflow-y-auto">
         {/* Close Button */}
         <button
           onClick={() => setActiveModal('none')}
@@ -107,8 +107,8 @@ export const HowToPlayModal: React.FC = () => {
 
           {/* Mobile Info */}
           <div className="p-3 bg-neutral-950/60 border border-neutral-800 rounded-xl flex items-center gap-2.5 text-xs text-neutral-400">
-            <Smartphone className="w-4 h-4 text-neutral-300 shrink-0" />
-            <span>Mobile users have a dedicated virtual joystick on the left and sprint/jump touch buttons on the right.</span>
+            <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>Mobile: Dual-thumb layout with virtual joystick on the left, camera swipe on the right, dedicated sprint toggle, jump, and ghost flight ascend/descend.</span>
           </div>
         </div>
 

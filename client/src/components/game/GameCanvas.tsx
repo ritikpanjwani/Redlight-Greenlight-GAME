@@ -11,7 +11,7 @@ export const GameCanvas: React.FC = () => {
 
   return (
     <div
-      className="relative w-full h-full min-h-screen bg-slate-950 overflow-hidden cursor-crosshair touch-none select-none"
+      className="relative w-full h-full min-h-screen min-h-[100dvh] bg-slate-950 overflow-hidden cursor-crosshair touch-none select-none"
       style={{ touchAction: 'none' }}
     >
       <Canvas

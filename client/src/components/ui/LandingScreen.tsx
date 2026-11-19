@@ -101,13 +101,13 @@ export const LandingScreen: React.FC = () => {
   };
 
   return (
-    <div className="relative w-full h-full min-h-screen bg-[#0b0d11] text-neutral-100 flex flex-col justify-between overflow-x-hidden overflow-y-auto selection:bg-rose-600 selection:text-white">
+    <div className="relative w-full h-full min-h-screen min-h-[100dvh] bg-[#0b0d11] text-neutral-100 flex flex-col justify-between overflow-x-hidden overflow-y-auto selection:bg-rose-600 selection:text-white pb-[max(1rem,env(safe-area-inset-bottom))]">
       {/* Background cinematic visuals: subtle dark atmospheric vignette and soundstage concrete depth */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(225,29,72,0.14),rgba(0,0,0,0))] pointer-events-none" />
       <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(11,13,17,0.3)_0%,rgba(11,13,17,0.85)_65%,rgba(11,13,17,1)_100%)] pointer-events-none" />
 
       {/* Top Navigation Bar */}
-      <header className="relative z-10 w-full px-6 py-5 flex items-center justify-between border-b border-neutral-800/80 backdrop-blur-md bg-[#0b0d11]/80">
+      <header className="relative z-10 w-full px-4 sm:px-6 py-3 sm:py-5 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-neutral-800/80 backdrop-blur-md bg-[#0b0d11]/80">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-neutral-900 border border-neutral-700 flex items-center justify-center font-black text-xs tracking-tighter text-neutral-200 shadow-md">
             <span className="text-emerald-400">GL</span>
