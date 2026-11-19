@@ -56,7 +56,11 @@ export function useKeyboardControls() {
           setInput({ grab: true, throw: true });
           break;
         case 'Escape':
-          setScreen('paused');
+          if (document.pointerLockElement) {
+            document.exitPointerLock?.();
+          } else {
+            setScreen('paused');
+          }
           break;
         default:
           break;

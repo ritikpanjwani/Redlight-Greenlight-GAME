@@ -99,10 +99,12 @@ interface GameState {
   setInput: (input: Partial<MoveInput>) => void;
   resetInput: () => void;
 
-  // Camera angles (radians)
+  // Camera angles (radians) & pointer lock
   cameraYaw: number;
   cameraPitch: number;
   setCameraRotation: (yaw: number, pitch: number) => void;
+  isPointerLocked: boolean;
+  setIsPointerLocked: (locked: boolean) => void;
 
   // Settings
   settings: GameSettings;
@@ -168,6 +170,8 @@ const defaultSettings: GameSettings = {
   pixelRatio: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1,
   mouseSensitivity: 1.0,
   invertY: false,
+  cameraSmoothing: true,
+  cameraDistance: 4.6,
   masterVolume: 80,
   sfxVolume: 85,
   musicVolume: 60,
@@ -276,6 +280,8 @@ export const useGameStore = create<GameState>((set) => ({
   cameraYaw: 0,
   cameraPitch: 0.25,
   setCameraRotation: (cameraYaw, cameraPitch) => set({ cameraYaw, cameraPitch }),
+  isPointerLocked: false,
+  setIsPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
 
   settings: defaultSettings,
   updateSettings: (newSettings) =>

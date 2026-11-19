@@ -3,6 +3,130 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
 
+interface AABB {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+// Arena boundary walls (padded to prevent camera clipping through wall geometry)
+const ARENA_INTERIOR = {
+  minX: -17.6,
+  maxX: 17.6,
+  minY: 0.35, // Prevent camera from dipping under the sand ground
+  maxY: 13.5,
+  minZ: -117.5,
+  maxZ: 41.5,
+};
+
+// Cottages bounding boxes
+const OBSTACLE_BOXES: AABB[] = [
+  // Left Cottage
+  { minX: -15.3, maxX: -7.7, minY: 0, maxY: 6.5, minZ: -116.2, maxZ: -109.8 },
+  // Right Cottage
+  { minX: 7.7, maxX: 15.3, minY: 0, maxY: 6.5, minZ: -116.2, maxZ: -109.8 },
+];
+
+// Giant tree trunk cylinder (X: 0.6, Z: -107.6, radius: 2.8)
+const TREE_CYLINDER = {
+  x: 0.6,
+  z: -107.6,
+  radius: 2.8,
+  maxY: 14.0,
+};
+
+/**
+ * Computes ray-obstacle occlusion distance from camera target to prevent wall clipping
+ */
+function computeCameraObstacleDistance(
+  target: THREE.Vector3,
+  dir: THREE.Vector3,
+  maxDistance: number
+): number {
+  let allowedDist = maxDistance;
+
+  // 1. Ground Plane collision
+  if (dir.y < -0.001) {
+    const dGround = (ARENA_INTERIOR.minY - target.y) / dir.y;
+    if (dGround > 0 && dGround < allowedDist) {
+      allowedDist = Math.max(1.8, dGround - 0.15);
+    }
+  }
+
+  // 2. Arena Boundary Wall collisions (ray from target outward toward boundaries)
+  if (dir.x < -0.001) {
+    const d = (ARENA_INTERIOR.minX - target.x) / dir.x;
+    if (d > 0 && d < allowedDist) allowedDist = Math.max(1.8, d - 0.25);
+  } else if (dir.x > 0.001) {
+    const d = (ARENA_INTERIOR.maxX - target.x) / dir.x;
+    if (d > 0 && d < allowedDist) allowedDist = Math.max(1.8, d - 0.25);
+  }
+
+  if (dir.z < -0.001) {
+    const d = (ARENA_INTERIOR.minZ - target.z) / dir.z;
+    if (d > 0 && d < allowedDist) allowedDist = Math.max(1.8, d - 0.25);
+  } else if (dir.z > 0.001) {
+    const d = (ARENA_INTERIOR.maxZ - target.z) / dir.z;
+    if (d > 0 && d < allowedDist) allowedDist = Math.max(1.8, d - 0.25);
+  }
+
+  // 3. Obstacle Boxes (Cottages) - Slab ray intersection
+  for (const box of OBSTACLE_BOXES) {
+    const invDx = dir.x !== 0 ? 1.0 / dir.x : 1e9;
+    const invDy = dir.y !== 0 ? 1.0 / dir.y : 1e9;
+    const invDz = dir.z !== 0 ? 1.0 / dir.z : 1e9;
+
+    const t1x = (box.minX - target.x) * invDx;
+    const t2x = (box.maxX - target.x) * invDx;
+    const tminX = Math.min(t1x, t2x);
+    const tmaxX = Math.max(t1x, t2x);
+
+    const t1y = (box.minY - target.y) * invDy;
+    const t2y = (box.maxY - target.y) * invDy;
+    const tminY = Math.min(t1y, t2y);
+    const tmaxY = Math.max(t1y, t2y);
+
+    const t1z = (box.minZ - target.z) * invDz;
+    const t2z = (box.maxZ - target.z) * invDz;
+    const tminZ = Math.min(t1z, t2z);
+    const tmaxZ = Math.max(t1z, t2z);
+
+    const tEnter = Math.max(Math.max(tminX, tminY), tminZ);
+    const tExit = Math.min(Math.min(tmaxX, tmaxY), tmaxZ);
+
+    if (tExit >= tEnter && tExit > 0 && tEnter < allowedDist) {
+      if (tEnter > 0) {
+        allowedDist = Math.max(1.8, tEnter - 0.3);
+      }
+    }
+  }
+
+  // 4. Tree Cylinder collision
+  const ox = target.x - TREE_CYLINDER.x;
+  const oz = target.z - TREE_CYLINDER.z;
+  const a = dir.x * dir.x + dir.z * dir.z;
+  if (a > 0.0001) {
+    const b = 2 * (ox * dir.x + oz * dir.z);
+    const c = ox * ox + oz * oz - TREE_CYLINDER.radius * TREE_CYLINDER.radius;
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const sqrtDisc = Math.sqrt(disc);
+      const t1 = (-b - sqrtDisc) / (2 * a);
+      if (t1 > 0 && t1 < allowedDist) {
+        const hitY = target.y + dir.y * t1;
+        if (hitY >= 0 && hitY <= TREE_CYLINDER.maxY) {
+          allowedDist = Math.max(1.8, t1 - 0.3);
+        }
+      }
+    }
+  }
+
+  return allowedDist;
+}
+
 export const ThirdPersonCamera: React.FC = () => {
   const { camera, gl } = useThree();
   const playerPosition = useGameStore((state) => state.playerPosition);
@@ -10,32 +134,67 @@ export const ThirdPersonCamera: React.FC = () => {
   const setInput = useGameStore((state) => state.setInput);
   const mouseSensitivity = useGameStore((state) => state.settings.mouseSensitivity);
   const invertY = useGameStore((state) => state.settings.invertY);
+  const cameraSmoothing = useGameStore((state) => state.settings.cameraSmoothing);
+  const settingCameraDist = useGameStore((state) => state.settings.cameraDistance);
   const setCameraRotation = useGameStore((state) => state.setCameraRotation);
+  const setIsPointerLocked = useGameStore((state) => state.setIsPointerLocked);
   const screen = useGameStore((state) => state.screen);
+  const activeModal = useGameStore((state) => state.activeModal);
   const gamePhase = useGameStore((state) => state.gamePhase);
   const isSpectating = useGameStore((state) => state.isSpectating);
   const isGhost = useGameStore((state) => state.isGhost);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
   const remotePlayers = useGameStore((state) => state.remotePlayers);
 
-  // Camera angles
-  const yaw = useRef(0); // 0 = looking North (-Z)
-  const pitch = useRef(0.22); // Slightly looking down from above
+  // Current camera angles (smoothed)
+  const currentYaw = useRef(0); // 0 = looking North (-Z)
+  const currentPitch = useRef(0.22); // Looking slightly down from above
 
-  // Mouse drag tracking
+  // Target camera angles (accumulated raw input)
+  const targetYaw = useRef(0);
+  const targetPitch = useRef(0.22);
+
+  // Zoom distance state
+  const targetDistance = useRef(settingCameraDist || 4.6);
+  const currentDistance = useRef(settingCameraDist || 4.6);
+
+  // Mouse drag tracking (fallback when pointer lock is inactive)
   const isMouseDown = useRef(false);
   const lastMousePos = useRef({ x: 0, y: 0 });
 
   // Camera follow vectors
   const currentCameraPos = useRef(new THREE.Vector3(0, 3, 41));
-  const currentLookAt = useRef(new THREE.Vector3(0, 1.4, 36));
+  const currentLookAt = useRef(new THREE.Vector3(0, 1.35, 36));
 
-  // Mouse & Touch listeners on the canvas
+  // Sync setting camera distance when changed in settings modal
+  useEffect(() => {
+    if (settingCameraDist && Math.abs(settingCameraDist - targetDistance.current) > 0.05) {
+      targetDistance.current = THREE.MathUtils.clamp(settingCameraDist, 2.0, 8.5);
+    }
+  }, [settingCameraDist]);
+
+  // Pointer lock and mouse listeners
   useEffect(() => {
     const domElement = gl.domElement;
 
+    const handlePointerLockChange = () => {
+      const isLocked = document.pointerLockElement === domElement;
+      setIsPointerLocked(isLocked);
+    };
+
+    const handleCanvasClick = (e: MouseEvent) => {
+      // Allow pointer lock request on primary click during gameplay
+      if (
+        screen === 'playing' &&
+        activeModal === 'none' &&
+        e.button === 0 &&
+        document.pointerLockElement !== domElement
+      ) {
+        domElement.requestPointerLock?.();
+      }
+    };
+
     const handleMouseDown = (e: MouseEvent) => {
-      // Allow drag with Left (0) or Right (2) mouse button
       if (e.button === 0 || e.button === 2) {
         isMouseDown.current = true;
         lastMousePos.current = { x: e.clientX, y: e.clientY };
@@ -43,14 +202,20 @@ export const ThirdPersonCamera: React.FC = () => {
     };
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (!isMouseDown.current && document.pointerLockElement !== domElement) {
+      const isLocked = document.pointerLockElement === domElement;
+      if (!isLocked && !isMouseDown.current) {
+        return;
+      }
+
+      // Suppress camera rotation when a UI modal is open
+      if (activeModal !== 'none') {
         return;
       }
 
       let deltaX = 0;
       let deltaY = 0;
 
-      if (document.pointerLockElement === domElement) {
+      if (isLocked) {
         deltaX = e.movementX;
         deltaY = e.movementY;
       } else {
@@ -59,76 +224,115 @@ export const ThirdPersonCamera: React.FC = () => {
         lastMousePos.current = { x: e.clientX, y: e.clientY };
       }
 
-      const sens = 0.003 * mouseSensitivity;
-      yaw.current += deltaX * sens;
-      pitch.current += (invertY ? -deltaY : deltaY) * sens;
+      // Filter extreme delta spikes (e.g. initial pointer lock snap)
+      if (Math.abs(deltaX) > 400 || Math.abs(deltaY) > 400) return;
 
-      // Clamp pitch to prevent flipping
-      pitch.current = THREE.MathUtils.clamp(pitch.current, -0.15, 0.95);
+      const sens = 0.0022 * mouseSensitivity;
+      targetYaw.current += deltaX * sens;
+      targetPitch.current += (invertY ? -deltaY : deltaY) * sens;
+
+      // Clamp pitch to safe vertical limits: prevents ground dip and upside down flipping
+      targetPitch.current = THREE.MathUtils.clamp(targetPitch.current, -0.22, 1.15);
     };
 
     const handleMouseUp = () => {
       isMouseDown.current = false;
     };
 
-    // Right click menu prevention during gameplay
+    // Smooth scroll wheel zoom
+    const handleWheel = (e: WheelEvent) => {
+      if (screen !== 'playing' || activeModal !== 'none') return;
+      // Standardize scroll delta across browsers
+      const zoomStep = Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY) * 0.004, 0.4);
+      targetDistance.current = THREE.MathUtils.clamp(targetDistance.current + zoomStep, 2.0, 8.5);
+    };
+
     const handleContextMenu = (e: MouseEvent) => {
       if (screen === 'playing') e.preventDefault();
     };
 
+    domElement.addEventListener('click', handleCanvasClick);
     domElement.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    domElement.addEventListener('wheel', handleWheel, { passive: true });
     domElement.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('pointerlockchange', handlePointerLockChange);
 
     return () => {
+      domElement.removeEventListener('click', handleCanvasClick);
       domElement.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      domElement.removeEventListener('wheel', handleWheel);
       domElement.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('pointerlockchange', handlePointerLockChange);
     };
-  }, [gl, mouseSensitivity, screen]);
+  }, [gl, mouseSensitivity, invertY, screen, activeModal, setIsPointerLocked]);
+
+  // Release pointer lock when leaving playing screen or opening a modal
+  useEffect(() => {
+    if ((screen !== 'playing' || activeModal !== 'none') && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+  }, [screen, activeModal]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // Incorporate mobile camera swipe deltas from store
+    // Mobile camera swipe deltas
     if (input.cameraDeltaX !== 0 || input.cameraDeltaY !== 0) {
-      const mobileSens = 0.004 * mouseSensitivity;
-      yaw.current += input.cameraDeltaX * mobileSens;
-      pitch.current += (invertY ? -input.cameraDeltaY : input.cameraDeltaY) * mobileSens;
-      pitch.current = THREE.MathUtils.clamp(pitch.current, -0.15, 0.95);
+      const mobileSens = 0.0035 * mouseSensitivity;
+      targetYaw.current += input.cameraDeltaX * mobileSens;
+      targetPitch.current += (invertY ? -input.cameraDeltaY : input.cameraDeltaY) * mobileSens;
+      targetPitch.current = THREE.MathUtils.clamp(targetPitch.current, -0.22, 1.15);
 
-      // Reset camera deltas
       setInput({ cameraDeltaX: 0, cameraDeltaY: 0 });
     }
 
-    // Dynamic FOV Zoom during Sprinting
+    // Angle interpolation with damping (silky smooth micro-jitter suppression)
+    const isSmoothing = cameraSmoothing !== false;
+    if (isSmoothing) {
+      // Shortest-arc diff for yaw wrap-around
+      let yawDiff = targetYaw.current - currentYaw.current;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+
+      const yawBlend = 1.0 - Math.exp(-28.0 * dt);
+      currentYaw.current += yawDiff * yawBlend;
+
+      const pitchBlend = 1.0 - Math.exp(-28.0 * dt);
+      currentPitch.current = THREE.MathUtils.lerp(currentPitch.current, targetPitch.current, pitchBlend);
+    } else {
+      currentYaw.current = targetYaw.current;
+      currentPitch.current = targetPitch.current;
+    }
+
+    // Keep store updated with current authoritative camera orientation
+    setCameraRotation(currentYaw.current, currentPitch.current);
+
+    // Dynamic FOV Zoom during sprinting
     const isMoving = input.forward || input.backward || input.left || input.right;
-    const targetFov = (input.sprint && isMoving) ? 62 : 56;
+    const targetFov = input.sprint && isMoving ? 62 : 56;
     if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 6.0 * dt);
       camera.updateProjectionMatrix();
     }
-
-    // Keep store updated with current camera rotation
-    setCameraRotation(yaw.current, pitch.current);
 
     // 0. Cinematic Winners' Stage Camera on Match Completion
     if (gamePhase === 'MATCH_OVER' || gamePhase === 'TIME_UP' || gamePhase === 'PLAYER_WON') {
       const podiumTarget = new THREE.Vector3(0, 1.9, -108.2);
       const time = performance.now() * 0.0006;
       // Gentle cinematic sweeping arc, responding smoothly to user yaw interaction
-      const sweepAngle = Math.sin(time) * 0.18 + yaw.current;
+      const sweepAngle = Math.sin(time) * 0.18 + currentYaw.current;
       const camDist = 8.6;
       const camHeight = 3.2 + Math.sin(time * 0.6) * 0.2;
 
       const camX = podiumTarget.x + Math.sin(sweepAngle) * camDist;
-      const camY = Math.max(1.2, camHeight + pitch.current * 3.0);
+      const camY = Math.max(1.2, camHeight + currentPitch.current * 3.0);
       const camZ = podiumTarget.z + Math.cos(sweepAngle) * camDist;
 
       const desiredPos = new THREE.Vector3(camX, camY, camZ);
-
       currentCameraPos.current.lerp(desiredPos, 4.0 * dt);
       camera.position.copy(currentCameraPos.current);
 
@@ -152,32 +356,47 @@ export const ThirdPersonCamera: React.FC = () => {
       }
     }
 
-    // Target look-at point: character chest/head
-    const targetLookAt = new THREE.Vector3(focusX, focusY + 1.45, focusZ);
+    // Target look-at point: character chest/head (natural center slightly below eye level)
+    const targetLookAt = new THREE.Vector3(focusX, focusY + 1.35, focusZ);
 
-    // Desired camera position in spherical coordinates relative to target
-    const distance = 4.8;
-    const horizontalDist = Math.cos(pitch.current) * distance;
-    const verticalDist = Math.sin(pitch.current) * distance;
+    // Compute normalized camera direction from target in spherical coordinates
+    const camDir = new THREE.Vector3(
+      Math.sin(currentYaw.current) * Math.cos(currentPitch.current),
+      Math.sin(currentPitch.current),
+      Math.cos(currentYaw.current) * Math.cos(currentPitch.current)
+    ).normalize();
 
-    const desiredCamX = targetLookAt.x + Math.sin(yaw.current) * horizontalDist;
-    const desiredCamY = Math.max(0.6, targetLookAt.y + verticalDist);
-    const desiredCamZ = targetLookAt.z + Math.cos(yaw.current) * horizontalDist;
+    // Collision check against boundary walls, cottages, and tree
+    const preferredDist = targetDistance.current;
+    const allowedDist = computeCameraObstacleDistance(targetLookAt, camDir, preferredDist);
+    const targetDist = Math.min(preferredDist, allowedDist);
+
+    // Fast contraction on obstacle contact, smooth relaxed expansion when cleared
+    const distBlendSpeed = targetDist < currentDistance.current ? 26.0 : 12.0;
+    const distBlend = 1.0 - Math.exp(-distBlendSpeed * dt);
+    currentDistance.current = THREE.MathUtils.lerp(currentDistance.current, targetDist, distBlend);
+
+    // Damped follow for look-at target
+    const lookAtBlend = 1.0 - Math.exp(-22.0 * dt);
+    currentLookAt.current.lerp(targetLookAt, lookAtBlend);
+
+    // Desired camera position relative to smoothed look-at
+    const horizontalDist = Math.cos(currentPitch.current) * currentDistance.current;
+    const verticalDist = Math.sin(currentPitch.current) * currentDistance.current;
+
+    const desiredCamX = currentLookAt.current.x + Math.sin(currentYaw.current) * horizontalDist;
+    const desiredCamY = Math.max(0.35, currentLookAt.current.y + verticalDist);
+    const desiredCamZ = currentLookAt.current.z + Math.cos(currentYaw.current) * horizontalDist;
 
     const desiredPos = new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ);
 
-    // Epsilon sleep: skip redundant matrix updates when stationary (PERF-002)
-    const posDistSq = currentCameraPos.current.distanceToSquared(desiredPos);
-    const lookDistSq = currentLookAt.current.distanceToSquared(targetLookAt);
+    // Position follow damping
+    const posBlend = 1.0 - Math.exp(-22.0 * dt);
+    currentCameraPos.current.lerp(desiredPos, posBlend);
 
-    if (posDistSq > 0.00001) {
-      currentCameraPos.current.lerp(desiredPos, 12 * dt);
-      camera.position.copy(currentCameraPos.current);
-    }
-    if (lookDistSq > 0.00001) {
-      currentLookAt.current.lerp(targetLookAt, 14 * dt);
-      camera.lookAt(currentLookAt.current);
-    }
+    // Apply to camera
+    camera.position.copy(currentCameraPos.current);
+    camera.lookAt(currentLookAt.current);
   });
 
   return null;

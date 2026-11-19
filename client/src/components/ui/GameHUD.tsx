@@ -24,6 +24,7 @@ import {
   ChevronRight,
   Trophy,
   Hand,
+  MousePointer,
 } from 'lucide-react';
 
 export const GameHUD: React.FC = () => {
@@ -61,6 +62,7 @@ export const GameHUD: React.FC = () => {
   const isHost = useGameStore((state) => state.isHost);
   const multiplayerResults = useGameStore((state) => state.multiplayerResults);
   const canGrabTarget = useGameStore((state) => state.canGrabTarget);
+  const isPointerLocked = useGameStore((state) => state.isPointerLocked);
   const activeInteraction = useGameStore((state) => state.activeInteraction);
 
   // FPS Counter
@@ -799,6 +801,14 @@ export const GameHUD: React.FC = () => {
           <span><strong className="text-white">Shift</strong> Boost</span>
           <span className="text-neutral-600">•</span>
           <span><strong className="text-white">Mouse</strong> Look</span>
+        </div>
+      )}
+
+      {/* Pointer Lock Notification Hint */}
+      {!isPointerLocked && !settings.touchControls && screen === 'playing' && activeModal === 'none' && gamePhase !== 'MATCH_OVER' && gamePhase !== 'TIME_UP' && !isGhost && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex items-center gap-2 bg-neutral-950/85 border border-neutral-700/70 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-lg text-[11px] font-mono text-neutral-300 animate-pulse">
+          <MousePointer className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Click anywhere to lock mouse &bull; Press <kbd className="px-1 py-0.5 rounded bg-neutral-800 text-neutral-200 border border-neutral-700 text-[10px]">ESC</kbd> to unlock</span>
         </div>
       )}
     </>

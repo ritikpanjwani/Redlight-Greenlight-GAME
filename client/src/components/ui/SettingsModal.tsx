@@ -177,7 +177,7 @@ export const SettingsModal: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 mb-3 text-xs font-mono text-neutral-400 uppercase">
               <Gamepad2 className="w-4 h-4 text-blue-400" />
-              <span>Input & Controls</span>
+              <span>Camera & Controls</span>
             </div>
 
             <div className="bg-neutral-950/70 border border-neutral-800 rounded-xl p-4 space-y-4">
@@ -194,6 +194,35 @@ export const SettingsModal: React.FC = () => {
                   value={settings.mouseSensitivity}
                   onChange={(e) => updateSettings({ mouseSensitivity: parseFloat(e.target.value) })}
                   className="w-full accent-blue-500 cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-1">
+                  <span className="text-xs text-neutral-200 font-medium">Default Camera Distance</span>
+                  <span className="text-xs font-mono text-amber-400">{(settings.cameraDistance || 4.6).toFixed(1)}m</span>
+                </div>
+                <input
+                  type="range"
+                  min="2.5"
+                  max="8.0"
+                  step="0.1"
+                  value={settings.cameraDistance || 4.6}
+                  onChange={(e) => updateSettings({ cameraDistance: parseFloat(e.target.value) })}
+                  className="w-full accent-blue-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs text-neutral-200 font-medium block">Camera Smoothing</span>
+                  <span className="text-[10px] text-neutral-500">Fluid orbit interpolation and anti-jitter damping</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.cameraSmoothing !== false}
+                  onChange={(e) => updateSettings({ cameraSmoothing: e.target.checked })}
+                  className="w-4 h-4 accent-blue-500 cursor-pointer"
                 />
               </div>
 

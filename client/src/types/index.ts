@@ -22,6 +22,8 @@ export interface GameSettings {
   pixelRatio: number;
   mouseSensitivity: number;
   invertY: boolean;
+  cameraSmoothing: boolean;
+  cameraDistance: number;
   masterVolume: number;
   sfxVolume: number;
   musicVolume: number;
