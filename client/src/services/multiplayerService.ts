@@ -321,6 +321,8 @@ export class MultiplayerService {
         store.setCountdownSeconds(payload.countdown_seconds);
         store.setDistanceToFinish(GAME_CONFIG.START_Z - GAME_CONFIG.FINISH_LINE_Z);
         store.setIsSpectating(false);
+        store.setIsGhost(false);
+        store.setGhostNotification(null);
         store.setSpectateTargetId(null);
         store.setHasFinished(false);
         store.setEliminationReason(null);

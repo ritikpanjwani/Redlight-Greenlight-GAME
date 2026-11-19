@@ -90,6 +90,11 @@ export const Player: React.FC = () => {
   // Sync internal ref when store player position resets (e.g. restart)
   useEffect(() => {
     if (gamePhase === 'COUNTDOWN' || gamePhase === 'WAITING') {
+      const store = useGameStore.getState();
+      if (store.isGhost) store.setIsGhost(false);
+      if (store.isSpectating) store.setIsSpectating(false);
+      if (store.ghostNotification) store.setGhostNotification(null);
+
       eliminationPos.current = null;
       eliminationTimeRef.current = null;
       position.current.set(storePlayerPosition[0], storePlayerPosition[1], storePlayerPosition[2]);

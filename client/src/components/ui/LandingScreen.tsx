@@ -83,7 +83,11 @@ export const LandingScreen: React.FC = () => {
   const handleStartGame = () => {
     soundManager.unlockAudio();
     if (!ensureValidName()) return;
-    useGameStore.getState().setGameMode('singleplayer');
+    const store = useGameStore.getState();
+    store.setIsGhost(false);
+    store.setIsSpectating(false);
+    store.setGhostNotification(null);
+    store.setGameMode('singleplayer');
     setScreen('playing');
     gameEngine.startNewMatch();
   };

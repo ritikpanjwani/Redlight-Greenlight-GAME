@@ -357,7 +357,7 @@ export const DollFaceCCTV: React.FC = () => {
 
   return (
     <div
-      className={`relative w-[190px] h-[120px] sm:w-[245px] sm:h-[155px] rounded-xl overflow-hidden border-2 transition-all duration-300 shadow-2xl backdrop-blur-md select-none ${
+      className={`relative w-[155px] h-[100px] sm:w-[210px] sm:h-[135px] rounded-xl overflow-hidden border-2 transition-all duration-300 shadow-2xl backdrop-blur-md select-none ${
         isActivelyWatching
           ? 'border-red-500 bg-red-950/40 shadow-[0_0_25px_rgba(239,68,68,0.6)] animate-pulse'
           : isTurningTowards || isTurningAway

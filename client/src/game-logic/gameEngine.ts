@@ -13,6 +13,7 @@ class GameEngine {
   private matchRemainingSeconds: number = GAME_CONFIG.MATCH_DURATION_SECONDS;
   private isEngineRunning: boolean = false;
   private greenPhasesSurvived: number = 0;
+  private ghostTimeoutId: number | null = null;
 
   /**
    * Initializes and starts a new match
@@ -34,6 +35,10 @@ class GameEngine {
     store.setDistanceToFinish(GAME_CONFIG.START_Z - GAME_CONFIG.FINISH_LINE_Z);
     store.setHasFinished(false);
     store.setEliminationReason(null);
+    store.setIsGhost(false);
+    store.setIsSpectating(false);
+    store.setGhostNotification(null);
+    store.setSpectateTargetId(null);
 
     movementDetector.reset();
     soundManager.stopAll();
@@ -232,9 +237,11 @@ class GameEngine {
     soundManager.playEliminationSound();
 
     // Transition to Ghost Mode after natural collapse animation completes (1.4s)
-    setTimeout(() => {
+    if (this.ghostTimeoutId) clearTimeout(this.ghostTimeoutId);
+    this.ghostTimeoutId = window.setTimeout(() => {
+      this.ghostTimeoutId = null;
       const current = useGameStore.getState();
-      if (current.gamePhase === 'PLAYER_ELIMINATED') {
+      if (current.gamePhase === 'PLAYER_ELIMINATED' && this.isEngineRunning) {
         current.setIsGhost(true);
         current.setIsSpectating(true);
         current.setGhostNotification('ELIMINATED — GHOST MODE ACTIVATED');
@@ -306,9 +313,11 @@ class GameEngine {
     soundManager.playEliminationSound();
 
     // Transition to Ghost Mode after natural collapse animation completes (1.4s)
-    setTimeout(() => {
+    if (this.ghostTimeoutId) clearTimeout(this.ghostTimeoutId);
+    this.ghostTimeoutId = window.setTimeout(() => {
+      this.ghostTimeoutId = null;
       const current = useGameStore.getState();
-      if (current.gamePhase === 'TIME_UP') {
+      if (current.gamePhase === 'TIME_UP' && this.isEngineRunning) {
         current.setIsGhost(true);
         current.setIsSpectating(true);
         current.setGhostNotification('TIME EXPIRED — GHOST MODE ACTIVATED');
@@ -357,6 +366,10 @@ class GameEngine {
     if (this.countdownIntervalId) {
       clearTimeout(this.countdownIntervalId);
       this.countdownIntervalId = null;
+    }
+    if (this.ghostTimeoutId) {
+      clearTimeout(this.ghostTimeoutId);
+      this.ghostTimeoutId = null;
     }
     soundManager.stopAll();
     movementDetector.reset();

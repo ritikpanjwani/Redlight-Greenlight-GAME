@@ -96,6 +96,10 @@ export const GameHUD: React.FC = () => {
 
   const handleRestart = () => {
     soundManager.unlockAudio();
+    const store = useGameStore.getState();
+    store.setIsGhost(false);
+    store.setIsSpectating(false);
+    store.setGhostNotification(null);
     if (gameMode === 'multiplayer') {
       multiplayerService.requestRematch();
     } else {
@@ -105,6 +109,10 @@ export const GameHUD: React.FC = () => {
   };
 
   const handleExitToMenu = () => {
+    const store = useGameStore.getState();
+    store.setIsGhost(false);
+    store.setIsSpectating(false);
+    store.setGhostNotification(null);
     if (gameMode === 'multiplayer') {
       multiplayerService.leaveRoom();
     } else {
@@ -245,13 +253,9 @@ export const GameHUD: React.FC = () => {
           )}
         </div>
 
-        {/* Center: Live Zooming Doll Surveillance Video Camera (CCTV) & Match Status */}
+        {/* Center: Clean Unobstructed Match Timer & Distance to Safe Zone */}
         <div className="order-3 sm:order-2 w-full sm:w-auto flex flex-col items-center pointer-events-auto mt-1 sm:mt-0">
-          {/* Live Zooming Surveillance CCTV Feed */}
-          <DollFaceCCTV />
-
-          {/* Lower Center: Match Timer & Distance to Safe Zone */}
-          <div className="mt-1.5 sm:mt-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3.5 sm:px-6 py-1 sm:py-1.5 rounded-xl shadow-xl flex items-center gap-3 sm:gap-6">
+          <div className="bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3.5 sm:px-6 py-1.5 rounded-xl shadow-xl flex items-center gap-3 sm:gap-6">
             {/* Match Countdown Timer (Synchronized with Arena Wall Scoreboard) */}
             <div className="flex flex-col items-center">
               <span className="text-[8px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest flex items-center gap-1">
@@ -287,56 +291,62 @@ export const GameHUD: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Connection Status, FPS, Touch Toggle, Menu */}
-        <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-          {/* Connection Status Indicator */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/80 backdrop-blur-md text-[11px] font-mono shadow-md">
-            {connectionStatus === 'connected' ? (
-              <>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                <span className="text-emerald-400 font-bold hidden md:inline">CONNECTED</span>
-                <span className="text-neutral-400">{serverStatus.pingMs}ms</span>
-              </>
-            ) : connectionStatus === 'reconnecting' ? (
-              <>
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-                <span className="text-amber-400 font-bold">RECONNECTING...</span>
-              </>
-            ) : (
-              <>
-                <span className="w-2 h-2 rounded-full bg-red-500" />
-                <span className="text-red-400 font-bold">OFFLINE</span>
-              </>
+        {/* Right Corner: Controls & Corner Live Doll Surveillance Camera Feed */}
+        <div className="order-2 sm:order-3 flex flex-col items-end gap-1.5 sm:gap-2 pointer-events-auto">
+          {/* Top Quick Status & Actions Bar */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Connection Status Indicator */}
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/80 backdrop-blur-md text-[11px] font-mono shadow-md">
+              {connectionStatus === 'connected' ? (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                  <span className="text-emerald-400 font-bold hidden md:inline">CONNECTED</span>
+                  <span className="text-neutral-400">{serverStatus.pingMs}ms</span>
+                </>
+              ) : connectionStatus === 'reconnecting' ? (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  <span className="text-amber-400 font-bold">RECONNECTING...</span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-red-500" />
+                  <span className="text-red-400 font-bold">OFFLINE</span>
+                </>
+              )}
+            </div>
+
+            {settings.showFps && (
+              <div className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/80 backdrop-blur-md text-[11px] font-mono text-neutral-400">
+                <span className="text-emerald-400 font-bold">{fps} FPS</span>
+              </div>
             )}
+
+            <button
+              onClick={() => updateSettings({ touchControls: !settings.touchControls })}
+              className={`min-w-[40px] min-h-[40px] p-2 rounded-xl border transition-all active:scale-95 flex items-center justify-center cursor-pointer ${
+                settings.touchControls
+                  ? 'border-amber-500/60 bg-amber-950/50 text-amber-400'
+                  : 'border-neutral-800 bg-neutral-950/80 text-neutral-400 hover:text-white'
+              }`}
+              title="Toggle On-screen Touch Controls"
+            >
+              <Smartphone className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={() => setScreen('paused')}
+              className="min-w-[40px] min-h-[40px] p-2 rounded-xl border border-neutral-800 bg-neutral-950/80 hover:bg-neutral-800 text-neutral-200 hover:text-white transition-all backdrop-blur-md active:scale-95 flex items-center justify-center cursor-pointer"
+              title="Pause Menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
           </div>
 
-          {settings.showFps && (
-            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/80 backdrop-blur-md text-[11px] font-mono text-neutral-400">
-              <span className="text-emerald-400 font-bold">{fps} FPS</span>
-            </div>
-          )}
-
-          <button
-            onClick={() => updateSettings({ touchControls: !settings.touchControls })}
-            className={`min-w-[40px] min-h-[40px] p-2 rounded-xl border transition-all active:scale-95 flex items-center justify-center cursor-pointer ${
-              settings.touchControls
-                ? 'border-amber-500/60 bg-amber-950/50 text-amber-400'
-                : 'border-neutral-800 bg-neutral-950/80 text-neutral-400 hover:text-white'
-            }`}
-            title="Toggle On-screen Touch Controls"
-          >
-            <Smartphone className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={() => setScreen('paused')}
-            className="min-w-[40px] min-h-[40px] p-2 rounded-xl border border-neutral-800 bg-neutral-950/80 hover:bg-neutral-800 text-neutral-200 hover:text-white transition-all backdrop-blur-md active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Pause Menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
+          {/* Tactical Corner Surveillance Camera Monitor (In Corner, Not in Between) */}
+          <DollFaceCCTV />
         </div>
-      </div>
+        </div>
       )}
 
       {/* 3. MULTIPLAYER SPECTATOR BAR OVERLAY (Non-blocking) */}
