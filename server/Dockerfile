@@ -31,7 +31,7 @@ USER appuser
 EXPOSE 8001
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8001/api/health || exit 1
+    CMD-SHELL curl -f "http://localhost:${PORT:-8001}/api/health" || exit 1
 
 # Start Uvicorn ASGI server
 CMD ["sh", "-c", "uvicorn server.app.main:app --host 0.0.0.0 --port ${PORT:-8001}"]
