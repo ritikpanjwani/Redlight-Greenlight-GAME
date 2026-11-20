@@ -43,12 +43,14 @@ class RoomInfoPreview(BaseModel):
     player_count: int
     max_players: int = 12
     status: str = "waiting"  # waiting | countdown | active | completed
+    is_public: bool = True
     created_at: datetime = Field(default_factory=utc_now)
 
 
 class CreateRoomRequest(BaseModel):
     player_name: str = Field(default="Contestant 456")
     max_players: Optional[int] = Field(default=12, ge=2, le=12)
+    is_public: bool = Field(default=False)
 
     @field_validator("player_name")
     @classmethod

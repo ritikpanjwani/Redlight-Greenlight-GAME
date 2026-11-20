@@ -58,7 +58,7 @@ async def server_info():
 
 @router.get("/rooms", response_model=list[RoomInfoPreview])
 async def list_available_rooms():
-    """Returns actual active lobby rooms managed by the backend (UI-001)."""
+    """Returns actual active public lobby rooms managed by the backend (UI-001)."""
     active_rooms = room_manager.get_active_rooms_summary()
     return [
         RoomInfoPreview(
@@ -67,6 +67,7 @@ async def list_available_rooms():
             player_count=r["player_count"],
             max_players=r["max_players"],
             status=r["status"],
+            is_public=r.get("is_public", True),
         )
         for r in active_rooms
     ]
@@ -82,6 +83,7 @@ async def preview_create_room(req: CreateRoomRequest):
         "room_code": generated_code,
         "host": req.player_name,
         "max_players": req.max_players or 12,
+        "is_public": req.is_public,
         "note": "Connect to WebSocket to complete lobby creation",
     }
 
@@ -183,8 +185,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     max_players = 12
                 try:
                     player_name = validate_player_name(raw_name)
+                    is_public = bool(payload.get("is_public", False))
                     room, player = await room_manager.create_room(
-                        player_name=player_name, websocket=websocket, max_players=max_players
+                        player_name=player_name, websocket=websocket, max_players=max_players, is_public=is_public
                     )
                     await manager.send_personal_message(
                         {
@@ -389,24 +392,32 @@ async def websocket_endpoint(websocket: WebSocket):
                             except Exception as e:
                                 logger.debug(f"Invalid transform payload: {e}")
 
-            elif msg_type == WebSocketAction.GRAB_REQUEST or msg_type == "GRAB_REQUEST":
+            elif msg_type == WebSocketAction.FREEZE_REQUEST or msg_type == "FREEZE_REQUEST":
                 player_id = room_manager.get_player_id_by_ws(websocket)
                 if player_id:
                     room = room_manager.get_room_by_player_id(player_id)
                     if room:
                         target_id = payload.get("target_id", "")
-                        await room.handle_grab_request(player_id, target_id)
+                        await room.handle_freeze_request(player_id, target_id)
 
-            elif msg_type == WebSocketAction.THROW_REQUEST or msg_type == "THROW_REQUEST":
+            elif msg_type == WebSocketAction.SET_ROOM_VISIBILITY or msg_type == "SET_ROOM_VISIBILITY":
                 player_id = room_manager.get_player_id_by_ws(websocket)
                 if player_id:
                     room = room_manager.get_room_by_player_id(player_id)
                     if room:
-                        interaction_id = payload.get("interaction_id", "")
-                        throw_dir = payload.get("throw_direction")
-                        await room.handle_throw_request(player_id, interaction_id, throw_dir)
+                        is_public = bool(payload.get("is_public", False))
+                        try:
+                            room.set_room_visibility(player_id, is_public)
+                        except Exception as e:
+                            await manager.send_personal_message(
+                                {
+                                    "type": WebSocketAction.ERROR,
+                                    "payload": {"message": str(e), "code": "VISIBILITY_FAILED"},
+                                },
+                                websocket,
+                            )
 
-            elif msg_type == "REMATCH_REQUEST" or msg_type == "RESET_TO_LOBBY":
+            elif msg_type in ("REMATCH_REQUEST", "RESET_TO_LOBBY", "RESET_ROOM"):
                 player_id = room_manager.get_player_id_by_ws(websocket)
                 if player_id:
                     room = room_manager.get_room_by_player_id(player_id)

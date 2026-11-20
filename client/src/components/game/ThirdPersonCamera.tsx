@@ -146,6 +146,7 @@ export const ThirdPersonCamera: React.FC = () => {
   const isGhost = useGameStore((state) => state.isGhost);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
   const remotePlayers = useGameStore((state) => state.remotePlayers);
+  const cameraMode = useGameStore((state) => state.cameraMode);
 
   // Current camera angles (smoothed)
   const currentYaw = useRef(0); // 0 = looking North (-Z)
@@ -360,6 +361,46 @@ export const ThirdPersonCamera: React.FC = () => {
         focusY = target.position[1];
         focusZ = target.position[2];
       }
+    }
+
+    // First-Person Camera Perspective Mode
+    if (cameraMode === 'first-person') {
+      if (camera instanceof THREE.PerspectiveCamera && camera.near !== 0.05) {
+        camera.near = 0.05;
+        camera.updateProjectionMatrix();
+      }
+
+      const cosPitch = Math.cos(currentPitch.current);
+      const sinPitch = Math.sin(currentPitch.current);
+      const sinYaw = Math.sin(currentYaw.current);
+      const cosYaw = Math.cos(currentYaw.current);
+
+      // Forward unit vector in view direction
+      const fwdX = -sinYaw * cosPitch;
+      const fwdY = -sinPitch;
+      const fwdZ = -cosYaw * cosPitch;
+
+      // Position camera directly at player eye level (~1.60m) slightly forward to prevent torso clipping
+      const eyeX = focusX + fwdX * 0.12;
+      const eyeY = focusY + 1.58 + fwdY * 0.06;
+      const eyeZ = focusZ + fwdZ * 0.12;
+
+      const targetPos = new THREE.Vector3(eyeX, eyeY, eyeZ);
+      currentCameraPos.current.lerp(targetPos, 1.0 - Math.exp(-40.0 * dt));
+      camera.position.copy(currentCameraPos.current);
+
+      const lookTarget = new THREE.Vector3(
+        eyeX + fwdX * 25.0,
+        eyeY + fwdY * 25.0,
+        eyeZ + fwdZ * 25.0
+      );
+      camera.lookAt(lookTarget);
+      return;
+    }
+
+    if (camera instanceof THREE.PerspectiveCamera && camera.near !== 0.2) {
+      camera.near = 0.2;
+      camera.updateProjectionMatrix();
     }
 
     // Target look-at point: character chest/head (natural center slightly below eye level)

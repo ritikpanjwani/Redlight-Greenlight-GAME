@@ -241,7 +241,7 @@ class GameEngine {
     this.ghostTimeoutId = window.setTimeout(() => {
       this.ghostTimeoutId = null;
       const current = useGameStore.getState();
-      if (current.gamePhase === 'PLAYER_ELIMINATED' && this.isEngineRunning) {
+      if (current.gamePhase === 'PLAYER_ELIMINATED' && this.isEngineRunning && current.screen === 'playing') {
         current.setIsGhost(true);
         current.setIsSpectating(true);
         current.setGhostNotification('ELIMINATED — GHOST MODE ACTIVATED');
@@ -317,7 +317,7 @@ class GameEngine {
     this.ghostTimeoutId = window.setTimeout(() => {
       this.ghostTimeoutId = null;
       const current = useGameStore.getState();
-      if (current.gamePhase === 'TIME_UP' && this.isEngineRunning) {
+      if (current.gamePhase === 'TIME_UP' && this.isEngineRunning && current.screen === 'playing') {
         current.setIsGhost(true);
         current.setIsSpectating(true);
         current.setGhostNotification('TIME EXPIRED — GHOST MODE ACTIVATED');

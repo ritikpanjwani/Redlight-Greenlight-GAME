@@ -36,15 +36,11 @@ class WebSocketAction(str, Enum):
     MATCH_ENDED = "MATCH_ENDED"
     ROOM_RESET = "ROOM_RESET"
 
-    # Grab & Throw Interaction Events (Phase 3)
-    GRAB_REQUEST = "GRAB_REQUEST"
-    GRAB_ACCEPTED = "GRAB_ACCEPTED"
-    GRAB_REJECTED = "GRAB_REJECTED"
-    GRAB_STATE_UPDATE = "GRAB_STATE_UPDATE"
-    THROW_REQUEST = "THROW_REQUEST"
-    THROW_RESULT = "THROW_RESULT"
-    INTERACTION_CANCELLED = "INTERACTION_CANCELLED"
-    INTERACTION_COMPLETED = "INTERACTION_COMPLETED"
+    # Freeze Ability Events (Proximity 4s Freeze)
+    FREEZE_REQUEST = "FREEZE_REQUEST"
+    PLAYER_FROZEN = "PLAYER_FROZEN"
+    PLAYER_UNFROZEN = "PLAYER_UNFROZEN"
+    SET_ROOM_VISIBILITY = "SET_ROOM_VISIBILITY"
 
     # Ghost Mode Events
     GHOST_MODE_ACTIVATED = "GHOST_MODE_ACTIVATED"
@@ -73,6 +69,7 @@ class PlayerSummary(BaseModel):
     is_ready: bool = False
     is_connected: bool = True
     status: PlayerStatus = PlayerStatus.WAITING
+    is_frozen: bool = False
     finish_rank: Optional[int] = None
     finish_time: Optional[float] = None
     elimination_reason: Optional[str] = None
@@ -84,6 +81,7 @@ class RoomStateUpdate(BaseModel):
     status: RoomStatus
     players: List[PlayerSummary]
     max_players: int = 12
+    is_public: bool = False
     match_time_remaining: float = 180.0
     game_phase: str = "WAITING"
     phase_elapsed_seconds: Optional[float] = None
@@ -118,8 +116,8 @@ class PlayerSnapshotItem(BaseModel):
     is_jumping: bool
     is_connected: bool = True
     status: PlayerStatus
+    is_frozen: bool = False
     finish_rank: Optional[int] = None
-    interaction_role: Optional[str] = None
 
 
 class MatchPhaseChangePayload(BaseModel):
@@ -181,44 +179,24 @@ class MatchEndedPayload(BaseModel):
     eliminated_count: int
 
 
-# Phase 3: Multiplayer Grab and Throw Schemas
-class GrabRequestPayload(BaseModel):
+# Proximity Freeze Ability Schemas (4s Duration, 8s Cooldown)
+class FreezeRequestPayload(BaseModel):
     target_id: str
 
 
-class GrabAcceptedPayload(BaseModel):
-    interaction_id: str
+class PlayerFrozenPayload(BaseModel):
     attacker_id: str
-    target_id: str
     attacker_name: str
+    target_id: str
     target_name: str
-    duration: float = 2.0
-    expires_at: float
+    duration: float = 4.0
+    frozen_until: float
 
 
-class GrabRejectedPayload(BaseModel):
-    target_id: str
-    reason: str
+class PlayerUnfrozenPayload(BaseModel):
+    player_id: str
 
 
-class ThrowRequestPayload(BaseModel):
-    interaction_id: str
-    throw_direction: Optional[Tuple[float, float, float]] = None
-
-
-class ThrowResultPayload(BaseModel):
-    interaction_id: str
-    attacker_id: str
-    target_id: str
-    impulse: Tuple[float, float, float]
-    stumble_duration: float = 0.8
-
-
-class InteractionCancelledPayload(BaseModel):
-    interaction_id: str
-    reason: str
-
-
-class InteractionCompletedPayload(BaseModel):
-    interaction_id: str
+class SetRoomVisibilityPayload(BaseModel):
+    is_public: bool
 

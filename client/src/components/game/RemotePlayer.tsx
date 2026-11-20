@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
@@ -24,11 +24,16 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
   const rightArmRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
 
-  // Procedural PBR Textures
-  const tracksuitTexture = useMemo(() => createTracksuitTexture(), []);
-  const bloodSplatterTexture = useMemo(() => createBloodSplatterTexture(), []);
+  // Procedural PBR Textures with robust lifecycle and re-acquisition
+  const [tracksuitTexture, setTracksuitTexture] = useState<THREE.CanvasTexture>(() => createTracksuitTexture());
+  const [bloodSplatterTexture, setBloodSplatterTexture] = useState<THREE.CanvasTexture>(() => createBloodSplatterTexture());
 
   useEffect(() => {
+    const tex = createTracksuitTexture();
+    const bTex = createBloodSplatterTexture();
+    setTracksuitTexture(tex);
+    setBloodSplatterTexture(bTex);
+
     return () => {
       releaseTracksuitTexture();
       releaseBloodSplatterTexture();
@@ -206,14 +211,14 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
   const isGhost = player.status === 'ghost';
 
   const ghostMatProps = isGhost
-    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.45 }
-    : {};
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.45, depthWrite: false }
+    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
   const ghostSkinProps = isGhost
-    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.35 }
-    : {};
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.35, depthWrite: false }
+    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
   const ghostWhiteProps = isGhost
-    ? { transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.5 }
-    : {};
+    ? { transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.5, depthWrite: false }
+    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
 
   return (
     <>
@@ -308,6 +313,78 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       )}
 
       {/* Outer Translucent Spectral Aura Shell for Ghost */}
+      {isGhost && (
+        <group position={[0, 1.0, 0]}>
+          <mesh>
+            <capsuleGeometry args={[0.42, 0.95, 14, 14]} />
+            <meshBasicMaterial
+              color="#38bdf8"
+              transparent
+              opacity={0.16}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          {/* Orbiting spectral particles */}
+          {[0, 1, 2, 3, 4, 5].map((idx) => {
+            const angle = (idx / 6) * Math.PI * 2;
+            const r = 0.55 + (idx % 2) * 0.15;
+            const y = -0.3 + (idx * 0.18);
+            return (
+              <mesh
+                key={idx}
+                position={[
+                  Math.cos(angle + animTime.current * 1.8) * r,
+                  y + Math.sin(animTime.current * 2.2 + idx) * 0.08,
+                  Math.sin(angle + animTime.current * 1.8) * r,
+                ]}
+              >
+                <sphereGeometry args={[0.03, 8, 8]} />
+                <meshBasicMaterial
+                  color="#67e8f9"
+                  transparent
+                  opacity={0.75}
+                  depthWrite={false}
+                  blending={THREE.AdditiveBlending}
+                />
+              </mesh>
+            );
+          })}
+        </group>
+      )}
+
+      {/* Authoritative Icy Frost Shell when Frozen */}
+      {player.is_frozen && (
+        <group position={[0, 0.95, 0]}>
+          <mesh>
+            <capsuleGeometry args={[0.44, 1.1, 14, 14]} />
+            <meshStandardMaterial
+              color="#67e8f9"
+              emissive="#0891b2"
+              emissiveIntensity={0.55}
+              roughness={0.1}
+              metalness={0.25}
+              transparent
+              opacity={0.65}
+              depthWrite={false}
+            />
+          </mesh>
+          {/* Ice crystal spikes */}
+          {[0, 1, 2, 3, 4, 5].map((i) => {
+            const ang = (i / 6) * Math.PI * 2;
+            return (
+              <mesh
+                key={i}
+                position={[Math.cos(ang) * 0.42, -0.2 + (i % 3) * 0.35, Math.sin(ang) * 0.42]}
+                rotation={[0.2, ang, 0.3]}
+              >
+                <coneGeometry args={[0.08, 0.45, 4]} />
+                <meshStandardMaterial color="#cffafe" roughness={0.1} transparent opacity={0.75} />
+              </mesh>
+            );
+          })}
+        </group>
+      )}
       {isGhost && (
         <group position={[0, 1.0, 0]}>
           <mesh>

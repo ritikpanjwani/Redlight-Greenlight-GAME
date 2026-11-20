@@ -12,6 +12,7 @@ import type {
   RemotePlayerState,
   MultiplayerMatchResults,
   SniperShotEffect,
+  CameraMode,
 } from '../types';
 import { soundManager } from '../game-logic/audioManager.ts';
 import { getStoredGuestName, saveStoredGuestName } from '../utils/nameValidator.ts';
@@ -36,6 +37,7 @@ interface MoveInput {
   jump: boolean;
   flyUp: boolean;
   flyDown: boolean;
+  freeze: boolean;
   grab: boolean;
   throw: boolean;
   // Mobile virtual joystick vector (-1 to 1)
@@ -101,10 +103,13 @@ interface GameState {
   setInput: (input: Partial<MoveInput>) => void;
   resetInput: () => void;
 
-  // Camera angles (radians) & pointer lock
+  // Camera angles (radians), perspective mode & pointer lock
   cameraYaw: number;
   cameraPitch: number;
   setCameraRotation: (yaw: number, pitch: number) => void;
+  cameraMode: CameraMode;
+  setCameraMode: (mode: CameraMode) => void;
+  toggleCameraMode: () => void;
   isPointerLocked: boolean;
   setIsPointerLocked: (locked: boolean) => void;
 
@@ -155,7 +160,16 @@ interface GameState {
   playerVisibility: VisibilityState;
   setPlayerVisibility: (vis: VisibilityState) => void;
 
-  // Multiplayer Grab & Throw System
+  // Proximity Freeze Ability (Replacing Grab & Throw)
+  isFrozen: boolean;
+  frozenUntil: number;
+  setIsFrozen: (frozen: boolean, until?: number) => void;
+  freezeCooldownUntil: number;
+  setFreezeCooldownUntil: (time: number) => void;
+  canFreezeTarget: { targetId: string; targetName: string } | null;
+  setCanFreezeTarget: (target: { targetId: string; targetName: string } | null) => void;
+
+  // Legacy Grab & Throw System (preserved for backward compatibility)
   activeInteraction: ActiveInteractionState | null;
   setActiveInteraction: (interaction: ActiveInteractionState | null) => void;
   canGrabTarget: { targetId: string; targetName: string } | null;
@@ -250,6 +264,7 @@ export const useGameStore = create<GameState>((set) => ({
     jump: false,
     flyUp: false,
     flyDown: false,
+    freeze: false,
     grab: false,
     throw: false,
     joystickX: 0,
@@ -272,6 +287,7 @@ export const useGameStore = create<GameState>((set) => ({
         jump: false,
         flyUp: false,
         flyDown: false,
+        freeze: false,
         grab: false,
         throw: false,
         joystickX: 0,
@@ -284,6 +300,12 @@ export const useGameStore = create<GameState>((set) => ({
   cameraYaw: 0,
   cameraPitch: 0.25,
   setCameraRotation: (cameraYaw, cameraPitch) => set({ cameraYaw, cameraPitch }),
+  cameraMode: 'third-person',
+  setCameraMode: (cameraMode) => set({ cameraMode }),
+  toggleCameraMode: () =>
+    set((state) => ({
+      cameraMode: state.cameraMode === 'third-person' ? 'first-person' : 'third-person',
+    })),
   isPointerLocked: false,
   setIsPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
 
@@ -382,6 +404,15 @@ export const useGameStore = create<GameState>((set) => ({
   // Environmental Cover & Visibility
   playerVisibility: 'DIRECTLY_VISIBLE',
   setPlayerVisibility: (playerVisibility) => set({ playerVisibility }),
+
+  // Proximity Freeze Ability (Replacing Grab & Throw)
+  isFrozen: false,
+  frozenUntil: 0,
+  setIsFrozen: (isFrozen, until = 0) => set({ isFrozen, frozenUntil: until }),
+  freezeCooldownUntil: 0,
+  setFreezeCooldownUntil: (freezeCooldownUntil) => set({ freezeCooldownUntil }),
+  canFreezeTarget: null,
+  setCanFreezeTarget: (canFreezeTarget) => set({ canFreezeTarget }),
 
   // Multiplayer Grab & Throw
   activeInteraction: null,

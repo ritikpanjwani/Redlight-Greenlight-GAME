@@ -232,8 +232,8 @@ def test_ghost_frozen_distance_preserved_on_match_end():
     assert p2_entry.distance_traveled == 16.0
 
 
-def test_ghost_cannot_grab_or_be_grabbed():
-    """6. Ghosts cannot initiate grabs and living players cannot grab ghosts."""
+def test_ghost_cannot_freeze_or_be_frozen():
+    """6. Ghosts cannot initiate freeze and living players cannot freeze ghosts."""
     async def run():
         room = GameRoom("ROOM_GHOST_6", "host_1")
         p_alive = RoomPlayer(player_id="alive1", name="AlivePlayer", number=1, websocket=None)
@@ -250,12 +250,12 @@ def test_ghost_cannot_grab_or_be_grabbed():
         p_ghost.is_ghost = True
         p_ghost.position = [0.0, 2.5, 9.0]
 
-        # 1. Ghost tries to grab alive player -> rejected
-        await room.handle_grab_request("ghost1", "alive1")
-        assert len(room.active_interactions) == 0
+        # 1. Ghost tries to freeze alive player -> rejected
+        await room.handle_freeze_request("ghost1", "alive1")
+        assert p_alive.is_frozen is False
 
-        # 2. Alive player tries to grab ghost -> rejected
-        await room.handle_grab_request("alive1", "ghost1")
-        assert len(room.active_interactions) == 0
+        # 2. Alive player tries to freeze ghost -> rejected
+        await room.handle_freeze_request("alive1", "ghost1")
+        assert p_ghost.is_frozen is False
 
     asyncio.run(run())

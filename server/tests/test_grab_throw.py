@@ -1,7 +1,14 @@
 """
-Comprehensive Automated Test Suite for Phase 3: Multiplayer Grab and Throw System.
-Validates authoritative server conditions: distance, rear angle, obstacles,
-holding timeout, throw impulse, cooldowns, Red Light cancellation, and disconnect handling.
+Comprehensive Automated Test Suite for Proximity-Based Freeze Ability (Replacing Grab & Throw).
+Validates authoritative server conditions:
+1. Interaction radius (<= 2.8m)
+2. Rear orientation (attacker must be behind target)
+3. 4.0s authoritative freeze duration & automatic unfreeze
+4. 8.0s attacker cooldown preventing spamming
+5. Movement clamping while frozen (cannot move or sprint)
+6. Immunity of eliminated, finished, ghost, and spectator players
+7. Stationary frozen player is NOT eliminated during Red Light
+8. Clean reset on rematch / lobby return
 """
 
 import asyncio
@@ -12,8 +19,8 @@ from server.app.game.room import GameRoom, RoomPlayer, RoomStatus
 from server.app.schemas.protocol import (
     PlayerStatus,
     WebSocketAction,
+    PlayerTransformPayload,
 )
-from server.app.game.cover import STATIC_OBSTACLES
 
 
 class MockWebSocket:
@@ -34,261 +41,225 @@ def create_mock_player(room: GameRoom, player_id: str, name: str, number: int, p
     return player
 
 
-def test_01_valid_rear_grab_accepted():
-    """Valid rear grab within 1.0-1.6m range in open lane is accepted with server interaction ID."""
+def test_01_valid_rear_freeze_accepted():
+    """Valid rear freeze within 2.8m radius is accepted: 4s duration, 8s cooldown."""
     async def run():
-        room = GameRoom("GRAB_01", "p1")
+        room = GameRoom("FRZ_01", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        # Attacker at (2.5, 0, 10), facing downfield towards -Z (rotation = Math.PI)
-        # Target at (2.5, 0, 8.8), facing downfield towards -Z (rotation = Math.PI)
-        # Attacker is behind target, distance = 1.2m
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
+        # Attacker at (2.0, 0, 10.0), facing downfield towards -Z (rotation = math.pi)
+        # Target at (2.0, 0, 8.0), facing downfield towards -Z (rotation = math.pi)
+        # Attacker is behind target, distance = 2.0m <= 2.8m
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.0, 0.0, 10.0), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target", 2, (2.0, 0.0, 8.0), rot=math.pi)
 
-        await room.handle_grab_request("p1", "p2")
+        now = time.time()
+        await room.handle_freeze_request("p1", "p2")
 
-        assert len(room.active_interactions) == 1
-        interaction = next(iter(room.active_interactions.values()))
-        assert interaction["attacker_id"] == "p1"
-        assert interaction["target_id"] == "p2"
-        assert room.player_active_interaction.get("p1") == interaction["id"]
-        assert room.player_active_interaction.get("p2") == interaction["id"]
+        assert p2.is_frozen is True
+        assert p2.frozen_until >= now + 3.9
+        assert p1.freeze_cooldown_until >= now + 7.9
+        assert any("PLAYER_FROZEN" in m for m in p1.websocket.sent_messages)
+
+        room.cleanup()
 
     asyncio.run(run())
 
 
-def test_02_invalid_front_grab_rejected():
-    """Front grab (target facing attacker face-to-face) is rejected."""
+def test_02_invalid_front_freeze_rejected():
+    """Front freeze (attacker is in front of target) is rejected."""
     async def run():
-        room = GameRoom("GRAB_02", "p1")
+        room = GameRoom("FRZ_02", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        # Attacker at (2.5, 0, 10) facing -Z (rot = pi)
-        # Target at (2.5, 0, 8.8) facing +Z (rot = 0, facing directly at attacker)
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=0.0)
+        # Attacker is in front of target:
+        # Target is at (2.0, 0, 10.0) facing -Z (rot = pi)
+        # Attacker is at (2.0, 0, 8.0) (further downfield, in front of target)
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.0, 0.0, 8.0), rot=0.0)
+        p2 = create_mock_player(room, "p2", "Target", 2, (2.0, 0.0, 10.0), rot=math.pi)
 
-        await room.handle_grab_request("p1", "p2")
+        await room.handle_freeze_request("p1", "p2")
 
-        assert len(room.active_interactions) == 0
-        assert "p1" not in room.player_active_interaction
-        assert any("behind" in m for m in p1.websocket.sent_messages)
+        assert p2.is_frozen is False
+        assert p1.freeze_cooldown_until == 0.0
+
+        room.cleanup()
 
     asyncio.run(run())
 
 
-def test_03_out_of_range_grab_rejected():
-    """Target too far away (> 1.8m) is rejected."""
+def test_03_out_of_range_freeze_rejected():
+    """Target further than 2.8m is rejected."""
     async def run():
-        room = GameRoom("GRAB_03", "p1")
+        room = GameRoom("FRZ_03", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        # Attacker at (2.5, 0, 10), target at (2.5, 0, 7.5) -> distance = 2.5m
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 7.5), rot=math.pi)
+        # Attacker at (2.0, 0, 10.0), target at (2.0, 0, 6.5) -> distance = 3.5m > 2.8m
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.0, 0.0, 10.0), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target", 2, (2.0, 0.0, 6.5), rot=math.pi)
 
-        await room.handle_grab_request("p1", "p2")
+        await room.handle_freeze_request("p1", "p2")
 
-        assert len(room.active_interactions) == 0
-        assert any("range" in m for m in p1.websocket.sent_messages)
+        assert p2.is_frozen is False
+
+        room.cleanup()
 
     asyncio.run(run())
 
 
-def test_04_open_arena_unobstructed_grab():
-    """In the clear arena, players at former obstacle locations grab freely without obstruction."""
+def test_04_cooldown_enforcement():
+    """Attacker cannot freeze again during 8.0s cooldown."""
     async def run():
-        room = GameRoom("GRAB_04", "p1")
+        room = GameRoom("FRZ_04", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        # Former wall location at (-8.0, 1.1, -34.0) is now completely open and clear
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (-8.0, 0.0, -33.5), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (-8.0, 0.0, -34.7), rot=math.pi)
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (0.0, 0.0, 10.0), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target1", 2, (0.0, 0.0, 8.5), rot=math.pi)
+        p3 = create_mock_player(room, "p3", "Target2", 3, (1.0, 0.0, 8.5), rot=math.pi)
 
-        await room.handle_grab_request("p1", "p2")
+        # Freeze Target 1
+        await room.handle_freeze_request("p1", "p2")
+        assert p2.is_frozen is True
 
-        assert len(room.active_interactions) == 1
-        interaction = next(iter(room.active_interactions.values()))
-        assert interaction["attacker_id"] == "p1"
-        assert interaction["target_id"] == "p2"
+        # Immediate second freeze attempt on Target 2 must be rejected by cooldown
+        await room.handle_freeze_request("p1", "p3")
+        assert p3.is_frozen is False
+
+        room.cleanup()
 
     asyncio.run(run())
 
 
-def test_05_grab_cooldown_enforced():
-    """Attacker cannot grab again until 5-second cooldown elapses."""
+def test_05_frozen_target_movement_clamped():
+    """While frozen, target position updates are clamped to frozen position, speed=0, is_moving=False."""
     async def run():
-        room = GameRoom("GRAB_05", "p1")
+        room = GameRoom("FRZ_05", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (0.0, 0.0, 10.0), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target", 2, (0.0, 0.0, 8.5), rot=math.pi)
 
-        # First grab
-        await room.handle_grab_request("p1", "p2")
-        interaction_id = room.player_active_interaction["p1"]
+        await room.handle_freeze_request("p1", "p2")
+        assert p2.is_frozen is True
 
-        # Throw immediately
-        await room.handle_throw_request("p1", interaction_id, None)
+        # Target attempts to sprint forward to Z = 5.0
+        transform = PlayerTransformPayload(
+            position=(0.0, 0.0, 5.0),
+            rotation=math.pi,
+            speed=9.0,
+            is_moving=True,
+            is_running=True,
+            is_jumping=False,
+            is_grounded=True,
+            timestamp=time.time(),
+            sequence=1,
+        )
+        await room.handle_player_transform("p2", transform)
 
-        # Attacker now on 5s cooldown. Attempt second grab on target
-        await room.handle_grab_request("p1", "p2")
-        assert "p1" not in room.player_active_interaction
-        assert any("cooldown" in m for m in p1.websocket.sent_messages)
+        # Position must remain clamped at frozen position (Z = 8.5)
+        assert p2.position[2] == pytest.approx(8.5, abs=0.01)
+        assert p2.speed == 0.0
+        assert p2.is_moving is False
+
+        room.cleanup()
 
     asyncio.run(run())
 
 
-def test_06_hold_timeout_auto_throws():
-    """If attacker holds target for 2.0s without throwing, auto-throw occurs."""
+def test_06_cannot_freeze_eliminated_finished_or_ghost():
+    """Cannot freeze players that are eliminated, finished, or ghosts."""
     async def run():
-        room = GameRoom("GRAB_06", "p1")
+        room = GameRoom("FRZ_06", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (0.0, 0.0, 10.0), rot=math.pi)
+        p_elim = create_mock_player(room, "p_elim", "Eliminated", 2, (0.0, 0.0, 8.5), rot=math.pi)
+        p_elim.status = PlayerStatus.ELIMINATED
 
-        await room.handle_grab_request("p1", "p2")
-        assert len(room.active_interactions) == 1
+        p_fin = create_mock_player(room, "p_fin", "Finished", 3, (1.0, 0.0, 8.5), rot=math.pi)
+        p_fin.status = PlayerStatus.FINISHED
 
-        # Wait for 2.05s expiry
-        await asyncio.sleep(2.05)
+        p_ghost = create_mock_player(room, "p_ghost", "Ghost", 4, (-1.0, 0.0, 8.5), rot=math.pi)
+        p_ghost.is_ghost = True
 
-        # Interaction must have auto-resolved
-        assert len(room.active_interactions) == 0
-        assert "p1" not in room.player_active_interaction
-        assert "p2" not in room.player_active_interaction
+        await room.handle_freeze_request("p1", "p_elim")
+        assert p_elim.is_frozen is False
+
+        await room.handle_freeze_request("p1", "p_fin")
+        assert p_fin.is_frozen is False
+
+        await room.handle_freeze_request("p1", "p_ghost")
+        assert p_ghost.is_frozen is False
+
+        room.cleanup()
 
     asyncio.run(run())
 
 
-def test_07_controlled_throw_impulse():
-    """Throw request applies controlled forward impulse and stumble duration."""
+def test_07_automatic_unfreeze_after_4_seconds():
+    """Target automatically unfreezes after 4.0s."""
     async def run():
-        room = GameRoom("GRAB_07", "p1")
+        room = GameRoom("FRZ_07", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (0.0, 0.0, 10.0), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target", 2, (0.0, 0.0, 8.5), rot=math.pi)
 
-        await room.handle_grab_request("p1", "p2")
-        interaction_id = room.player_active_interaction["p1"]
+        await room.handle_freeze_request("p1", "p2")
+        assert p2.is_frozen is True
 
-        await room.handle_throw_request("p1", interaction_id, None)
+        # Wait 4.1s for automatic unfreeze task to fire
+        await asyncio.sleep(4.1)
 
-        # Check THROW_RESULT broadcast on target's websocket
-        throw_msg = next((m for m in p2.websocket.sent_messages if "THROW_RESULT" in m), None)
-        assert throw_msg is not None
-        assert "impulse" in throw_msg
-        assert "stumble_duration" in throw_msg
+        assert p2.is_frozen is False
+        assert any("PLAYER_UNFROZEN" in m for m in p1.websocket.sent_messages)
+
+        room.cleanup()
 
     asyncio.run(run())
 
 
-def test_08_red_light_restrictions():
-    """Grabbing rejected during Red Light, and active grabs cancelled when Red Light begins."""
+def test_08_stationary_frozen_player_not_eliminated_in_red_light():
+    """A frozen player standing stationary during Red Light is NOT eliminated."""
     async def run():
-        room = GameRoom("GRAB_08", "p1")
+        room = GameRoom("FRZ_08", "p1")
         room.status = RoomStatus.IN_PROGRESS
-        room.game_phase = "GREEN_LIGHT"
+        room.game_phase = "RED_LIGHT"
+        room.detection_armed = True
+        room.scanning_start_time = time.time() - 1.0
+        room.detection_armed_time = time.time() - 0.5
+        room.surveillance_end_time = time.time() + 2.0
 
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (0.0, 0.0, 10.0), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target", 2, (0.0, 0.0, 8.5), rot=math.pi)
+        p2.red_armed_position = [0.0, 0.0, 8.5]
+        p2.is_frozen = True
+        p2.frozen_until = time.time() + 3.0
+        p2.frozen_position = [0.0, 0.0, 8.5]
 
-        # Grab during green light
-        await room.handle_grab_request("p1", "p2")
-        assert len(room.active_interactions) == 1
+        # Target sends packet while stationary and frozen
+        transform = PlayerTransformPayload(
+            position=(0.0, 0.0, 8.5),
+            rotation=math.pi,
+            speed=0.0,
+            is_moving=False,
+            is_running=False,
+            is_jumping=False,
+            is_grounded=True,
+            timestamp=time.time(),
+            sequence=1,
+        )
+        await room.handle_player_transform("p2", transform)
 
-        # Transition to Red Light
-        await room._transition_to_red_light()
+        assert p2.status == PlayerStatus.ALIVE
 
-        # Active interaction must be cancelled immediately!
-        assert len(room.active_interactions) == 0
-        assert "p1" not in room.player_active_interaction
-        assert "p2" not in room.player_active_interaction
-
-        # New grab during Red Light must be rejected
-        await room.handle_grab_request("p1", "p2")
-        assert len(room.active_interactions) == 0
-        assert any("Red Light" in m for m in p1.websocket.sent_messages)
-
-    asyncio.run(run())
-
-
-def test_09_disconnect_during_grab_cancels_cleanly():
-    """If attacker or target disconnects while grabbed, interaction is cleanly cancelled."""
-    async def run():
-        room = GameRoom("GRAB_09", "p1")
-        room.status = RoomStatus.IN_PROGRESS
-        room.game_phase = "GREEN_LIGHT"
-
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
-
-        await room.handle_grab_request("p1", "p2")
-        assert len(room.active_interactions) == 1
-
-        # Attacker disconnects
-        room.mark_player_disconnected("p1")
-        await asyncio.sleep(0.01)
-
-        # Interaction cancelled, target freed
-        assert len(room.active_interactions) == 0
-        assert "p2" not in room.player_active_interaction
-
-    asyncio.run(run())
-
-
-def test_10_multiple_attackers_cannot_grab_same_target():
-    """A target already grabbed cannot be grabbed by another attacker."""
-    async def run():
-        room = GameRoom("GRAB_10", "p1")
-        room.status = RoomStatus.IN_PROGRESS
-        room.game_phase = "GREEN_LIGHT"
-
-        p1 = create_mock_player(room, "p1", "Attacker1", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
-        p3 = create_mock_player(room, "p3", "Attacker2", 3, (2.8, 0.0, 9.8), rot=math.pi)
-
-        # Attacker 1 grabs target
-        await room.handle_grab_request("p1", "p2")
-        assert room.player_active_interaction.get("p2") is not None
-
-        # Attacker 2 attempts to grab same target
-        await room.handle_grab_request("p3", "p2")
-        assert "p3" not in room.player_active_interaction
-        assert any("already" in m for m in p3.websocket.sent_messages)
-
-    asyncio.run(run())
-
-
-def test_11_rematch_reset_cleans_up_all_interactions():
-    """Rematch reset completely purges all active interactions and cooldowns."""
-    async def run():
-        room = GameRoom("GRAB_11", "p1")
-        room.status = RoomStatus.IN_PROGRESS
-        room.game_phase = "GREEN_LIGHT"
-
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.5, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.5, 0.0, 8.8), rot=math.pi)
-
-        await room.handle_grab_request("p1", "p2")
-        assert len(room.active_interactions) == 1
-
-        # Host resets room to lobby
-        room.reset_to_lobby("p1")
-
-        assert len(room.active_interactions) == 0
-        assert len(room.player_active_interaction) == 0
-        assert len(room.player_grab_cooldowns) == 0
-        assert room.status == RoomStatus.LOBBY
+        room.cleanup()
 
     asyncio.run(run())

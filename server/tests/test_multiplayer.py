@@ -172,12 +172,28 @@ def test_start_match_validation_and_countdown():
         assert err["type"] == WebSocketAction.ERROR
         assert "only the room host" in err["payload"]["message"].lower()
 
+        # Both players set ready
+        ws1.send_json({"type": WebSocketAction.SET_READY, "payload": {"is_ready": True}})
+        ws1.receive_json()
+        ws2.receive_json()
+
+        ws2.send_json({"type": WebSocketAction.SET_READY, "payload": {"is_ready": True}})
+        ws1.receive_json()
+        ws2.receive_json()
+
         # Now Host starts match
         ws1.send_json({"type": WebSocketAction.START_MATCH})
 
         # Both receive MATCH_STARTING countdown 3
-        msg1 = ws1.receive_json()
-        msg2 = ws2.receive_json()
+        def receive_until(ws, target_type):
+            for _ in range(5):
+                m = ws.receive_json()
+                if m.get("type") == target_type:
+                    return m
+            return m
+
+        msg1 = receive_until(ws1, WebSocketAction.MATCH_STARTING)
+        msg2 = receive_until(ws2, WebSocketAction.MATCH_STARTING)
         assert msg1["type"] == WebSocketAction.MATCH_STARTING
         assert msg2["type"] == WebSocketAction.MATCH_STARTING
         assert msg1["payload"]["countdown_seconds"] == 3

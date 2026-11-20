@@ -36,7 +36,7 @@ class RoomManager:
         asyncio.create_task(self.delete_room(room_code))
 
     async def create_room(
-        self, player_name: str, websocket: WebSocket, max_players: int = 12
+        self, player_name: str, websocket: WebSocket, max_players: int = 12, is_public: bool = False
     ) -> Tuple[GameRoom, RoomPlayer]:
         # Validate player name strictly (SEC-002)
         valid_name = validate_player_name(player_name)
@@ -44,7 +44,7 @@ class RoomManager:
             room_code = self.generate_room_code()
             player_id = f"p_{uuid.uuid4().hex[:8]}"
 
-            room = GameRoom(room_code=room_code, host_id=player_id, max_players=max_players)
+            room = GameRoom(room_code=room_code, host_id=player_id, max_players=max_players, is_public=is_public)
             room.on_room_empty = self.on_room_abandoned
             player = room.add_player(player_id=player_id, name=valid_name, websocket=websocket)
 
@@ -219,9 +219,11 @@ class RoomManager:
                 "player_count": r.player_count,
                 "max_players": r.max_players,
                 "status": r.status.value if hasattr(r.status, "value") else str(r.status),
+                "is_public": r.is_public,
             }
             for r in self.rooms.values()
-            if (r.status.value if hasattr(r.status, "value") else str(r.status)) == "lobby"
+            if r.is_public
+            and (r.status.value if hasattr(r.status, "value") else str(r.status)) == "lobby"
             and r.player_count > 0
             and r.is_active
         ]

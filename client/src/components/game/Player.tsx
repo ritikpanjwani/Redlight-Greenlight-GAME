@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
@@ -40,16 +40,24 @@ export const Player: React.FC = () => {
   const setPlayerVisibility = useGameStore((state) => state.setPlayerVisibility);
   const activeInteraction = useGameStore((state) => state.activeInteraction);
   const isGhost = useGameStore((state) => state.isGhost);
-  const canGrabTarget = useGameStore((state) => state.canGrabTarget);
-  const setCanGrabTarget = useGameStore((state) => state.setCanGrabTarget);
-  const grabCooldownUntil = useGameStore((state) => state.grabCooldownUntil);
-  const stumbleUntil = useGameStore((state) => state.stumbleUntil);
+  const isFrozen = useGameStore((state) => state.isFrozen);
+  const freezeCooldownUntil = useGameStore((state) => state.freezeCooldownUntil);
+  const stumbleUntil = useGameStore((state) => state.stumbleUntil || 0);
+  const canFreezeTarget = useGameStore((state) => state.canFreezeTarget);
+  const setCanFreezeTarget = useGameStore((state) => state.setCanFreezeTarget);
+  const cameraMode = useGameStore((state) => state.cameraMode);
+  const remotePlayers = useGameStore((state) => state.remotePlayers);
 
-  // Procedural PBR Textures
-  const tracksuitTexture = useMemo(() => createTracksuitTexture(), []);
-  const bloodSplatterTexture = useMemo(() => createBloodSplatterTexture(), []);
+  // Procedural PBR Textures with robust lifecycle and re-acquisition
+  const [tracksuitTexture, setTracksuitTexture] = useState<THREE.CanvasTexture>(() => createTracksuitTexture());
+  const [bloodSplatterTexture, setBloodSplatterTexture] = useState<THREE.CanvasTexture>(() => createBloodSplatterTexture());
 
   useEffect(() => {
+    const tex = createTracksuitTexture();
+    const bTex = createBloodSplatterTexture();
+    setTracksuitTexture(tex);
+    setBloodSplatterTexture(bTex);
+
     return () => {
       releaseTracksuitTexture();
       releaseBloodSplatterTexture();
@@ -108,16 +116,40 @@ export const Player: React.FC = () => {
       if (bodyRef.current) {
         bodyRef.current.position.set(0, 0, 0);
         bodyRef.current.rotation.set(0, Math.PI, 0);
+        bodyRef.current.scale.set(1, 1, 1);
+        bodyRef.current.visible = true;
       }
       if (torsoRef.current) {
         torsoRef.current.position.set(0, 1.05, 0);
         torsoRef.current.rotation.set(0, 0, 0);
+        torsoRef.current.scale.set(1, 1, 1);
+        torsoRef.current.visible = true;
       }
-      if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
-      if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
-      if (leftArmRef.current) leftArmRef.current.rotation.set(0, 0, 0);
-      if (rightArmRef.current) rightArmRef.current.rotation.set(0, 0, 0);
-      if (headRef.current) headRef.current.rotation.set(0, 0, 0);
+      if (leftLegRef.current) {
+        leftLegRef.current.rotation.set(0, 0, 0);
+        leftLegRef.current.scale.set(1, 1, 1);
+        leftLegRef.current.visible = true;
+      }
+      if (rightLegRef.current) {
+        rightLegRef.current.rotation.set(0, 0, 0);
+        rightLegRef.current.scale.set(1, 1, 1);
+        rightLegRef.current.visible = true;
+      }
+      if (leftArmRef.current) {
+        leftArmRef.current.rotation.set(0, 0, 0);
+        leftArmRef.current.scale.set(1, 1, 1);
+        leftArmRef.current.visible = true;
+      }
+      if (rightArmRef.current) {
+        rightArmRef.current.rotation.set(0, 0, 0);
+        rightArmRef.current.scale.set(1, 1, 1);
+        rightArmRef.current.visible = true;
+      }
+      if (headRef.current) {
+        headRef.current.rotation.set(0, 0, 0);
+        headRef.current.scale.set(1, 1, 1);
+        headRef.current.visible = cameraMode !== 'first-person';
+      }
     }
   }, [gamePhase, storePlayerPosition]);
 
@@ -231,13 +263,20 @@ export const Player: React.FC = () => {
       return;
     }
 
-    // 1. Check if movement controls are allowed (Phase 3 & 4: Restraint and Stumble)
+    // 1. Check if movement controls are allowed (Phase 3 & 4: Restraint, Stumble, and Freeze)
     const isTargetRestrained = activeInteraction?.role === 'target';
     const isStumbling = performance.now() < stumbleUntil;
     const canAcceptMovementInput =
       (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT') &&
       !isTargetRestrained &&
-      !isStumbling;
+      !isStumbling &&
+      !isFrozen;
+
+    // Handle frozen immobilization (Rule 6: target cannot move or sprint)
+    if (isFrozen) {
+      currentSpeed.current = 0;
+      velocityY.current = 0;
+    }
 
     // Handle target player being physically restrained by attacker
     if (isTargetRestrained && activeInteraction) {
@@ -313,7 +352,7 @@ export const Player: React.FC = () => {
     currentSpeed.current = THREE.MathUtils.lerp(currentSpeed.current, targetMoveSpeed, 14 * dt);
     setSpeed(currentSpeed.current);
     setIsMoving(currentSpeed.current > 0.2);
-    setIsRunning(canSprint && currentSpeed.current > 6.0);
+    setIsRunning(canSprint && currentSpeed.current > 4.6);
 
     // 4. World Movement Vector Calculation relative to Camera Yaw
     if (hasMoveInput && canAcceptMovementInput) {
@@ -402,64 +441,6 @@ export const Player: React.FC = () => {
       GAME_CONFIG.ARENA_MAX_Z
     );
 
-    // Grab & Throw Targeting and Input Handling (Phase 3 & 4)
-    if (gameMode === 'multiplayer' && gamePhase === 'GREEN_LIGHT') {
-      // Scan for grab target when free
-      if (!activeInteraction && !isStumbling && performance.now() >= grabCooldownUntil) {
-        const remotePlayersObj = useGameStore.getState().remotePlayers;
-        let bestTarget: { targetId: string; targetName: string; dist: number } | null = null;
-        if (remotePlayersObj) {
-          const attFwdX = Math.sin(currentRotation.current);
-          const attFwdZ = Math.cos(currentRotation.current);
-
-          for (const remote of Object.values(remotePlayersObj)) {
-            if (remote.status !== 'alive') continue;
-
-            const toX = remote.position[0] - position.current.x;
-            const toZ = remote.position[2] - position.current.z;
-            const dist = Math.hypot(toX, toZ);
-
-            if (dist >= 0.8 && dist <= 1.8) {
-              const dotAttacker = (toX * attFwdX + toZ * attFwdZ) / dist;
-              const tarFwdX = Math.sin(remote.rotation);
-              const tarFwdZ = Math.cos(remote.rotation);
-              const dotTarget = (toX * tarFwdX + toZ * tarFwdZ) / dist;
-
-              // Must be facing target from behind in open arena
-              if (dotAttacker > 0.40 && dotTarget > 0.20) {
-                if (!bestTarget || dist < bestTarget.dist) {
-                  bestTarget = { targetId: remote.id, targetName: remote.name, dist };
-                }
-              }
-            }
-          }
-        }
-
-        if (bestTarget) {
-          if (canGrabTarget?.targetId !== bestTarget.targetId) {
-            setCanGrabTarget({ targetId: bestTarget.targetId, targetName: bestTarget.targetName });
-          }
-        } else if (canGrabTarget) {
-          setCanGrabTarget(null);
-        }
-      } else if (canGrabTarget) {
-        setCanGrabTarget(null);
-      }
-
-      // Execute Grab or Throw action inputs
-      if (input.grab || input.throw) {
-        if (activeInteraction?.role === 'attacker') {
-          // Attacker holding contestant: Trigger Throw
-          multiplayerService.sendThrowRequest(activeInteraction.id);
-          useGameStore.getState().setInput({ grab: false, throw: false });
-        } else if (input.grab && canGrabTarget && performance.now() >= grabCooldownUntil && !isStumbling) {
-          // Free attacker in range: Initiate Grab
-          multiplayerService.sendGrabRequest(canGrabTarget.targetId);
-          useGameStore.getState().setInput({ grab: false });
-        }
-      }
-    }
-
     // Evaluate Environmental Visibility & Shadow Occlusion (Throttled for Performance - Phase 5)
     frameCount.current += 1;
     const remotePlayersObj = useGameStore.getState().remotePlayers;
@@ -535,6 +516,8 @@ export const Player: React.FC = () => {
       // Body stays upright on X and Z; turns strictly on Y (yaw)
       bodyRef.current.position.set(0, 0, 0);
       bodyRef.current.rotation.set(0, currentRotation.current, 0);
+      bodyRef.current.scale.set(1, 1, 1);
+      bodyRef.current.visible = true;
     }
 
     setPlayerPosition([position.current.x, position.current.y, position.current.z]);
@@ -548,7 +531,7 @@ export const Player: React.FC = () => {
         currentRotation.current,
         currentSpeed.current,
         currentSpeed.current > 0.2 || isAirborneOrJumping,
-        canSprint && currentSpeed.current > 6.0,
+        canSprint && currentSpeed.current > 4.6,
         isAirborneOrJumping,
         isGrounded.current
       );
@@ -646,7 +629,7 @@ export const Player: React.FC = () => {
     } else if (isGrounded.current) {
       if (currentSpeed.current > 0.2) {
         // Continuous speed-normalized biomechanical gait cycle
-        const speedNorm = Math.min(1.0, currentSpeed.current / 10.4);
+        const speedNorm = Math.min(1.0, currentSpeed.current / GAME_CONFIG.SPRINT_SPEED);
         const strideFrequency = 8.5 + speedNorm * 9.0;
         animTime.current += dt * strideFrequency;
 
@@ -725,7 +708,7 @@ export const Player: React.FC = () => {
     }
 
     // Update ground dust puffs when running or sprinting on sand
-    if (currentSpeed.current > 4.5 && isGrounded.current && gamePhase === 'GREEN_LIGHT') {
+    if (currentSpeed.current > 3.8 && isGrounded.current && gamePhase === 'GREEN_LIGHT') {
       dustTimerRef.current += dt;
       if (dustTimerRef.current >= 0.12) {
         dustTimerRef.current = 0;
@@ -759,6 +742,57 @@ export const Player: React.FC = () => {
         mesh.visible = false;
       }
     });
+
+    // In first-person mode, hide local player head to prevent internal clipping
+    if (headRef.current) {
+      headRef.current.visible = cameraMode !== 'first-person';
+    }
+
+    // Authoritative Proximity Freeze candidate evaluation (rear-facing, <= 2.8m radius)
+    if (
+      gameMode === 'multiplayer' &&
+      (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT') &&
+      !isGhost &&
+      !isFrozen
+    ) {
+      const myX = position.current.x;
+      const myZ = position.current.z;
+      let bestTarget: { targetId: string; targetName: string } | null = null;
+      let bestDist = 2.8;
+
+      for (const remote of Object.values(remotePlayers)) {
+        if (remote.status !== 'alive' || remote.is_frozen) continue;
+        const dx = remote.position[0] - myX;
+        const dz = remote.position[2] - myZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= bestDist) {
+          // Target forward vector in Three.js coordinate system
+          const tgtRot = remote.rotation;
+          const tgtFwdX = Math.sin(tgtRot);
+          const tgtFwdZ = Math.cos(tgtRot);
+          const toAttX = myX - remote.position[0];
+          const toAttZ = myZ - remote.position[2];
+          const toAttLen = Math.hypot(toAttX, toAttZ);
+          if (toAttLen > 0.05) {
+            const dot = tgtFwdX * (toAttX / toAttLen) + tgtFwdZ * (toAttZ / toAttLen);
+            // Behind target: dot <= 0.35
+            if (dot <= 0.35) {
+              bestTarget = { targetId: remote.id, targetName: remote.name };
+              bestDist = dist;
+            }
+          }
+        }
+      }
+      setCanFreezeTarget(bestTarget);
+
+      // Trigger freeze when input.freeze is dispatched (e.g. from mobile button or keyboard)
+      if (input.freeze && bestTarget && performance.now() >= freezeCooldownUntil && !isFrozen) {
+        multiplayerService.sendFreezeRequest(bestTarget.targetId);
+        useGameStore.getState().setInput({ freeze: false });
+      }
+    } else if (canFreezeTarget) {
+      setCanFreezeTarget(null);
+    }
   });
 
   if (gamePhase === 'MATCH_OVER') {
@@ -766,14 +800,14 @@ export const Player: React.FC = () => {
   }
 
   const ghostMatProps = isGhost
-    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.45 }
-    : {};
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.45, depthWrite: false }
+    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
   const ghostSkinProps = isGhost
-    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.35 }
-    : {};
+    ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.35, depthWrite: false }
+    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
   const ghostWhiteProps = isGhost
-    ? { transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.5 }
-    : {};
+    ? { transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.5, depthWrite: false }
+    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
 
   return (
     <>
@@ -865,6 +899,39 @@ export const Player: React.FC = () => {
                     depthWrite={false}
                     blending={THREE.AdditiveBlending}
                   />
+                </mesh>
+              );
+            })}
+          </group>
+        )}
+
+        {/* Authoritative Icy Frost Shell when Frozen */}
+        {isFrozen && (
+          <group position={[0, 0.95, 0]}>
+            <mesh>
+              <capsuleGeometry args={[0.44, 1.1, 14, 14]} />
+              <meshStandardMaterial
+                color="#67e8f9"
+                emissive="#0891b2"
+                emissiveIntensity={0.55}
+                roughness={0.1}
+                metalness={0.25}
+                transparent
+                opacity={0.65}
+                depthWrite={false}
+              />
+            </mesh>
+            {/* Ice crystal spikes */}
+            {[0, 1, 2, 3, 4, 5].map((i) => {
+              const ang = (i / 6) * Math.PI * 2;
+              return (
+                <mesh
+                  key={i}
+                  position={[Math.cos(ang) * 0.42, -0.2 + (i % 3) * 0.35, Math.sin(ang) * 0.42]}
+                  rotation={[0.2, ang, 0.3]}
+                >
+                  <coneGeometry args={[0.08, 0.45, 4]} />
+                  <meshStandardMaterial color="#cffafe" roughness={0.1} transparent opacity={0.75} />
                 </mesh>
               );
             })}

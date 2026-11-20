@@ -27,6 +27,7 @@ export const RoomModals: React.FC = () => {
 
   // Create room state
   const [maxPlayers, setMaxPlayers] = useState(12);
+  const [isPublic, setIsPublic] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -40,10 +41,10 @@ export const RoomModals: React.FC = () => {
   const [loadingRooms, setLoadingRooms] = useState(false);
 
   useEffect(() => {
-    if (activeModal === 'joinRoom') {
+    if (activeModal === 'joinRoom' || activeModal === 'browseRooms') {
       loadRooms();
     }
-    if (activeModal === 'createRoom' || activeModal === 'joinRoom') {
+    if (activeModal === 'createRoom' || activeModal === 'joinRoom' || activeModal === 'browseRooms') {
       setNameInput(playerName || 'Contestant 456');
       setCreateError(null);
       setJoinError(null);
@@ -76,7 +77,7 @@ export const RoomModals: React.FC = () => {
     setPlayerName(checked.name);
 
     try {
-      await multiplayerService.createRoom(checked.name, maxPlayers);
+      await multiplayerService.createRoom(checked.name, maxPlayers, isPublic);
       // Socket event ROOM_JOINED will close modal and open lobby
     } catch (e: any) {
       setCreateError(e.message || 'Unable to create room. Please verify backend connection.');
@@ -108,7 +109,7 @@ export const RoomModals: React.FC = () => {
     }
   };
 
-  if (activeModal !== 'createRoom' && activeModal !== 'joinRoom') {
+  if (activeModal !== 'createRoom' && activeModal !== 'joinRoom' && activeModal !== 'browseRooms') {
     return null;
   }
 
@@ -176,6 +177,39 @@ export const RoomModals: React.FC = () => {
                 </div>
               </div>
 
+              {/* Room Visibility Selection (Public vs Private) */}
+              <div>
+                <label className="block text-xs font-mono text-neutral-400 uppercase mb-1.5">
+                  Room Visibility
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPublic(false)}
+                    className={`py-2 px-3 rounded-xl border text-xs font-mono font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                      !isPublic
+                        ? 'border-red-500 bg-red-950/40 text-red-200 ring-1 ring-red-500/40'
+                        : 'border-neutral-800 bg-neutral-950 text-neutral-400 hover:border-neutral-700'
+                    }`}
+                  >
+                    <span>🔒 PRIVATE ROOM</span>
+                    <span className="text-[10px] text-neutral-500 font-normal">Code-gated only (Unlisted)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPublic(true)}
+                    className={`py-2 px-3 rounded-xl border text-xs font-mono font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                      isPublic
+                        ? 'border-emerald-500 bg-emerald-950/40 text-emerald-200 ring-1 ring-emerald-500/40'
+                        : 'border-neutral-800 bg-neutral-950 text-neutral-400 hover:border-neutral-700'
+                    }`}
+                  >
+                    <span>🌐 PUBLIC ROOM</span>
+                    <span className="text-[10px] text-neutral-500 font-normal">Visible in Room Browser</span>
+                  </button>
+                </div>
+              </div>
+
               {createError && (
                 <div className="p-3 bg-red-950/60 border border-red-500/50 rounded-xl text-xs text-red-300 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
@@ -193,15 +227,15 @@ export const RoomModals: React.FC = () => {
               </button>
             </div>
           </div>
-        ) : (
+        ) : activeModal === 'joinRoom' ? (
           <div>
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
                 <KeyRound className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-xl font-black uppercase tracking-wide text-white">Join Survival Room</h3>
-                <p className="text-xs text-neutral-400">Enter room code to connect to an active match</p>
+                <h3 className="text-xl font-black uppercase tracking-wide text-white">Join Private Room</h3>
+                <p className="text-xs text-neutral-400">Enter a 6-digit room code to connect</p>
               </div>
             </div>
 
@@ -256,54 +290,137 @@ export const RoomModals: React.FC = () => {
                 </div>
               )}
 
-              {/* Available Lobbies List */}
-              <div className="pt-2">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-mono text-neutral-400 uppercase">Available Lobbies</span>
-                  <button
-                    onClick={loadRooms}
-                    disabled={loadingRooms}
-                    className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${loadingRooms ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
-                  </button>
+              <div className="pt-2 border-t border-neutral-800 flex justify-between items-center text-xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('browseRooms')}
+                  className="text-blue-400 hover:text-blue-300 font-mono flex items-center gap-1 cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" /> Browse Public Rooms instead &rarr;
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* BROWSE PUBLIC ROOMS MODAL */
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                  <Users className="w-5 h-5" />
                 </div>
+                <div>
+                  <h3 className="text-xl font-black uppercase tracking-wide text-white">Public Rooms</h3>
+                  <p className="text-xs text-neutral-400">Discover and join open matches with 1 click</p>
+                </div>
+              </div>
+              <button
+                onClick={loadRooms}
+                disabled={loadingRooms}
+                className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-mono text-emerald-400 flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingRooms ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
 
-                <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
-                  {availableRooms.length === 0 ? (
-                    <div className="text-center py-4 text-xs text-neutral-500 font-mono">
-                      No public rooms detected. Create one above!
-                    </div>
-                  ) : (
-                    availableRooms.map((room) => (
+            <div className="space-y-4">
+              {/* Contestant Name */}
+              <div>
+                <label className="block text-xs font-mono text-neutral-400 uppercase mb-1.5 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-neutral-400" /> Your Contestant Name
+                </label>
+                <input
+                  type="text"
+                  maxLength={16}
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Enter your name (e.g. Runner_01)"
+                  className="w-full bg-neutral-950 border border-neutral-800 focus:border-emerald-500 rounded-lg px-3.5 py-2 text-sm font-semibold text-neutral-100 font-mono outline-none transition-colors"
+                />
+              </div>
+
+              {joinError && (
+                <div className="p-3 bg-red-950/60 border border-red-500/50 rounded-xl text-xs text-red-300 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+                  <span>{joinError}</span>
+                </div>
+              )}
+
+              {/* Room Browser List */}
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {availableRooms.length === 0 ? (
+                  <div className="text-center py-8 bg-neutral-950/60 rounded-xl border border-neutral-800 text-xs text-neutral-400 font-mono flex flex-col items-center gap-2">
+                    <Users className="w-6 h-6 text-neutral-600" />
+                    <span>No active public rooms available right now.</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal('createRoom')}
+                      className="mt-1 px-3 py-1 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 rounded-lg font-bold"
+                    >
+                      Host a Public Room
+                    </button>
+                  </div>
+                ) : (
+                  availableRooms.map((room) => {
+                    const isFull = room.player_count >= room.max_players;
+                    return (
                       <div
                         key={room.room_code}
-                        className="flex items-center justify-between p-2.5 bg-neutral-950 border border-neutral-800 hover:border-neutral-700 rounded-xl text-xs transition-all"
+                        className="flex items-center justify-between p-3 bg-neutral-950 border border-neutral-800 hover:border-neutral-700 rounded-xl text-xs transition-all shadow-sm"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono font-bold text-neutral-200 tracking-wider">
-                            #{room.room_code}
-                          </span>
-                          <span className="text-neutral-400 text-[11px] truncate max-w-[100px]">
-                            Host: {room.host_name}
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-black text-sm text-emerald-400 tracking-wider">
+                              #{room.room_code}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-800 text-neutral-400 font-mono uppercase">
+                              {room.status}
+                            </span>
+                          </div>
+                          <span className="text-neutral-400 text-xs">
+                            Host: <span className="text-neutral-200 font-semibold">{room.host_name}</span>
                           </span>
                         </div>
+
                         <div className="flex items-center gap-3">
-                          <span className="text-neutral-400 font-mono text-[11px] flex items-center gap-1">
-                            <Users className="w-3 h-3" /> {room.player_count}/{room.max_players}
+                          <span className="text-neutral-300 font-mono text-xs flex items-center gap-1 bg-neutral-900 px-2 py-1 rounded-md border border-neutral-800">
+                            <Users className="w-3.5 h-3.5 text-neutral-400" /> {room.player_count} / {room.max_players}
                           </span>
                           <button
                             onClick={() => handleJoinSubmit(room.room_code)}
-                            className="px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-blue-400 font-bold rounded-lg transition-colors cursor-pointer"
+                            disabled={isFull || joinLoading}
+                            className={`px-3.5 py-1.5 rounded-lg font-bold text-xs tracking-wider uppercase transition-all flex items-center gap-1.5 ${
+                              isFull
+                                ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/40 cursor-pointer active:scale-95'
+                            }`}
                           >
-                            Join
+                            <span>{isFull ? 'Full' : 'Join'}</span>
+                            {!isFull && <ArrowRight className="w-3.5 h-3.5" />}
                           </button>
                         </div>
                       </div>
-                    ))
-                  )}
-                </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-neutral-800 flex justify-between items-center text-xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('joinRoom')}
+                  className="text-neutral-400 hover:text-white font-mono flex items-center gap-1 cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5" /> Have a private code? Join here
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('createRoom')}
+                  className="text-red-400 hover:text-red-300 font-mono font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  + Create Room
+                </button>
               </div>
             </div>
           </div>

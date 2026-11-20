@@ -11,12 +11,22 @@ __pycache__/
 dist/
 client/dist/
 build/
+*.tsbuildinfo
 
-# Environment Variables
+# Environment Variables & Secrets
 .env
+.env.*
+!.env.example
 client/.env
+client/.env.*
+!client/.env.example
 server/.env
+server/.env.*
+!server/.env.example
 *.local
+*.pem
+*.key
+*.cert
 
 # System & Editor Files
 .DS_Store
@@ -24,8 +34,12 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+*.tmp
 
-# Testing & Coverage
+# Testing, Coverage & Evidence
 .pytest_cache/
 .coverage
 htmlcov/
+browser_evidence/
+test_results/
+.eslintcache

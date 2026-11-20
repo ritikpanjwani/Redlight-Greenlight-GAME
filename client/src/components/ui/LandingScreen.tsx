@@ -5,7 +5,7 @@ import { socketClient } from '../../services/socket';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { soundManager } from '../../game-logic/audioManager';
 import { validateGuestName, generateSuggestedGuestName } from '../../utils/nameValidator';
-import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, Dices, User } from 'lucide-react';
+import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, Dices, User, Users } from 'lucide-react';
 
 export const LandingScreen: React.FC = () => {
   const setScreen = useGameStore((state) => state.setScreen);
@@ -156,35 +156,35 @@ export const LandingScreen: React.FC = () => {
       </header>
 
       {/* Hero & Center Menu */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 max-w-4xl mx-auto w-full text-center">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-3 sm:px-4 py-3 sm:py-8 max-w-4xl mx-auto w-full text-center">
         {/* Squid Game Iconic Symbols & Trial Badge */}
-        <div className="inline-flex items-center gap-3 px-5 py-2 rounded-full border border-rose-500/50 bg-neutral-900/90 text-rose-400 text-xs font-mono tracking-widest uppercase mb-5 shadow-[0_0_25px_rgba(225,29,72,0.25)]">
-          <span className="text-base text-rose-400 tracking-widest font-black">○ △ □</span>
+        <div className="inline-flex items-center gap-2 sm:gap-3 px-3.5 sm:px-5 py-1 sm:py-2 rounded-full border border-rose-500/50 bg-neutral-900/90 text-rose-400 text-[10px] sm:text-xs font-mono tracking-widest uppercase mb-2 sm:mb-5 shadow-[0_0_20px_rgba(225,29,72,0.25)]">
+          <span className="text-sm sm:text-base text-rose-400 tracking-widest font-black">○ △ □</span>
           <span className="text-neutral-600">|</span>
-          <span className="text-neutral-200 font-bold tracking-wider">TRIAL 01 • PLAYGROUND SURVIVAL</span>
+          <span className="text-neutral-200 font-bold tracking-wider">TRIAL 01 • SURVIVAL ARENA</span>
         </div>
 
         {/* Main Title */}
         <div className="flex flex-col items-center">
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight uppercase leading-tight">
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight uppercase leading-tight">
             <span className="text-emerald-400 drop-shadow-[0_2px_20px_rgba(16,185,129,0.3)]">
               GREEN LIGHT
             </span>
-            <span className="mx-2 sm:mx-4 text-neutral-500 font-light">&amp;</span>
+            <span className="mx-2 sm:mx-3 text-neutral-500 font-light">&amp;</span>
             <span className="text-rose-500 drop-shadow-[0_2px_20px_rgba(244,63,94,0.35)]">
               RED LIGHT
             </span>
           </h1>
         </div>
 
-        <p className="mt-3 text-base sm:text-lg text-neutral-300 max-w-xl mx-auto font-light leading-relaxed">
+        <p className="mt-1.5 sm:mt-3 text-xs sm:text-base text-neutral-300 max-w-xl mx-auto font-light leading-relaxed">
           Sprint on Green Light. Freeze instantly on Red Light. Any movement caught by the surveillance doll is fatal.
         </p>
 
         {/* Guest Identity Card */}
-        <div className="mt-6 w-full max-w-md bg-neutral-900/90 border border-neutral-800 rounded-2xl p-4 shadow-xl backdrop-blur-md">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-400 flex items-center gap-1.5 font-bold">
+        <div className="mt-3 sm:mt-6 w-full max-w-md bg-neutral-900/90 border border-neutral-800 rounded-2xl p-3 sm:p-4 shadow-xl backdrop-blur-md">
+          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+            <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-neutral-400 flex items-center gap-1.5 font-bold">
               <User className="w-3.5 h-3.5 text-emerald-400" />
               Contestant Callout
             </span>
@@ -192,14 +192,14 @@ export const LandingScreen: React.FC = () => {
               <span className={`text-[10px] font-mono ${playerName.length > 16 || playerName.length < 2 ? 'text-red-400' : 'text-neutral-500'}`}>
                 {playerName.length}/16
               </span>
-              <span className="px-2 py-0.5 bg-neutral-800 border border-neutral-700/80 rounded text-[11px] font-mono text-amber-400 font-bold">
+              <span className="px-2 py-0.5 bg-neutral-800 border border-neutral-700/80 rounded text-[10px] sm:text-[11px] font-mono text-amber-400 font-bold">
                 #{String(playerNumber).padStart(3, '0')}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className={`flex-1 flex items-center bg-neutral-950 border rounded-xl px-3.5 py-2.5 transition-all ${
+            <div className={`flex-1 flex items-center bg-neutral-950 border rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 transition-all ${
               nameError ? 'border-red-500 ring-1 ring-red-500/30' : 'border-neutral-700/80 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500/30'
             }`}>
               <input
@@ -208,63 +208,75 @@ export const LandingScreen: React.FC = () => {
                 onChange={(e) => handleNameChange(e.target.value)}
                 maxLength={16}
                 placeholder="Enter nickname..."
-                className="bg-transparent border-none outline-none text-sm font-bold text-white w-full font-mono placeholder:text-neutral-600"
+                className="bg-transparent border-none outline-none text-xs sm:text-sm font-bold text-white w-full font-mono placeholder:text-neutral-600"
               />
             </div>
             <button
               type="button"
               onClick={handleShuffleName}
               title="Generate Random Guest Name"
-              className="p-2.5 rounded-xl border border-neutral-700/80 bg-neutral-800/80 hover:bg-neutral-700 hover:border-neutral-600 text-neutral-300 hover:text-white transition-all active:scale-95 flex items-center justify-center shrink-0"
+              className="p-2 sm:p-2.5 rounded-xl border border-neutral-700/80 bg-neutral-800/80 hover:bg-neutral-700 hover:border-neutral-600 text-neutral-300 hover:text-white transition-all active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
             >
-              <Dices className="w-5 h-5 text-emerald-400" />
+              <Dices className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
             </button>
           </div>
 
           {/* Validation Feedback (Only shown if error) */}
           {nameError && (
-            <div className="mt-2 min-h-[16px] flex items-center text-[11px]">
+            <div className="mt-1.5 min-h-[16px] flex items-center text-[10px] sm:text-[11px]">
               <span className="text-red-400 font-mono flex items-center gap-1">
-                &bull; {nameError}
+                • {nameError}
               </span>
             </div>
           )}
         </div>
 
         {/* Action Buttons */}
-        <div className="mt-6 flex flex-col sm:flex-row gap-4 w-full max-w-md justify-center">
+        <div className="mt-3 sm:mt-5 flex flex-col sm:flex-row gap-3 sm:gap-4 w-full max-w-md justify-center">
           {/* Main Play Button */}
           <button
             onClick={handleStartGame}
-            className="group relative flex-1 flex items-center justify-center gap-3 px-8 py-4 rounded-xl font-black text-lg uppercase tracking-wider text-neutral-950 bg-emerald-500 hover:bg-emerald-400 shadow-[0_4px_25px_rgba(16,185,129,0.35)] hover:shadow-[0_4px_35px_rgba(16,185,129,0.6)] hover:scale-[1.02] active:scale-[0.98] transition-all overflow-hidden"
+            className="group relative flex-1 flex items-center justify-center gap-2.5 sm:gap-3 px-6 py-3 sm:py-3.5 rounded-xl font-black text-base sm:text-lg uppercase tracking-wider text-neutral-950 bg-emerald-500 hover:bg-emerald-400 shadow-[0_4px_20px_rgba(16,185,129,0.35)] hover:shadow-[0_4px_30px_rgba(16,185,129,0.5)] active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
           >
             <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
-            <Play className="w-5 h-5 fill-current transition-transform group-hover:scale-110" />
+            <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current transition-transform group-hover:scale-110" />
             <span>ENTER ARENA</span>
           </button>
         </div>
 
         {/* Secondary Lobby Buttons */}
-        <div className="mt-4 flex flex-wrap gap-3 w-full max-w-md justify-center">
+        <div className="mt-2.5 sm:mt-3.5 flex flex-wrap gap-2 sm:gap-3 w-full max-w-md justify-center">
           <button
             onClick={handleOpenCreateRoom}
-            className="flex-1 min-w-[120px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
+            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
           >
-            <PlusCircle className="w-4 h-4 text-emerald-400" />
+            <PlusCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
             <span>Create Room</span>
           </button>
 
           <button
-            onClick={handleOpenJoinRoom}
-            className="flex-1 min-w-[120px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
+            onClick={() => {
+              soundManager.unlockAudio();
+              if (!ensureValidName()) return;
+              setActiveModal('browseRooms');
+            }}
+            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
           >
-            <LogIn className="w-4 h-4 text-blue-400" />
-            <span>Join Room</span>
+            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400" />
+            <span>Browse Rooms</span>
+          </button>
+
+          <button
+            onClick={handleOpenJoinRoom}
+            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
+          >
+            <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-400" />
+            <span>Join with Code</span>
           </button>
 
           <button
             onClick={() => setActiveModal('howToPlay')}
-            className="flex-1 min-w-[120px] flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-sm font-semibold text-neutral-200 transition-all active:scale-95"
+            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
           >
             <HelpCircle className="w-4 h-4 text-amber-400" />
             <span>How to Play</span>

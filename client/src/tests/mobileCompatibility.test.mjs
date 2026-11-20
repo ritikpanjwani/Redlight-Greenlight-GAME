@@ -182,3 +182,74 @@ test('6. Graphics quality tier configuration properties', () => {
   assert.equal(highPreset.dpr, 2.0);
   assert.equal(highPreset.shadowMapSize, 2048);
 });
+
+test('7. Radial stamina indicator stroke dash calculations on mobile sprint button', () => {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius; // ~138.23
+
+  function calculateStaminaOffset(stamina) {
+    const clamped = Math.max(0, Math.min(100, stamina));
+    return circumference * (1 - clamped / 100);
+  }
+
+  // 100% Stamina -> offset is 0 (full ring)
+  const full = calculateStaminaOffset(100);
+  assert.equal(full, 0);
+
+  // 50% Stamina -> offset is half circumference
+  const half = calculateStaminaOffset(50);
+  assert.ok(Math.abs(half - circumference * 0.5) < 1e-4);
+
+  // 0% Stamina -> offset is full circumference (empty ring)
+  const empty = calculateStaminaOffset(0);
+  assert.ok(Math.abs(empty - circumference) < 1e-4);
+});
+
+test('8. Mobile contextual Freeze button visibility rules', () => {
+  function isMobileFreezeButtonVisible(gameMode, canFreezeTarget, isGhost, isFrozen) {
+    return gameMode === 'multiplayer' && Boolean(canFreezeTarget) && !isGhost && !isFrozen;
+  }
+
+  // Eligible target in range
+  assert.equal(isMobileFreezeButtonVisible('multiplayer', { targetId: 'p2', targetName: 'Player 2' }, false, false), true);
+
+  // Singleplayer match -> false
+  assert.equal(isMobileFreezeButtonVisible('singleplayer', { targetId: 'p2', targetName: 'Player 2' }, false, false), false);
+
+  // No target in range -> false
+  assert.equal(isMobileFreezeButtonVisible('multiplayer', null, false, false), false);
+
+  // Player is eliminated / ghost -> false
+  assert.equal(isMobileFreezeButtonVisible('multiplayer', { targetId: 'p2', targetName: 'Player 2' }, true, false), false);
+
+  // Player is frozen -> false
+  assert.equal(isMobileFreezeButtonVisible('multiplayer', { targetId: 'p2', targetName: 'Player 2' }, false, true), false);
+});
+
+test('9. Collapsible CCTV Doll Surveillance PIP mode logic', () => {
+  function getCCTVDimensions(compact, collapsed) {
+    if (collapsed) {
+      return { isPill: true, width: 0, height: 0 };
+    }
+    if (compact) {
+      return { isPill: false, width: 105, height: 68 };
+    }
+    return { isPill: false, width: 200, height: 130 };
+  }
+
+  // Mobile collapsed mode
+  const mobCollapsed = getCCTVDimensions(true, true);
+  assert.equal(mobCollapsed.isPill, true);
+
+  // Mobile expanded mode
+  const mobExpanded = getCCTVDimensions(true, false);
+  assert.equal(mobExpanded.isPill, false);
+  assert.equal(mobExpanded.width, 105);
+  assert.equal(mobExpanded.height, 68);
+
+  // Desktop normal mode
+  const desk = getCCTVDimensions(false, false);
+  assert.equal(desk.isPill, false);
+  assert.equal(desk.width, 200);
+  assert.equal(desk.height, 130);
+});

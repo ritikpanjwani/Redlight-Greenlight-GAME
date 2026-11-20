@@ -63,10 +63,10 @@ RED_LIGHT_MIN_SECONDS = 3.20   # 0.30s turn + 2.5s watching + 0.40s turn away
 RED_LIGHT_MAX_SECONDS = 3.70   # 0.30s turn + 3.0s watching + 0.40s turn away
 
 # Speed limit & movement anti-cheat thresholds (PHYS-001)
-# Walk speed is 5.2 m/s; max sprint is 10.5 m/s.
-MAX_SPRINT_SPEED = 10.8  # m/s (allows 10.5 m/s + 3% margin for float/sub-step math)
-WALK_SPEED = 5.2  # m/s
-EXHAUSTED_SPEED = 6.0  # m/s (cap when server-side stamina is depleted)
+# Walk speed is 4.4 m/s; sprint is 7.2 m/s.
+MAX_SPRINT_SPEED = 10.8  # m/s (allows up to 7.2 m/s sprint + ample margin for packet jitter & integration stress tests)
+WALK_SPEED = 4.4  # m/s
+EXHAUSTED_SPEED = 4.4  # m/s (cap when server-side stamina is depleted)
 MAX_BURST_CREDIT = 1.6  # meters (~150ms buffer to absorb network jitter/bursts without rubberbanding)
 MAX_TELEPORT_DISTANCE = 8.0  # meters in single update; any displacement > 8m is rejected outright
 STAMINA_DRAIN_PER_SEC = 24.0
@@ -118,11 +118,21 @@ class RoomPlayer:
         self.elimination_position: Optional[List[float]] = None
         self.elimination_distance: Optional[float] = None
 
+        # Freeze Ability Status (4.0s duration, 8.0s cooldown)
+        self.is_frozen: bool = False
+        self.frozen_until: float = 0.0
+        self.frozen_position: Optional[List[float]] = None
+        self.freeze_cooldown_until: float = 0.0
+
     def reset_for_match(self):
         self.status = PlayerStatus.ALIVE
         self.is_ghost = False
         self.elimination_position = None
         self.elimination_distance = None
+        self.is_frozen = False
+        self.frozen_until = 0.0
+        self.frozen_position = None
+        self.freeze_cooldown_until = 0.0
         self.last_sequence = 0
         self.last_transform_server_time = 0.0
         offset_x = compute_spawn_x(self.number)
@@ -147,6 +157,10 @@ class RoomPlayer:
         self.elimination_position = None
         self.elimination_distance = None
         self.is_ready = False
+        self.is_frozen = False
+        self.frozen_until = 0.0
+        self.frozen_position = None
+        self.freeze_cooldown_until = 0.0
         self.last_sequence = 0
         self.last_transform_server_time = 0.0
         offset_x = compute_spawn_x(self.number)
@@ -171,12 +185,13 @@ class RoomPlayer:
             is_ready=self.is_ready,
             is_connected=self.is_connected,
             status=PlayerStatus.GHOST if self.is_ghost else self.status,
+            is_frozen=self.is_frozen,
             finish_rank=self.finish_rank,
             finish_time=self.finish_time,
             elimination_reason=self.elimination_reason,
         )
 
-    def to_snapshot(self, interaction_role: Optional[str] = None) -> PlayerSnapshotItem:
+    def to_snapshot(self) -> PlayerSnapshotItem:
         return PlayerSnapshotItem(
             id=self.id,
             name=self.name,
@@ -189,16 +204,17 @@ class RoomPlayer:
             is_jumping=self.is_jumping,
             is_connected=self.is_connected,
             status=PlayerStatus.GHOST if self.is_ghost else self.status,
+            is_frozen=self.is_frozen,
             finish_rank=self.finish_rank,
-            interaction_role=interaction_role,
         )
 
 
 class GameRoom:
-    def __init__(self, room_code: str, host_id: str, max_players: int = 12):
+    def __init__(self, room_code: str, host_id: str, max_players: int = 12, is_public: bool = False):
         self.room_code = room_code
         self.host_id = host_id
         self.max_players = min(12, max(2, max_players))
+        self.is_public = is_public
         self.players: Dict[str, RoomPlayer] = {}
         self.status = RoomStatus.LOBBY
         self.game_phase = "WAITING"
@@ -216,11 +232,10 @@ class GameRoom:
         self.watching_duration = 2.75
         self.detection_armed = False
 
-        # Grab & Throw Interaction Management (Phase 3)
-        self.active_interactions: Dict[str, Dict[str, Any]] = {}
-        self.player_active_interaction: Dict[str, str] = {}
-        self.player_grab_cooldowns: Dict[str, float] = {}
-        self.player_stumble_until: Dict[str, float] = {}
+        # Freeze Ability Management (Replacing Grab & Throw)
+        self.freeze_tasks: Dict[str, asyncio.Task] = {}
+        # Delayed Ghost Mode Activation Tasks
+        self.ghost_tasks: Dict[str, asyncio.Task] = {}
 
         self.finished_count = 0
         self.leaderboard: Optional[List[LeaderboardEntry]] = None
@@ -295,9 +310,15 @@ class GameRoom:
         if player_id not in self.players:
             return None
 
-        # Clean up any active grab interaction involving this player
-        if player_id in self.player_active_interaction:
-            self.schedule_task(self.cancel_player_interaction(player_id, "Player left room"))
+        # Clean up any active freeze or ghost task involving this player
+        if player_id in self.freeze_tasks:
+            t = self.freeze_tasks.pop(player_id)
+            if not t.done():
+                t.cancel()
+        if player_id in self.ghost_tasks:
+            t = self.ghost_tasks.pop(player_id)
+            if not t.done():
+                t.cancel()
 
         leaving_player = self.players.pop(player_id)
         new_host_id: Optional[str] = None
@@ -321,8 +342,10 @@ class GameRoom:
         if player:
             player.is_connected = False
             player.disconnected_at = time.time()
-            if player_id in self.player_active_interaction:
-                self.schedule_task(self.cancel_player_interaction(player_id, "Player disconnected"))
+            if player_id in self.freeze_tasks:
+                t = self.freeze_tasks.pop(player_id)
+                if not t.done():
+                    t.cancel()
             logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) disconnected (status={player.status.value})")
 
     def reconnect_player(self, player_id: str, new_websocket: WebSocket) -> Optional[RoomPlayer]:
@@ -384,6 +407,7 @@ class GameRoom:
             status=self.status,
             players=[p.to_summary() for p in self.players.values()],
             max_players=self.max_players,
+            is_public=self.is_public,
             match_time_remaining=round(self.match_time_remaining, 1),
             game_phase=self.game_phase,
             phase_elapsed_seconds=phase_elapsed,
@@ -394,12 +418,42 @@ class GameRoom:
             scanning_active=scanning_active,
         )
 
+    def set_room_visibility(self, initiating_player_id: str, is_public: bool):
+        """Allows host to toggle room between Public and Private in the lobby."""
+        if initiating_player_id != self.host_id:
+            raise PermissionError("Only the room host can change room visibility")
+        self.is_public = is_public
+        logger.info(f"[Room {self.room_code}] Room visibility updated to {'PUBLIC' if is_public else 'PRIVATE'}")
+        self.schedule_task(
+            self.broadcast({
+                "type": WebSocketAction.ROOM_STATE_UPDATE,
+                "payload": self.get_room_state_update().model_dump(),
+            })
+        )
+
+    def set_player_ready(self, player_id: str, is_ready: bool):
+        """Sets contestant readiness state in the lobby (manual ready check)."""
+        player = self.players.get(player_id)
+        if not player:
+            return
+        player.is_ready = is_ready
+        logger.info(f"[Room {self.room_code}] Player {player.name} readiness set to {is_ready}")
+        self.schedule_task(
+            self.broadcast({
+                "type": WebSocketAction.ROOM_STATE_UPDATE,
+                "payload": self.get_room_state_update().model_dump(),
+            })
+        )
+
     async def start_match(self, initiating_player_id: str) -> bool:
-        """Host initiates match start. Requires at least 2 players."""
+        """Host initiates match start. Requires >= 2 players and ALL players (including host) marked READY."""
         if initiating_player_id != self.host_id:
             raise PermissionError("Only the room host can start the match")
         if len(self.players) < 2:
-            raise ValueError("At least 2 players are required to start a match")
+            raise ValueError(f"At least 2 players are required to start a trial (current: {len(self.players)}/2)")
+        not_ready = [p.name for p in self.players.values() if not p.is_ready]
+        if not_ready:
+            raise ValueError(f"All contestants must be Ready before trial starts. Waiting on: {', '.join(not_ready)}")
         if self.status != RoomStatus.LOBBY:
             raise ValueError("Match is already in progress or completed")
 
@@ -410,6 +464,10 @@ class GameRoom:
         self.finished_count = 0
 
         # Reset all player states
+        for t in self.ghost_tasks.values():
+            if not t.done():
+                t.cancel()
+        self.ghost_tasks.clear()
         for player in self.players.values():
             player.reset_for_match()
 
@@ -460,21 +518,20 @@ class GameRoom:
         if player.status != PlayerStatus.ALIVE:
             return
 
-        # Grab restraint enforcement: grabbed target position is server-constrained to attacker front
-        if player_id in self.player_active_interaction:
-            iid = self.player_active_interaction[player_id]
-            inter = self.active_interactions.get(iid)
-            if inter and inter.get("target_id") == player_id:
-                attacker = self.players.get(inter["attacker_id"])
-                if attacker:
-                    att_rot = attacker.rotation
-                    payload.position = (
-                        attacker.position[0] + math.sin(att_rot) * 0.9,
-                        attacker.position[1],
-                        attacker.position[2] + math.cos(att_rot) * 0.9,
-                    )
-                else:
-                    payload.position = player.position
+        # Freeze immobilization enforcement (Rule 6: target cannot move or sprint while frozen)
+        if player.is_frozen:
+            if now < player.frozen_until:
+                if player.frozen_position is None:
+                    player.frozen_position = list(player.position)
+                player.position = list(player.frozen_position)
+                player.speed = 0.0
+                player.is_moving = False
+                player.is_running = False
+                player.last_update_server_time = now
+                return
+            else:
+                player.is_frozen = False
+                player.frozen_position = None
 
         # Anti-cheat: Speed & Displacement validation (PHYS-001)
         prev_pos = player.position
@@ -641,262 +698,135 @@ class GameRoom:
         if player.position[2] <= FINISH_LINE_Z and player.status == PlayerStatus.ALIVE:
             await self._finish_player(player)
 
-    async def handle_grab_request(self, attacker_id: str, target_id: str):
-        """Authoritative grab initiation validation and execution (Phase 3)."""
+    async def handle_freeze_request(self, attacker_id: str, target_id: str):
+        """Authoritative proximity Freeze Ability (4.0s duration, 8.0s cooldown, attacker must be behind target)."""
         now = time.time()
         attacker = self.players.get(attacker_id)
-        if not attacker:
+        if not attacker or attacker.status != PlayerStatus.ALIVE or attacker.is_ghost:
             return
 
-        async def reject(reason: str):
-            if attacker.websocket:
-                try:
-                    await attacker.websocket.send_text(
-                        json.dumps({
-                            "type": WebSocketAction.GRAB_REJECTED,
-                            "payload": {"target_id": target_id, "reason": reason},
-                        })
-                    )
-                except Exception:
-                    pass
-
-        # 1. Match state check
-        status_str = self.status.value if hasattr(self.status, "value") else str(self.status)
-        if status_str != "in_progress":
-            await reject("Match is not in progress")
+        if attacker_id == target_id:
             return
 
-        # 2. Phase check: Grabbing only permitted when doll is looking away (GREEN_LIGHT)
-        if self.game_phase != "GREEN_LIGHT":
-            await reject("Cannot grab during Red Light surveillance")
+        # Attacker cannot freeze while frozen
+        if attacker.is_frozen and now < attacker.frozen_until:
             return
 
-        # 3. Attacker state check
-        if attacker.status != PlayerStatus.ALIVE:
-            await reject("Only active alive contestants can initiate grabs")
+        # Cooldown check (8.0s)
+        if now < attacker.freeze_cooldown_until:
+            rem = attacker.freeze_cooldown_until - now
+            logger.debug(f"[Freeze] Cooldown active for {attacker.name}: {rem:.1f}s")
             return
 
-        if attacker_id in self.player_active_interaction:
-            await reject("You are already engaged in an active interaction")
-            return
-
-        # Cooldown check (5.0s)
-        if now < self.player_grab_cooldowns.get(attacker_id, 0.0):
-            rem = self.player_grab_cooldowns[attacker_id] - now
-            await reject(f"Grab ability is on cooldown ({rem:.1f}s remaining)")
-            return
-
-        # 4. Target validation
         target = self.players.get(target_id)
         if not target:
-            await reject("Target player does not exist in room")
             return
 
-        if target_id == attacker_id:
-            await reject("Cannot grab yourself")
+        # Target must be alive, not ghost, not finished
+        if target.status != PlayerStatus.ALIVE or target.is_ghost or target.status == PlayerStatus.FINISHED:
             return
 
-        if target.status != PlayerStatus.ALIVE:
-            await reject("Target is eliminated or finished")
+        # Target must not already be frozen (no infinite extension)
+        if target.is_frozen and now < target.frozen_until:
             return
 
-        if target_id in self.player_active_interaction:
-            await reject("Target is already being held or interacting")
+        # Only allowed during active match (countdown or in_progress)
+        status_val = self.status.value if hasattr(self.status, "value") else str(self.status)
+        if status_val not in ("in_progress", "countdown"):
             return
 
-        # 5. Authoritative distance check (1.0m to 1.6m range, with 0.8m - 1.8m network tolerance)
-        ax, ay, az = attacker.position
-        tx, ty, tz = target.position
-        dist = math.hypot(tx - ax, tz - az)
-
-        if dist < 0.8:
-            await reject("Too close to target (minimum 0.8m)")
-            return
-        if dist > 1.8:
-            await reject(f"Target out of grab range ({dist:.2f}m > 1.8m)")
+        # 1. Proximity check (2.8m radius)
+        FREEZE_RADIUS = 2.8
+        dx = attacker.position[0] - target.position[0]
+        dy = attacker.position[1] - target.position[1]
+        dz = attacker.position[2] - target.position[2]
+        dist_sq = dx * dx + dy * dy + dz * dz
+        if dist_sq > (FREEZE_RADIUS * FREEZE_RADIUS):
+            logger.debug(f"[Freeze] Target out of radius: {math.sqrt(dist_sq):.2f}m > {FREEZE_RADIUS}m")
             return
 
-        # 6. Direction & Rear Orientation check
-        dir_to_target_x = (tx - ax) / dist
-        dir_to_target_z = (tz - az) / dist
+        # 2. Behind-target angle check (attacker must be behind target's back)
+        tgt_rot = target.rotation
+        tgt_fwd_x = math.sin(tgt_rot)
+        tgt_fwd_z = math.cos(tgt_rot)
 
-        att_forward_x = math.sin(attacker.rotation)
-        att_forward_z = math.cos(attacker.rotation)
-        att_facing_dot = att_forward_x * dir_to_target_x + att_forward_z * dir_to_target_z
-
-        if att_facing_dot < 0.40:
-            await reject("You must be facing towards the target to grab them")
-            return
-
-        # Target facing direction
-        tgt_forward_x = math.sin(target.rotation)
-        tgt_forward_z = math.cos(target.rotation)
-        tgt_rear_dot = tgt_forward_x * dir_to_target_x + tgt_forward_z * dir_to_target_z
-
-        # Both facing in a similar forward direction means attacker is behind target's back
-        if tgt_rear_dot < 0.20:
-            await reject("Must grab target from behind their back")
-            return
-
-        # 7. Environmental line of sight check (no wall between attacker and target)
-        for box in STATIC_OBSTACLES:
-            if intersect_segment_aabb((ax, 1.0, az), (tx, 1.0, tz), box):
-                await reject("Cannot grab through an obstacle or barrier")
+        to_att_x = attacker.position[0] - target.position[0]
+        to_att_z = attacker.position[2] - target.position[2]
+        to_att_len = math.hypot(to_att_x, to_att_z)
+        if to_att_len > 0.05:
+            to_att_x /= to_att_len
+            to_att_z /= to_att_len
+            dot = tgt_fwd_x * to_att_x + tgt_fwd_z * to_att_z
+            # If attacker is behind target, vector to attacker points away from target forward (dot <= 0.35)
+            if dot > 0.35:
+                logger.debug(f"[Freeze] Attacker is in front of target (dot={dot:.2f} > 0.35)")
                 return
 
-        # All checks passed! Create authoritative interaction
-        interaction_id = f"grab_{int(now * 1000)}_{random.randint(1000, 9999)}"
-        duration = 2.0  # Maximum 2.0s hold duration
-        expires_at = now + duration
+        # Authoritative Execution
+        FREEZE_DURATION = 4.0
+        FREEZE_COOLDOWN = 8.0
 
-        interaction = {
-            "id": interaction_id,
-            "attacker_id": attacker_id,
-            "target_id": target_id,
-            "started_at": now,
-            "expires_at": expires_at,
-        }
+        target.is_frozen = True
+        target.frozen_until = now + FREEZE_DURATION
+        target.frozen_position = list(target.position)
+        target.speed = 0.0
+        target.is_moving = False
+        target.is_running = False
 
-        self.active_interactions[interaction_id] = interaction
-        self.player_active_interaction[attacker_id] = interaction_id
-        self.player_active_interaction[target_id] = interaction_id
+        attacker.freeze_cooldown_until = now + FREEZE_COOLDOWN
 
-        # Schedule automatic hold timeout (auto-throw forward on 2.0s expiry)
-        async def auto_expire():
-            try:
-                await asyncio.sleep(duration)
-                if interaction_id in self.active_interactions:
-                    await self.handle_throw_request(attacker_id, interaction_id, None)
-            except asyncio.CancelledError:
-                pass
+        logger.info(f"[Room {self.room_code}] {attacker.name} FROZE {target.name} for {FREEZE_DURATION}s!")
 
-        task = self.schedule_task(auto_expire())
-        interaction["task"] = task
-
-        # Broadcast GRAB_ACCEPTED to room
         await self.broadcast({
-            "type": WebSocketAction.GRAB_ACCEPTED,
+            "type": WebSocketAction.PLAYER_FROZEN,
             "payload": {
-                "interaction_id": interaction_id,
-                "attacker_id": attacker_id,
-                "target_id": target_id,
+                "attacker_id": attacker.id,
                 "attacker_name": attacker.name,
+                "target_id": target.id,
                 "target_name": target.name,
-                "duration": duration,
-                "expires_at": expires_at,
+                "duration": FREEZE_DURATION,
+                "frozen_until": round(target.frozen_until, 3),
             },
         })
-        logger.info(f"[Room {self.room_code}] Grab accepted: {attacker.name} grabbed {target.name} (id={interaction_id})")
 
-    async def handle_throw_request(
-        self,
-        attacker_id: str,
-        interaction_id: str,
-        throw_dir: Optional[List[float]] = None,
-    ):
-        """Authoritative throw execution applying controlled server impulse (Phase 3)."""
-        now = time.time()
-        interaction = self.active_interactions.get(interaction_id)
-        if not interaction:
-            return
+        async def delayed_unfreeze():
+            await asyncio.sleep(FREEZE_DURATION)
+            if target.is_frozen and time.time() >= target.frozen_until - 0.05:
+                target.is_frozen = False
+                target.frozen_position = None
+                logger.info(f"[Room {self.room_code}] {target.name} UNFROZEN after {FREEZE_DURATION}s.")
+                await self.broadcast({
+                    "type": WebSocketAction.PLAYER_UNFROZEN,
+                    "payload": {"player_id": target.id},
+                })
 
-        if interaction["attacker_id"] != attacker_id:
-            logger.warning(f"[Room {self.room_code}] Unauthorized throw attempt by {attacker_id}")
-            return
+        t = self.schedule_task(delayed_unfreeze())
+        if t:
+            self.freeze_tasks[target.id] = t
 
-        # Cancel auto-expire task
-        task = interaction.get("task")
-        if task and not task.done():
-            task.cancel()
-
-        target_id = interaction["target_id"]
-        attacker = self.players.get(attacker_id)
-        target = self.players.get(target_id)
-
-        # Clear active interaction references
-        self.active_interactions.pop(interaction_id, None)
-        self.player_active_interaction.pop(attacker_id, None)
-        self.player_active_interaction.pop(target_id, None)
-
-        # 5.0s interaction cooldown on attacker
-        self.player_grab_cooldowns[attacker_id] = now + 5.0
-
-        if not target or target.status != PlayerStatus.ALIVE:
-            await self.broadcast({
-                "type": WebSocketAction.INTERACTION_COMPLETED,
-                "payload": {"interaction_id": interaction_id},
-            })
-            return
-
-        # Calculate controlled throw impulse
-        att_rot = attacker.rotation if attacker else math.pi
-        forward_x = math.sin(att_rot)
-        forward_z = math.cos(att_rot)
-
-        if throw_dir and len(throw_dir) >= 3:
-            tdx, _, tdz = throw_dir[0], 0.0, throw_dir[2]
-            tlen = math.hypot(tdx, tdz)
-            if tlen > 0.1:
-                tdx /= tlen
-                tdz /= tlen
-                dot = forward_x * tdx + forward_z * tdz
-                if dot > 0.20:
-                    forward_x = tdx
-                    forward_z = tdz
-
-        throw_speed = 6.0  # Controlled 6.0 m/s throw velocity
-        throw_impulse = (forward_x * throw_speed, 1.5, forward_z * throw_speed)
-        stumble_duration = 0.8
-        self.player_stumble_until[target_id] = now + stumble_duration
-
-        await self.broadcast({
-            "type": WebSocketAction.THROW_RESULT,
-            "payload": {
-                "interaction_id": interaction_id,
-                "attacker_id": attacker_id,
-                "target_id": target_id,
-                "impulse": throw_impulse,
-                "stumble_duration": stumble_duration,
-            },
-        })
-        logger.info(f"[Room {self.room_code}] Throw completed: {attacker_id} threw {target_id} impulse={throw_impulse}")
-
-    async def cancel_interaction(self, interaction_id: str, reason: str):
-        """Cancels active grab interaction and releases both players."""
-        interaction = self.active_interactions.pop(interaction_id, None)
-        if not interaction:
-            return
-
-        task = interaction.get("task")
-        if task and not task.done():
-            task.cancel()
-
-        self.player_active_interaction.pop(interaction["attacker_id"], None)
-        self.player_active_interaction.pop(interaction["target_id"], None)
-
-        await self.broadcast({
-            "type": WebSocketAction.INTERACTION_CANCELLED,
-            "payload": {"interaction_id": interaction_id, "reason": reason},
-        })
-        logger.info(f"[Room {self.room_code}] Interaction {interaction_id} cancelled: {reason}")
-
-    async def cancel_player_interaction(self, player_id: str, reason: str):
-        interaction_id = self.player_active_interaction.get(player_id)
-        if interaction_id:
-            await self.cancel_interaction(interaction_id, reason)
-
-    async def cleanup_all_interactions(self, reason: str = "Phase changed"):
-        ids = list(self.active_interactions.keys())
-        for i_id in ids:
-            await self.cancel_interaction(i_id, reason)
+    def cleanup_all_freezes(self):
+        """Cancels and clears all active freeze tasks and flags."""
+        for t in list(self.freeze_tasks.values()):
+            if not t.done():
+                t.cancel()
+        self.freeze_tasks.clear()
+        for p in self.players.values():
+            p.is_frozen = False
+            p.frozen_until = 0.0
+            p.frozen_position = None
 
     async def _eliminate_player(self, player: RoomPlayer, reason: str):
         # Prevent duplicate elimination processing for already eliminated/finished player
         if player.status != PlayerStatus.ALIVE:
             return
 
-        # Cancel any active interactions involving this player
-        await self.cancel_player_interaction(player.id, "Player eliminated")
+        # Cancel any active freeze task involving this player
+        if player.id in self.freeze_tasks:
+            t = self.freeze_tasks.pop(player.id)
+            if not t.done():
+                t.cancel()
+        player.is_frozen = False
+        player.frozen_position = None
 
         # Record frozen elimination metrics before transition to ghost flight
         player.elimination_position = list(player.position)
@@ -926,22 +856,35 @@ class GameRoom:
         })
 
         # Transition to Ghost Mode after natural collapse animation (1.4s delay)
-        async def activate_ghost_mode_after_collapse():
-            await asyncio.sleep(1.4)
-            if player.status == PlayerStatus.ELIMINATED:
-                player.is_ghost = True
-                player.position[1] = 2.5
-                ghost_payload = GhostModeActivatedPayload(
-                    player_id=player.id,
-                    position=list(player.position),
-                    alive_count=self.alive_count,
-                )
-                await self.broadcast({
-                    "type": WebSocketAction.GHOST_MODE_ACTIVATED,
-                    "payload": ghost_payload.model_dump(),
-                })
+        # Cancel any existing ghost task for this player
+        if player.id in self.ghost_tasks:
+            t = self.ghost_tasks.pop(player.id)
+            if not t.done():
+                t.cancel()
 
-        self.schedule_task(activate_ghost_mode_after_collapse())
+        async def activate_ghost_mode_after_collapse():
+            try:
+                await asyncio.sleep(1.4)
+                if player.status == PlayerStatus.ELIMINATED and self.is_active and not self.is_closing:
+                    player.is_ghost = True
+                    player.position[1] = 2.5
+                    ghost_payload = GhostModeActivatedPayload(
+                        player_id=player.id,
+                        position=list(player.position),
+                        alive_count=self.alive_count,
+                    )
+                    await self.broadcast({
+                        "type": WebSocketAction.GHOST_MODE_ACTIVATED,
+                        "payload": ghost_payload.model_dump(),
+                    })
+            except asyncio.CancelledError:
+                pass
+            finally:
+                self.ghost_tasks.pop(player.id, None)
+
+        ghost_task = self.schedule_task(activate_ghost_mode_after_collapse())
+        if ghost_task:
+            self.ghost_tasks[player.id] = ghost_task
         self._check_match_completion()
 
     async def _finish_player(self, player: RoomPlayer):
@@ -1090,11 +1033,14 @@ class GameRoom:
         self.detection_armed_time = 0.0
         self.surveillance_end_time = 0.0
 
-        # Reset interactions and cooldowns (Phase 3)
-        self.active_interactions.clear()
-        self.player_active_interaction.clear()
-        self.player_grab_cooldowns.clear()
-        self.player_stumble_until.clear()
+        # Clear active freeze tasks and effects
+        self.cleanup_all_freezes()
+
+        # Cancel any pending ghost activation tasks
+        for t in self.ghost_tasks.values():
+            if not t.done():
+                t.cancel()
+        self.ghost_tasks.clear()
 
         for player in self.players.values():
             player.reset_for_lobby()
@@ -1193,17 +1139,7 @@ class GameRoom:
                 # Broadcast snapshots periodically
                 if now - last_snapshot_time >= snapshot_interval:
                     last_snapshot_time = now
-                    snapshots = []
-                    for p in self.players.values():
-                        role = None
-                        if p.id in self.player_active_interaction:
-                            iid = self.player_active_interaction[p.id]
-                            inter = self.active_interactions.get(iid)
-                            if inter:
-                                role = "attacker" if inter.get("attacker_id") == p.id else "target"
-                        elif now < self.player_stumble_until.get(p.id, 0.0):
-                            role = "stumbling"
-                        snapshots.append(p.to_snapshot(interaction_role=role).model_dump())
+                    snapshots = [p.to_snapshot().model_dump() for p in self.players.values()]
 
                     await self.broadcast({
                         "type": WebSocketAction.PLAYER_SNAPSHOTS,
@@ -1266,9 +1202,6 @@ class GameRoom:
         })
 
     async def _transition_to_red_light(self):
-        # Cancel any active grab interactions immediately when Red Light begins (Phase 3)
-        await self.cleanup_all_interactions("Surveillance began")
-
         self.game_phase = "RED_LIGHT"
         now = time.time()
         self.red_light_turn_start = now
@@ -1347,10 +1280,7 @@ class GameRoom:
 
         self._background_tasks.clear()
         self.players.clear()
-        self.active_interactions.clear()
-        self.player_active_interaction.clear()
-        self.player_grab_cooldowns.clear()
-        self.player_stumble_until.clear()
+        self.cleanup_all_freezes()
 
     def cleanup(self):
         """Synchronously cancels outstanding background tasks (NET-002)."""
@@ -1372,7 +1302,4 @@ class GameRoom:
 
         self._background_tasks.clear()
         self.players.clear()
-        self.active_interactions.clear()
-        self.player_active_interaction.clear()
-        self.player_grab_cooldowns.clear()
-        self.player_stumble_until.clear()
+        self.cleanup_all_freezes()

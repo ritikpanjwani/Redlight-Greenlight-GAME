@@ -13,8 +13,10 @@ export function acquireTexture(key: string, factory: () => THREE.CanvasTexture):
   refCounts.set(key, currentRefs + 1);
 
   let texture = textureCache.get(key);
-  if (!texture) {
+  // Recreate if not cached or if previously disposed by WebGL
+  if (!texture || (texture as any).disposed || !texture.image) {
     texture = factory();
+    texture.needsUpdate = true;
     textureCache.set(key, texture);
   }
   return texture;
@@ -26,6 +28,7 @@ export function releaseTexture(key: string): void {
     refCounts.delete(key);
     const texture = textureCache.get(key);
     if (texture) {
+      (texture as any).disposed = true;
       texture.dispose();
       textureCache.delete(key);
     }
@@ -616,6 +619,7 @@ function buildTracksuitTexture(): THREE.CanvasTexture {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(6, 6);
+  texture.needsUpdate = true;
   return texture;
 }
 

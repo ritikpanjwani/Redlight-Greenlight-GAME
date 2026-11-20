@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../store/useGameStore';
+import { multiplayerService } from '../services/multiplayerService';
 
 export function useKeyboardControls() {
   const setInput = useGameStore((state) => state.setInput);
   const screen = useGameStore((state) => state.screen);
   const setScreen = useGameStore((state) => state.setScreen);
+  const toggleCameraMode = useGameStore((state) => state.toggleCameraMode);
 
   useEffect(() => {
     if (screen !== 'playing') return;
@@ -48,13 +50,23 @@ export function useKeyboardControls() {
           break;
         case 'ControlLeft':
         case 'ControlRight':
-        case 'KeyC':
+        case 'KeyQ':
           setInput({ flyDown: true });
           break;
-        case 'KeyE':
-        case 'KeyF':
-          setInput({ grab: true, throw: true });
+        case 'KeyV':
+        case 'KeyC':
+          // Camera perspective toggle (1st person <-> 3rd person)
+          toggleCameraMode();
           break;
+        case 'KeyE':
+        case 'KeyF': {
+          setInput({ freeze: true, grab: true });
+          const store = useGameStore.getState();
+          if (store.canFreezeTarget && performance.now() >= store.freezeCooldownUntil && !store.isFrozen) {
+            multiplayerService.sendFreezeRequest(store.canFreezeTarget.targetId);
+          }
+          break;
+        }
         case 'Escape':
           if (document.pointerLockElement) {
             document.exitPointerLock?.();
@@ -94,12 +106,12 @@ export function useKeyboardControls() {
           break;
         case 'ControlLeft':
         case 'ControlRight':
-        case 'KeyC':
+        case 'KeyQ':
           setInput({ flyDown: false });
           break;
         case 'KeyE':
         case 'KeyF':
-          setInput({ grab: false, throw: false });
+          setInput({ freeze: false, grab: false, throw: false });
           break;
         default:
           break;
@@ -117,6 +129,7 @@ export function useKeyboardControls() {
         jump: false,
         flyUp: false,
         flyDown: false,
+        freeze: false,
         grab: false,
         throw: false,
       });
@@ -131,5 +144,5 @@ export function useKeyboardControls() {
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [screen, setInput, setScreen]);
+  }, [screen, setInput, setScreen, toggleCameraMode]);
 }

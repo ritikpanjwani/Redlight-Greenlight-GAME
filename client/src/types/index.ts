@@ -12,7 +12,9 @@ export type GamePhase =
   | 'TIME_UP'
   | 'MATCH_OVER';
 
-export type ActiveModal = 'none' | 'createRoom' | 'joinRoom' | 'settings' | 'howToPlay' | 'multiplayerResults';
+export type ActiveModal = 'none' | 'createRoom' | 'joinRoom' | 'browseRooms' | 'settings' | 'howToPlay' | 'multiplayerResults';
+
+export type CameraMode = 'third-person' | 'first-person';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -68,6 +70,7 @@ export interface RoomPreview {
   player_count: number;
   max_players: number;
   status: string;
+  is_public?: boolean;
 }
 
 // Multiplayer Protocol Types
@@ -83,6 +86,7 @@ export interface RoomPlayerSummary {
   finish_rank?: number | null;
   finish_time?: number | null;
   elimination_reason?: string | null;
+  is_frozen?: boolean;
 }
 
 export interface MultiplayerRoomState {
@@ -93,6 +97,7 @@ export interface MultiplayerRoomState {
   max_players: number;
   match_time_remaining: number;
   game_phase: string;
+  is_public?: boolean;
 }
 
 export interface RemotePlayerState {
@@ -107,6 +112,7 @@ export interface RemotePlayerState {
   is_jumping: boolean;
   status: MultiplayerPlayerStatus;
   finish_rank?: number | null;
+  is_frozen?: boolean;
   interaction_role?: 'attacker' | 'target' | 'stumbling' | null;
 }
 

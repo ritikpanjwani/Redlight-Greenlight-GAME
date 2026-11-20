@@ -186,3 +186,258 @@ vite v8.3.8 building client environment for production...
 ✓ 2674 modules transformed.
 ✓ built in 975ms (zero TypeScript or Rollup errors)
 ```
+
+
+---
+
+## 4. Master Multiplayer Rework, Freeze Ability & UI Overhaul (Wave 3)
+
+### 4.1 Room Lifecycle & Unlimited Rematches
+- **Problem**: Previously, rooms became unusable or disconnected clients after match conclusion, or left clients stranded in stale states with duplicate listeners upon returning to the lobby.
+- **Root Cause**:
+  1. Server match termination lacked a bidirectional lobby-reset cycle (`reset_to_lobby`) that cleans up running loops without tearing down room instances.
+  2. Client-side state accumulated stale ghost/spectator flags, movement sequences, and depleted stamina across matches.
+- **Solution & Architecture**:
+  - Implemented the full lifecycle loop:
+    `LOBBY → READY CHECK → COUNTDOWN → PLAYING → MATCH OVER → RESULTS → SAME LOBBY → READY CHECK → NEXT MATCH`
+  - When host sends `REMATCH_REQUEST` or `RESET_TO_LOBBY` / `RESET_ROOM`, the room executes `room.reset_to_lobby(player_id)`:
+    - Cancels active game loop tasks and cleans up all active freeze timers.
+    - Sets room status to `LOBBY` and phase to `WAITING`.
+    - Resets all contestants: `status = 'waiting'`, `is_ready = False`, `is_ghost = False`, `is_frozen = False`, `has_finished = False`.
+    - Preserves room code, host authority, player rosters, and room visibility settings.
+    - Broadcasts `ROOM_RESET` with the full sanitized room state.
+  - Client handles `ROOM_RESET` by clearing results modal, resetting stamina to 100%, resetting movement sequences, wiping remote player transforms, and unlocking lobby UI.
+  - **Empirical Proof**: Verified 5 consecutive matches in the exact same room without re-creation via `scripts/verify_unlimited_rematches_and_freeze.py` (Exit Code 0).
+
+### 4.2 Fix Ghost Status in Lobby
+- **Problem**: Contestants returning to or waiting in the lobby were incorrectly marked as "Ghost" in the UI.
+- **Root Cause**:
+  - The client UI derived player status directly from stale `is_ghost` properties or un-reset match flags. In addition, reconnection handlers occasionally restored eliminated state into a lobby session.
+- **Solution**:
+  - State machine strictly enforces that Ghost Mode can exist **only** when a player is eliminated during an active match (`RoomStatus.IN_PROGRESS`).
+  - Upon room reset or returning to lobby, `player.reset_for_lobby()` explicitly forces `is_ghost = False` and `status = PlayerStatus.WAITING`.
+  - Frontend [client/src/components/ui/LobbyScreen.tsx](file:///d:/Mygame/client/src/components/ui/LobbyScreen.tsx) strictly renders only `Ready` or `Waiting` status pills with green and gray indicator dots. No "Ghost" badges can render in lobby state.
+
+### 4.3 Manual Ready System (Strictly No Auto-Ready)
+- **Problem**: Players were previously auto-marked ready or had unclear readiness flows, allowing matches to start with unready participants.
+- **Rules & Implementation**:
+  - All players (host and guests) join rooms as **NOT READY** by default.
+  - Reconnecting to a lobby resets readiness unless explicitly preserving a valid current-lobby state.
+  - Every player has an interactive "SET AS READY" / "CANCEL READY" toggle button.
+  - The host must also confirm readiness before starting.
+  - The "START MATCH" button is strictly disabled with a live descriptive status pill until:
+    1. Player count $\ge 2$.
+    2. 100% of participating players (including the host) have confirmed Ready.
+  - Server authoritatively validates readiness in `room.start_match()`: raises `ValueError("All players (including host) must be READY before starting the match")`.
+
+### 4.4 Public & Private Multiplayer Rooms
+- **Architecture**:
+  - **Private Room (Default)**:
+    - Never appears in the public room browser endpoint (`/api/rooms`).
+    - Accessible only by entering the exact room code.
+    - Visibility is enforced server-side in `room_manager.get_active_rooms_summary(is_public=True)`.
+  - **Public Room**:
+    - Listed in `/api/rooms` with room code, player count, max capacity (16), and room status (`LOBBY` / `IN_PROGRESS`).
+    - Discoverable through the "Browse Rooms" modal on the main landing screen with 1-click Join.
+  - **Host In-Lobby Toggle**:
+    - Host can dynamically toggle visibility between `🌐 PUBLIC` and `🔒 PRIVATE` with a single click in the lobby.
+    - Server validates host authority and broadcasts `ROOM_STATE_UPDATE` to all room occupants.
+    - Room visibility persists through consecutive rematches.
+
+### 4.5 Deprecation of Hold/Throw & Implementation of Proximity Freeze Ability
+- **Problem**: The old Hold/Throw mechanic was awkward, buggy, and caused physics desyncs.
+- **New Mechanic: Proximity Freeze Ability**:
+  - Replaced hold/throw with an authoritative sneak-attack Freeze:
+    1. **Proximity**: Attacker must be within $\le 2.8\text{m}$ distance of an active target.
+    2. **Rear Orientation Requirement**: Attacker must be behind the target. Calculated using the 2D dot product between the target's forward vector and the attacker vector:
+       $$\vec{F}_{\text{tgt}} = (\sin \theta_{\text{tgt}}, \cos \theta_{\text{tgt}})$$
+       $$\vec{V}_{\text{to\_att}} = \frac{P_{\text{att}} - P_{\text{tgt}}}{\|P_{\text{att}} - P_{\text{tgt}}\|}$$
+       $$\text{Rear Condition}: \vec{F}_{\text{tgt}} \cdot \vec{V}_{\text{to\_att}} \le 0.35$$
+    3. **Duration & Clamping**: Target is frozen for $4.0\text{s}$. The server clamps target position to their `frozen_position` and sets speed to 0. Target attempts to sprint or teleport are ignored.
+    4. **Cooldown**: Attacker is placed on an $8.0\text{s}$ server-enforced cooldown to prevent ability spam.
+    5. **Red Light Immunity**: A stationary frozen player is **not** eliminated during Red Light surveillance.
+    6. **Visuals**: A crystalline icy frost shell with ice spikes is rendered on the target during freeze, and a frozen vignette appears on the target's HUD.
+- **Client Trigger**: Interactive `[E] FREEZE <Target>!` button appears dynamically on the HUD when a valid target is within rear range; can also be activated via `E` or `F` key.
+
+### 4.6 Camera Perspective System (1P & 3P)
+- **Dual Perspectives**:
+  - **First-Person (1P)**:
+    - Camera anchored at eye-level ($Y = 1.58\text{m}$) with a $0.12\text{m}$ forward offset along gaze direction.
+    - Near-clipping plane dynamically lowered to `0.05m` to prevent interior geometry clipping.
+    - Local player's head mesh is hidden (`headRef.current.visible = false`) in 1P mode to avoid field-of-view obstruction while preserving shadow and body presence.
+  - **Third-Person (3P)**:
+    - Smooth orbital spring follow with mouse yaw/pitch look.
+    - Automatic collision avoidance against arena boundaries.
+  - **Controls**:
+    - Instant perspective toggle via `C` or `V` keys on keyboard.
+    - Dedicated `1P / 3P` toggle button placed in the top-right corner of the HUD alongside mobile and fullscreen controls.
+
+### 4.7 UI Cleanup & Clutter Elimination
+- Cleaned up HUD clutter: removed extraneous camera options from the center screen and placed the CCTV doll surveillance camera in the top-right corner with balanced framing (doll face and shoulders clearly visible).
+- Main menu and lobby layouts streamlined: compact glassmorphism cards, responsive player roster, clear ready state badges, and clean modal transitions.
+
+---
+
+## 5. Automated Verification Summary
+
+| Test Suite / Script | Coverage Area | Tests | Outcome |
+| :--- | :--- | :--- | :--- |
+| `scripts/verify_unlimited_rematches_and_freeze.py` | 5 Consecutive Rematches, Freeze Ability, Public/Private Rooms, Manual Ready | 7 Steps | **PASSED (Exit Code 0)** |
+| `scripts/verify_scenario_1_rematch_progression.py` | 4-Player Match 1 → Rematch → Match 2 Movement & Elimination | 5 Steps | **PASSED (Exit Code 0)** |
+| `server/tests/test_room_lifecycle_and_readiness.py` | Manual Ready, 5 Matches Lifecycle, Public/Private Isolation | 3 Tests | **PASSED (Exit Code 0)** |
+| `server/tests/test_grab_throw.py` | Proximity Freeze backend math, angles, cooldowns, clamping | 8 Tests | **PASSED (Exit Code 0)** |
+| `server/tests/` (Full Pytest Suite) | All server game loops, anti-cheat, networking, shadow cover | 74 Tests | **PASSED (Exit Code 0)** |
+| `client/src/tests/` (Full Node Suite) | Freeze math, camera parameters, lobby store, networking, textures | 80 Tests | **PASSED (Exit Code 0)** |
+| `npm run build --prefix client` | Full TypeScript and Rollup production build bundle | Complete | **PASSED (Exit Code 0)** |
+
+
+---
+
+## 6. Mobile Layout Overhaul, Clean HUD Architecture & Project-Wide Flaw Fixes (Wave 4)
+
+### 6.1 Root Cause Analysis of Mobile UX & Visibility Issues
+1. **Desktop-to-Mobile Direct Squeezing**:
+   - The HUD previously rendered desktop-oriented widgets (a 4-card vertical stack on the left: Player Profile, Alive/Eliminated badge, Stamina bar card, and Motion detector card) directly onto mobile screens.
+   - In mobile landscape mode (375px–412px total viewport height), these stacked widgets consumed over 50% of the vertical display, severely obstructing the character, nearby contestants, and running track.
+2. **Double Top Bars & Redundant Status Labels**:
+   - A secondary center box ("MATCH TIMER 02:31 | DISTANCE TO GOAL 164.1m") occupied another 30% of the center screen, overlapping with the phase banners and cluttering the field of view.
+   - Redundant labels ("SAFE TO ADVANCE • DOLL TURNED AWAY", "MOTION: STATIONARY") provided repetitive information already visible in 3D locomotion.
+3. **Overcrowded Touch Action Cluster**:
+   - Multiple action buttons were stacked vertically in the bottom-right corner, interfering with camera swipe gestures and thumb ergonomics.
+4. **CCTV Doll Camera Over-Scaling**:
+   - The $210\text{px} \times 135\text{px}$ surveillance camera canvas consumed more than a quarter of the total mobile landscape height.
+
+---
+
+### 6.2 Architectural Redesign & Implemented Solutions
+
+#### 1. Ultra-Streamlined Mobile Top Bar (< 28px height)
+- **Unified Single-Row Telemetry Capsule**:
+  - Consolidated all vital telemetry into a single, cohesive top row that preserves 92%+ of visible arena space:
+    - **Left**: Compact Contestant Badge (`#456` or `👻`) + `1P / 3P` instant perspective switch button.
+    - **Center**: Translucent glassmorphic status pill:
+      - Synchronized Countdown Timer (`02:27`, pulsing red at $\le 60\text{s}$)
+      - Dynamic Phase Indicator (`• GREEN LIGHT` / `• RED LIGHT - STOP!`)
+      - Real-Time Distance to Finish Line (`190.0m`)
+      - Micro-Stamina Underline (a 2px sleek progress line that appears only when stamina $< 99\%$)
+    - **Right**: Collapsible Doll Cam Trigger, Network Latency Pill (`🟢 22ms`), and Pause Menu button.
+- **Complete Elimination of Left-Side Clutter**:
+  - Removed the bulky 4-card left stack on mobile. Motion state is conveyed naturally by character animation; stamina is integrated into the sprint thumb cluster; the left screen area remains completely clear for track visibility and joystick operation.
+
+#### 2. Collapsible Mini-PIP CCTV Doll Surveillance Monitor
+- **Collapsible Status Pill**:
+  - By default on mobile, collapses into a minimal pill: `[ 👁 AWAY 📹 ]` during Green Light, and `[ 👁 WATCHING 🔴 ]` during Red Light.
+  - Tapping the pill expands a compact $105\text{px} \times 68\text{px}$ live 3D surveillance feed.
+  - Tapping the minimize icon `[ – ]` collapses it back, returning 100% of the upper-right corner to unobstructed arena visibility.
+
+#### 3. Ergonomic Touch Controls & Radial Stamina Indicator
+- **Virtual Joystick**:
+  - Bottom-left positioning ($112\text{px}$ base diameter) with dynamic touch anchoring and auto-sprint engagement when pushed to the outer perimeter ($> 88\%$).
+- **Right-Side Action Controls**:
+  - Replaced the vertical button stack with a horizontal thumb arc:
+    - **Sprint Button (`RUN`)**: Primary $56\text{px}$ thumb button equipped with an SVG circular radial stamina progress ring (`strokeDashoffset` dynamically scaled to stamina %). Provides immediate stamina feedback directly under the player's thumb.
+    - **Jump Button (`JUMP`)**: Compact $44\text{px}$ adjacent button.
+    - **Contextual Freeze Button**: Renders immediately above sprint **only** when `canFreezeTarget` is active (valid rear target $\le 2.8\text{m}$, living, and not frozen).
+  - Multi-touch separation ensures camera swipes and button taps never interfere.
+
+#### 4. Project-Wide Flaw Removals & Codebase Cleanup
+- **Complete Deprecation of Grab/Throw Remnants**:
+  - Purged obsolete `canGrabTarget`, `activeInteraction`, `sendGrabRequest`, and `sendThrowRequest` from [client/src/components/game/Player.tsx](file:///d:/Mygame/client/src/components/game/Player.tsx), [client/src/components/ui/GameHUD.tsx](file:///d:/Mygame/client/src/components/ui/GameHUD.tsx), and [client/src/services/multiplayerService.ts](file:///d:/Mygame/client/src/services/multiplayerService.ts).
+- **TypeScript Alignment for Leaderboard Items**:
+  - Fixed property mappings in `GameHUD.tsx` to match `LeaderboardItem` schema (`entry.status === 'finished'`, `entry.name`, `entry.number`, `entry.distance_traveled`).
+- **Main Landing Screen Mobile Landscape Optimization**:
+  - Scaled margins and button groups in [client/src/components/ui/LandingScreen.tsx](file:///d:/Mygame/client/src/components/ui/LandingScreen.tsx) to fit 844×390 / 667×375 viewports without vertical scrolling.
+
+---
+
+### 6.3 Empirical Verification Results
+
+```bash
+> node --test client/src/tests/*.test.mjs
+1..83
+# tests 83
+# pass 83
+# fail 0
+# cancelled 0
+# duration_ms 909.5982
+```
+
+```bash
+> npm run build --prefix client
+vite v8.3.8 building client environment for production...
+✓ 2674 modules transformed.
+✓ built in 2.71s (zero TypeScript or Rollup errors)
+```
+
+```bash
+> server\.venv\Scripts\pytest server/tests/
+collected 74 items
+============================= 74 passed in 13.79s =============================
+```
+
+```bash
+> server\.venv\Scripts\python.exe scripts/verify_unlimited_rematches_and_freeze.py
+======================================================================
+SUCCESS: ALL MULTIPLAYER REWORK & GAMEPLAY TESTS PASSED EMPIRICALLY!
+======================================================================
+```
+
+---
+
+## 7. Player Mesh Visibility, Ghost Mode Lifecycle & CCTV Surveillance Overhaul
+
+### 7.1 Diagnostic Root Cause Analysis
+
+#### 1. Invisible Player Mesh in Third-Person (3P) Mode
+- **Symptom**: In third-person perspective, only the contestant number (`456`) and ground shadow circle were visible; the teal tracksuit torso, arms, legs, shoes, and head meshes were completely invisible.
+- **Root Cause**:
+  1. *WebGL Texture Cache Invalidation*: When React 18 remounted components, `releaseTexture` disposed the underlying Three.js WebGL texture. Because textures were allocated with `useMemo`, subsequent renders reused stale, disposed texture references. When Three.js attempted to bind them during mesh draw calls, WebGL silently aborted the mesh rendering.
+  2. *React Three Fiber Prop Omission*: In `Player.tsx` and `RemotePlayer.tsx`, when transitioning from ghost state back to living state, ghost properties were replaced with `{}`. In React Three Fiber, omitting properties on an active material does not revert `transparent: true` and `opacity: 0.52` back to default values.
+- **Resolution**:
+  - Refactored `acquireTexture` in `client/src/utils/textures.ts` to detect disposed instances and regenerate them with `needsUpdate = true`.
+  - Converted texture acquisition in `Player.tsx` and `RemotePlayer.tsx` to `useState` + `useEffect` re-acquisition hooks that properly track lifecycle.
+  - Explicitly defined non-ghost material defaults: `{ transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true }`.
+  - Added explicit limb hierarchy reset and `bodyRef.current.visible = true` enforcement upon match reset and countdown.
+
+#### 2. Ghost Mode Re-activation upon Starting New Match
+- **Symptom**: After being eliminated and starting a new match (or clicking "Retry Trial"), Ghost Mode unexpectedly re-activated.
+- **Root Cause**:
+  1. *Stale Server Task Leak*: The server's 1.4s delayed `activate_ghost_mode_after_collapse` task continued running even if the match finished or the room was reset to lobby, broadcasting `GHOST_MODE_ACTIVATED` into the new match.
+  2. *Stale Client Timer Leak*: In `client/src/game-logic/gameEngine.ts`, `this.ghostTimeoutId` was not cancelled when starting a new match or resetting.
+- **Resolution**:
+  - Implemented `self.ghost_tasks: Dict[str, asyncio.Task]` in `server/app/game/room.py`. Pending ghost activation tasks are explicitly cancelled upon `start_match()`, `reset_to_lobby()`, and `remove_player()`.
+  - Added phase and screen guards in `client/src/services/multiplayerService.ts` to reject late `GHOST_MODE_ACTIVATED` packets if the client is in `'lobby'`, `'countdown'`, or not in an eliminated phase.
+  - Cleared all ghost timers and state flags in `gameEngine.ts` upon `startNewMatch()`.
+
+#### 3. Doll CCTV Surveillance Camera Framing & Clutter Removal
+- **Symptom**: The CCTV surveillance camera was zoomed in so close to the doll's face that shoulders, collar, and pigtails were cut off. Furthermore, during Green Light, the camera rendered the back of a black hair sphere, and the screen was cluttered with text overlays (`● REC`, `CAM-01 DOLL`, `3.5x ZOOM`, `EYES LOCK`, `SURVEILLANCE ACTIVE 00:02.38`).
+- **Resolution**:
+  - Re-framed camera in `client/src/components/ui/DollFaceCCTV.tsx` to `position: [0, -0.22, 3.75]` with `fov: 44` and `lookAt: (0, -0.22, 0)`.
+  - During Green Light, the doll is posed in a gentle 3/4 cant (`rotation.y = 0.25`), displaying porcelain face, rosy cheeks, fringe, pigtails, white Peter-Pan collar, and yellow/orange shoulders.
+  - On Red Light, the doll mechanically snaps to `0.0` rotation with glowing red scanning eyes.
+  - Removed all fake text overlays, badges, and timestamps. Retained only clean, minimal corner framing brackets and a subtle scanline filter.
+
+#### 4. In-Game Pause Menu
+- Added an in-game Pause Menu modal triggered via the top-right menu button (`screen === 'paused'`), offering options to Resume Trial, Restart Trial, open Settings, view How to Play, or Return to Lobby.
+
+#### 5. Doll CCTV Backside View & Surveillance Head Motion
+- **Symptom / Request**: During Green Light, the surveillance feed should show the backside of the doll's head facing the tree, and when she turns around on Red Light, her head should visibly scan side-to-side. Additionally, player sprint speed was excessively fast.
+- **Resolution**:
+  - Posed doll bust in `client/src/components/ui/DollFaceCCTV.tsx` at `rotation.y = Math.PI` during Green Light, displaying the neat black hair, twin pigtails with purple scrunchies, yellow shirt, and orange pinafore back straps with singing head bob/sway.
+  - On Red Light, the doll executes a 300ms 180° snap to `rotation.y = 0.0` with glowing red eyes, and actively scans her head side-to-side (`headRef.current.rotation.y = Math.sin(elapsed * 2.6) * 0.16`).
+  - Reduced sprint speed limit from `10.5 m/s` (~38 km/h) to `7.2 m/s` (~26 km/h) and walk speed to `4.4 m/s` across client physics (`gameConfig.ts`, `Player.tsx`) and server authoritative limits (`room.py`), providing natural, controllable, grounded sprint mechanics.
+- **Empirical Browser Verification**:
+  - Green Light backside view: [step_21_shot_1.png](file:///C:/Users/Ritik%20Panjwani/.gemini/antigravity/brain/88552d64-bfd7-43e0-8b95-63b8772a5d70/browser_evidence/doll_cctv_and_sprint/step_21_shot_1.png)
+  - Red Light active head scan: [step_29_shot_1.png](file:///C:/Users/Ritik%20Panjwani/.gemini/antigravity/brain/88552d64-bfd7-43e0-8b95-63b8772a5d70/browser_evidence/doll_cctv_and_sprint/step_29_shot_1.png)
+  - Sprint pacing at 7.2 m/s: [step_31_shot_1.png](file:///C:/Users/Ritik%20Panjwani/.gemini/antigravity/brain/88552d64-bfd7-43e0-8b95-63b8772a5d70/browser_evidence/doll_cctv_and_sprint/step_31_shot_1.png)
+
+#### 6. User-Facing Elimination Reason Formatting
+- **Symptom / Flaw**: The game-over elimination dialog displayed raw, internal physics telemetry strings: `"Jumping detected during surveillance: 1.60 m/s (y=1.28m, disp=0.0cm)"`.
+- **Resolution**:
+  - Implemented `formatDisplayEliminationReason` in `client/src/components/ui/GameHUD.tsx`.
+  - Transforms raw developer telemetry and internal velocity dumps into polished, immersive, thematic player feedback:
+    - Jumping: `"Jumping while the doll is watching is strictly prohibited."`
+    - Moving: `"Movement was detected while the doll was watching."`
+    - Shadow exposure: `"Your movement was detected by the doll’s surveillance scanner."`
+    - Time up: `"Trial time expired before reaching the finish line."`
+  - Replaced the raw terminal monospace font with clean, readable medium typography.

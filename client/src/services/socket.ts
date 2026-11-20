@@ -1,15 +1,31 @@
 function getWebSocketUrl(): string {
   const envUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8001/api/ws';
-  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    try {
-      const parsed = new URL(envUrl);
-      if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
-        parsed.hostname = window.location.hostname;
+  if (typeof window !== 'undefined') {
+    const isHttps = window.location.protocol === 'https:';
+    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      try {
+        const parsed = new URL(envUrl);
+        if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+          parsed.hostname = window.location.hostname;
+        }
+        if (isHttps && parsed.protocol === 'ws:') {
+          parsed.protocol = 'wss:';
+        }
         return parsed.toString();
+      } catch {
+        const proto = isHttps ? 'wss:' : 'ws:';
+        return `${proto}//${window.location.hostname}:8001/api/ws`;
       }
-    } catch {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${proto}//${window.location.hostname}:8001/api/ws`;
+    } else {
+      try {
+        const parsed = new URL(envUrl);
+        if (isHttps && parsed.protocol === 'ws:') {
+          parsed.protocol = 'wss:';
+        }
+        return parsed.toString();
+      } catch {
+        return envUrl;
+      }
     }
   }
   return envUrl;

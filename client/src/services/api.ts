@@ -2,16 +2,32 @@ import type { RoomPreview } from '../types';
 
 function getApiBaseUrl(): string {
   const envUrl = import.meta.env.VITE_API_URL || 'http://localhost:8001/api';
-  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    try {
-      const parsed = new URL(envUrl);
-      if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
-        parsed.hostname = window.location.hostname;
+  if (typeof window !== 'undefined') {
+    const isHttps = window.location.protocol === 'https:';
+    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      try {
+        const parsed = new URL(envUrl);
+        if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+          parsed.hostname = window.location.hostname;
+        }
+        if (isHttps && parsed.protocol === 'http:') {
+          parsed.protocol = 'https:';
+        }
         return parsed.toString();
+      } catch {
+        const proto = isHttps ? 'https:' : 'http:';
+        return `${proto}//${window.location.hostname}:8001/api`;
       }
-    } catch {
-      const proto = window.location.protocol;
-      return `${proto}//${window.location.hostname}:8001/api`;
+    } else {
+      try {
+        const parsed = new URL(envUrl);
+        if (isHttps && parsed.protocol === 'http:') {
+          parsed.protocol = 'https:';
+        }
+        return parsed.toString();
+      } catch {
+        return envUrl;
+      }
     }
   }
   return envUrl;
@@ -51,11 +67,11 @@ export async function fetchAvailableRooms(): Promise<RoomPreview[]> {
   }
 }
 
-export async function requestCreateRoom(playerName: string, maxPlayers: number = 12) {
+export async function requestCreateRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = false) {
   const res = await fetch(`${API_BASE}/rooms/create`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ player_name: playerName, max_players: maxPlayers }),
+    body: JSON.stringify({ player_name: playerName, max_players: maxPlayers, is_public: isPublic }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Failed to create room' }));

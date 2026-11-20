@@ -55,7 +55,9 @@ async def test_room_game_loop_broadcasts_zero_countdown_cue(dummy_ws):
 
     dummy_ws.send_text = AsyncMock(side_effect=mock_send)
 
-    # Fast start match
+    # Fast start match with all players ready
+    p1.is_ready = True
+    p2.is_ready = True
     await room.start_match("p_host")
     assert room.game_loop_task is not None
 
@@ -168,7 +170,8 @@ async def test_four_player_rematch_lifecycle_authoritative_reset(dummy_ws):
         assert p.last_sequence == 0
         assert p.last_transform_server_time == 0.0
 
-    # Guests ready up for Match 2
+    # All contestants (including host) ready up for Match 2
+    p1.is_ready = True
     p2.is_ready = True
     p3.is_ready = True
     p4.is_ready = True

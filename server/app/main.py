@@ -28,10 +28,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Configure CORS - Explicit allowed origins without wildcard credentials vulnerability (SEC-001)
+# Configure CORS - Explicit allowed origins + LAN & tunnel regex without wildcard credentials vulnerability (SEC-001)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|.*\.ngrok(-free)?\.app|.*\.loca\.lt|.*\.trycloudflare\.com)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     allow_headers=["*"],

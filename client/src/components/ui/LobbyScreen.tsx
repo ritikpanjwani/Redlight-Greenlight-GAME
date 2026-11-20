@@ -52,7 +52,10 @@ export const LobbyScreen: React.FC = () => {
   const players = multiplayerRoom.players || [];
   const myPlayer = players.find((p) => p.id === myPlayerId);
   const isReady = myPlayer?.is_ready || false;
-  const canStart = isHost && players.length >= 2;
+  const isPublic = multiplayerRoom.is_public ?? false;
+  const notReadyPlayers = players.filter((p) => !p.is_ready);
+  const allReady = players.length >= 2 && notReadyPlayers.length === 0;
+  const canStart = isHost && allReady;
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(roomCode);
@@ -98,19 +101,42 @@ export const LobbyScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Room Code Card with Copy */}
-        <div className="flex items-center gap-3">
+        {/* Room Code Card with Copy & Visibility Toggle */}
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center bg-neutral-900 border border-neutral-700 rounded-xl px-4 py-2 gap-3 shadow-inner">
             <span className="text-xs uppercase tracking-widest text-neutral-400 font-mono">Room Code:</span>
             <span className="text-lg font-black tracking-widest font-mono text-emerald-400">{roomCode}</span>
             <button
               onClick={handleCopyCode}
               title="Copy Room Code"
-              className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 transition-colors flex items-center gap-1 text-xs"
+              className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 transition-colors flex items-center gap-1 text-xs cursor-pointer"
             >
               {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
               <span>{copied ? 'Copied!' : 'Copy'}</span>
             </button>
+          </div>
+
+          {/* Visibility Badge & Host Toggle */}
+          <div className="flex items-center gap-2 bg-neutral-900/90 border border-neutral-800 px-3 py-1.5 rounded-xl">
+            <span
+              className={`text-xs px-2 py-0.5 rounded font-mono font-bold border ${
+                isPublic
+                  ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
+                  : 'bg-neutral-800 border-neutral-700 text-neutral-400'
+              }`}
+            >
+              {isPublic ? '🌐 PUBLIC' : '🔒 PRIVATE'}
+            </span>
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => multiplayerService.setRoomVisibility(!isPublic)}
+                className="text-[11px] font-mono px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700 transition-colors cursor-pointer"
+                title="Toggle Public / Private visibility"
+              >
+                {isPublic ? 'Make Private' : 'Make Public'}
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 text-xs font-mono bg-neutral-900/80 border border-neutral-800 px-3 py-2 rounded-xl">
@@ -136,9 +162,9 @@ export const LobbyScreen: React.FC = () => {
       </header>
 
       {/* Main Content Area: Roster & Room Information */}
-      <main className="relative z-10 w-full max-w-5xl flex-1 flex flex-col md:flex-row gap-6 my-6 items-stretch">
+      <main className="relative z-10 w-full max-w-5xl flex-1 flex flex-col md:flex-row gap-4 sm:gap-6 my-3 sm:my-6 items-stretch">
         {/* Contestants Grid */}
-        <div className="flex-1 bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6 backdrop-blur-md flex flex-col shadow-xl">
+        <div className="flex-1 bg-neutral-900/70 border border-neutral-800 rounded-2xl p-3.5 sm:p-6 backdrop-blur-md flex flex-col shadow-xl">
           <div className="flex items-center justify-between border-b border-neutral-800 pb-3 mb-4">
             <div className="flex items-center gap-2">
               <Users className="w-5 h-5 text-red-500" />
@@ -253,7 +279,9 @@ export const LobbyScreen: React.FC = () => {
                       )}
                       <p className="text-xs text-neutral-400 flex items-center gap-1 mt-0.5">
                         <Clock className="w-3 h-3 text-neutral-500" />
-                        Status: <span className="text-neutral-300 capitalize">{p.status}</span>
+                        Status: <span className={`font-mono font-semibold ${p.is_ready ? 'text-emerald-400' : 'text-neutral-400'}`}>
+                          {p.is_ready ? 'Ready' : 'Waiting'}
+                        </span>
                       </p>
                     </div>
                   </div>
@@ -261,11 +289,11 @@ export const LobbyScreen: React.FC = () => {
                   {/* Ready Indicator */}
                   <div>
                     {p.is_ready ? (
-                      <span className="flex items-center gap-1 text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">
+                      <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
                         <CircleCheck className="w-3.5 h-3.5" /> Ready
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1 text-xs font-medium text-neutral-500 bg-neutral-800/60 px-2.5 py-1 rounded-lg">
+                      <span className="flex items-center gap-1 text-xs font-medium text-neutral-400 bg-neutral-800/80 px-2.5 py-1 rounded-lg">
                         Waiting
                       </span>
                     )}
@@ -275,67 +303,82 @@ export const LobbyScreen: React.FC = () => {
             })}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-neutral-800/80 flex items-center justify-between text-xs text-neutral-400">
-            <span>Minimum 2 contestants required to begin.</span>
-            <span>Max capacity: 12 contestants</span>
+          <div className="mt-4 pt-3 border-t border-neutral-800/80 flex items-center justify-between text-xs text-neutral-400 font-mono">
+            <span>Min 2 players required. All players must be Ready.</span>
+            <span>Capacity: 12</span>
           </div>
         </div>
 
         {/* Sidebar Controls & Game Rules */}
         <div className="w-full md:w-80 flex flex-col gap-4">
-          {/* Host / Action Card */}
+          {/* Trial Controls Card */}
           <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-6 backdrop-blur-md flex flex-col shadow-xl">
             <h3 className="text-sm font-semibold tracking-wide text-neutral-200 mb-3 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-red-500" /> Trial Controls
+              <Sparkles className="w-4 h-4 text-red-500" /> Contestant Status & Controls
             </h3>
 
-            {isHost ? (
-              <div className="flex flex-col gap-3">
-                <button
-                  onClick={handleStartMatch}
-                  disabled={!canStart || starting}
-                  className={`w-full py-3.5 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
-                    canStart && !starting
-                      ? 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white shadow-red-950/40 cursor-pointer active:scale-[0.98]'
-                      : 'bg-neutral-800 text-neutral-500 border border-neutral-700/50 cursor-not-allowed'
-                  }`}
-                >
-                  {starting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Starting Match...
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4 fill-current" /> Start Match
-                    </>
-                  )}
-                </button>
+            <div className="flex flex-col gap-3">
+              {/* Ready / Unready Toggle for EVERY player (including host!) */}
+              <button
+                onClick={handleToggleReady}
+                className={`w-full py-3 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  isReady
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-400'
+                    : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700'
+                }`}
+              >
+                <CircleCheck className="w-4 h-4" />
+                {isReady ? 'Ready (Click to Cancel)' : 'Set as Ready'}
+              </button>
 
-                {!canStart && (
-                  <p className="text-xs text-amber-400/90 flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-xl">
-                    <CircleAlert className="w-4 h-4 shrink-0" />
-                    Waiting for at least one more contestant to join ({players.length}/2).
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <button
-                  onClick={handleToggleReady}
-                  className={`w-full py-3 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 transition-all ${
-                    isReady
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/40'
-                      : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700'
-                  }`}
-                >
-                  <CircleCheck className="w-4 h-4" />
-                  {isReady ? 'Marked as Ready' : 'Set as Ready'}
-                </button>
-                <p className="text-xs text-neutral-400 text-center">
-                  Waiting for host ({players.find((p) => p.is_host)?.name || 'Host'}) to start.
+              {isHost && (
+                <>
+                  <button
+                    onClick={handleStartMatch}
+                    disabled={!canStart || starting}
+                    className={`w-full py-3.5 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
+                      canStart && !starting
+                        ? 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white shadow-red-950/40 cursor-pointer active:scale-[0.98]'
+                        : 'bg-neutral-800 text-neutral-500 border border-neutral-700/50 cursor-not-allowed'
+                    }`}
+                  >
+                    {starting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Starting Match...
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-4 h-4 fill-current" /> Start Match
+                      </>
+                    )}
+                  </button>
+
+                  {!canStart && (
+                    <div className="text-xs text-amber-400/90 flex flex-col gap-1.5 bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl font-mono">
+                      <div className="flex items-center gap-1.5 font-bold">
+                        <CircleAlert className="w-4 h-4 shrink-0" />
+                        {players.length < 2
+                          ? `Need at least 2 players (${players.length}/2)`
+                          : `Waiting for all contestants to be Ready (${players.length - notReadyPlayers.length}/${players.length} Ready)`}
+                      </div>
+                      {players.length >= 2 && notReadyPlayers.length > 0 && (
+                        <span className="text-[11px] text-amber-300/80">
+                          Waiting on: {notReadyPlayers.map((p) => (p.id === myPlayerId ? 'You (Host)' : p.name)).join(', ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {!isHost && (
+                <p className="text-xs text-neutral-400 text-center font-mono">
+                  {allReady
+                    ? `All ready! Waiting for host to start.`
+                    : `Waiting for all contestants to be ready (${players.length - notReadyPlayers.length}/${players.length} Ready).`}
                 </p>
-              </div>
-            )}
+              )}
+            </div>
 
             <button
               onClick={handleLeaveRoom}

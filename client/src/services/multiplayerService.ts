@@ -59,7 +59,7 @@ export class MultiplayerService {
     this.isInitialized = false;
   }
 
-  public async createRoom(playerName: string, maxPlayers: number = 12): Promise<void> {
+  public async createRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = false): Promise<void> {
     await socketClient.ensureConnected();
     const store = useGameStore.getState();
     store.setPlayerName(playerName);
@@ -69,6 +69,7 @@ export class MultiplayerService {
       payload: {
         player_name: playerName,
         max_players: maxPlayers,
+        is_public: isPublic,
       },
     });
   }
@@ -91,6 +92,22 @@ export class MultiplayerService {
     socketClient.send({
       type: 'SET_READY',
       payload: { is_ready: isReady },
+    });
+  }
+
+  public setRoomVisibility(isPublic: boolean): void {
+    if (!socketClient.isConnected) return;
+    socketClient.send({
+      type: 'SET_ROOM_VISIBILITY',
+      payload: { is_public: isPublic },
+    });
+  }
+
+  public sendFreezeRequest(targetId: string): void {
+    if (!socketClient.isConnected) return;
+    socketClient.send({
+      type: 'FREEZE_REQUEST',
+      payload: { target_id: targetId },
     });
   }
 
@@ -426,7 +443,7 @@ export class MultiplayerService {
             is_jumping: snap.is_jumping,
             status: snap.status,
             finish_rank: snap.finish_rank,
-            interaction_role: snap.interaction_role,
+            is_frozen: snap.is_frozen ?? false,
           };
         }
         store.setRemotePlayers(currentRemote);
@@ -471,6 +488,13 @@ export class MultiplayerService {
       }
 
       case 'GHOST_MODE_ACTIVATED': {
+        // Guard: Only activate Ghost Mode if client is actively playing and in an eliminated or time_up phase
+        const isEliminatedPhase = store.gamePhase === 'PLAYER_ELIMINATED' || store.gamePhase === 'TIME_UP';
+        if (store.screen !== 'playing' || !isEliminatedPhase) {
+          console.warn(`[Multiplayer] Stale GHOST_MODE_ACTIVATED ignored in screen ${store.screen}, phase ${store.gamePhase}`);
+          break;
+        }
+
         if (payload.player_id === store.myPlayerId) {
           store.setIsGhost(true);
           store.setIsSpectating(true);
@@ -556,66 +580,52 @@ export class MultiplayerService {
         store.setRemotePlayers({});
         store.setMultiplayerResults(null);
         store.setActiveModal('none');
+        store.setIsFrozen(false, 0);
+        store.setFreezeCooldownUntil(0);
+        store.setCanFreezeTarget(null);
         break;
       }
 
-      // Phase 3: Grab and Throw WebSocket Handlers
-      case 'GRAB_ACCEPTED': {
-        const myId = store.myPlayerId;
-        if (payload.attacker_id === myId) {
-          store.setActiveInteraction({
-            id: payload.interaction_id,
-            role: 'attacker',
-            otherPlayerId: payload.target_id,
-            otherPlayerName: payload.target_name,
-            expiresAt: payload.expires_at,
-          });
-        } else if (payload.target_id === myId) {
-          store.setActiveInteraction({
-            id: payload.interaction_id,
-            role: 'target',
-            otherPlayerId: payload.attacker_id,
-            otherPlayerName: payload.attacker_name,
-            expiresAt: payload.expires_at,
-          });
-        }
-        break;
-      }
-
-      case 'GRAB_REJECTED': {
-        if (store.canGrabTarget?.targetId === payload.target_id) {
-          store.setCanGrabTarget(null);
-        }
-        break;
-      }
-
-      case 'THROW_RESULT': {
+      case 'PLAYER_FROZEN': {
         const myId = store.myPlayerId;
         if (payload.target_id === myId) {
-          // Local player thrown: apply stumble duration
-          const stumbleDurationMs = (payload.stumble_duration || 0.8) * 1000;
-          store.setStumbleUntil(performance.now() + stumbleDurationMs);
-          store.setActiveInteraction(null);
-        } else if (payload.attacker_id === myId) {
-          // Attacker completed throw: set 5.0s cooldown
-          store.setGrabCooldownUntil(performance.now() + 5000);
-          store.setActiveInteraction(null);
-        } else {
-          // If neither, check if active interaction matches
-          if (store.activeInteraction?.id === payload.interaction_id) {
-            store.setActiveInteraction(null);
-          }
+          store.setIsFrozen(true, payload.frozen_until);
         }
+        if (payload.attacker_id === myId) {
+          store.setFreezeCooldownUntil(performance.now() + 8000);
+        }
+        store.setRemotePlayers((prev) => {
+          if (!prev[payload.target_id]) return prev;
+          return {
+            ...prev,
+            [payload.target_id]: {
+              ...prev[payload.target_id],
+              is_frozen: true,
+            },
+          };
+        });
         break;
       }
 
-      case 'INTERACTION_CANCELLED':
-      case 'INTERACTION_COMPLETED': {
-        if (store.activeInteraction?.id === payload.interaction_id) {
-          store.setActiveInteraction(null);
+      case 'PLAYER_UNFROZEN': {
+        const myId = store.myPlayerId;
+        if (payload.target_id === myId) {
+          store.setIsFrozen(false, 0);
         }
+        store.setRemotePlayers((prev) => {
+          if (!prev[payload.target_id]) return prev;
+          return {
+            ...prev,
+            [payload.target_id]: {
+              ...prev[payload.target_id],
+              is_frozen: false,
+            },
+          };
+        });
         break;
       }
+
+
 
       case 'ERROR': {
         console.warn('[Multiplayer Error]', payload.message);
