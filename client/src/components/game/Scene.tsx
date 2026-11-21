@@ -10,10 +10,12 @@ import { EliminationShootingEffects } from './EliminationShootingEffects';
 import { WinnersPodium } from './WinnersPodium';
 import { DustParticles } from './DustParticles';
 import { AtmosphericDust } from './AtmosphericDust';
+import { ScenePerformanceMonitor } from './ScenePerformanceMonitor';
 
 export const Scene: React.FC = () => {
   return (
     <>
+      <ScenePerformanceMonitor />
       <LightingAndSky />
       <AtmosphericDust />
       <Arena />

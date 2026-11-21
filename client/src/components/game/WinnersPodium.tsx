@@ -1,5 +1,5 @@
-import React, { useRef, useMemo } from 'react';
-import { useFrame } from '@react-three/fiber';
+import React, { useRef, useMemo, useEffect } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
@@ -400,7 +400,25 @@ export const WinnersPodium: React.FC = () => {
   // Confetti particles reference
   const confettiMeshRef = useRef<THREE.InstancedMesh>(null);
   const dummyRef = useRef(new THREE.Object3D());
+  const podiumRootRef = useRef<THREE.Group>(null);
   const confettiCount = 140;
+
+  const { gl, scene, camera } = useThree();
+  const shadersPrewarmedRef = useRef(false);
+
+  // Pre-compile all podium shader programs on mount to prevent any game-over hitch
+  useEffect(() => {
+    if (shadersPrewarmedRef.current || !podiumRootRef.current) return;
+    try {
+      const prevVisible = podiumRootRef.current.visible;
+      podiumRootRef.current.visible = true;
+      gl.compile(scene, camera, podiumRootRef.current as any);
+      podiumRootRef.current.visible = prevVisible;
+      shadersPrewarmedRef.current = true;
+    } catch {
+      // Non-fatal fallback
+    }
+  }, [gl, scene, camera]);
 
   const confettiData = useMemo(() => {
     const data = [];
@@ -477,7 +495,7 @@ export const WinnersPodium: React.FC = () => {
   });
 
   return (
-    <group position={[0, 0, 0]} visible={isPodiumActive}>
+    <group ref={podiumRootRef} position={[0, 0, 0]} visible={isPodiumActive}>
       {/* 1. Ceremonial Grand Stage Floor (Length 14m, Depth 7m) */}
       <mesh position={[0, 0.12, -158]} receiveShadow castShadow>
         <boxGeometry args={[14.0, 0.24, 7.0]} />
