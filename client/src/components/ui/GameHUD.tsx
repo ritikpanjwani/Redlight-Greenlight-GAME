@@ -47,7 +47,9 @@ export const GameHUD: React.FC = () => {
 
   // Multiplayer store selectors
   const multiplayerRoom = useGameStore((state) => state.multiplayerRoom);
-  const remotePlayers = useGameStore((state) => state.remotePlayers);
+  const remoteAlive = useGameStore((state) => state.remoteAliveCount);
+  const remoteElim = useGameStore((state) => state.remoteElimCount);
+  const aliveContestants = useGameStore((state) => state.aliveSpectateTargets);
   const isSpectating = useGameStore((state) => state.isSpectating);
   const isGhost = useGameStore((state) => state.isGhost);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
@@ -205,7 +207,6 @@ export const GameHUD: React.FC = () => {
   };
 
   // Spectator alive targets
-  const aliveContestants = Object.values(remotePlayers).filter((p) => p.status === 'alive');
   const currentSpectateTarget = aliveContestants.find((p) => p.id === spectateTargetId) || aliveContestants[0];
 
   const handleCycleSpectate = (direction: 'next' | 'prev') => {
@@ -219,9 +220,7 @@ export const GameHUD: React.FC = () => {
 
   // Alive & eliminated counts for multiplayer
   const isMeAlive = gamePhase !== 'PLAYER_ELIMINATED';
-  const remoteAlive = Object.values(remotePlayers).filter((p) => p.status === 'alive').length;
   const totalAlive = (isMeAlive ? 1 : 0) + remoteAlive;
-  const remoteElim = Object.values(remotePlayers).filter((p) => p.status === 'eliminated').length;
   const totalElim = (isMeAlive ? 0 : 1) + remoteElim;
 
   if (screen === 'landing' || screen === 'lobby') return null;

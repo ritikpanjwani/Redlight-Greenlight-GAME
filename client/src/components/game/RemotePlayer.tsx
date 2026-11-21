@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import type { RemotePlayerState } from '../../types';
+import { useGameStore } from '../../store/useGameStore';
 import {
   createTracksuitTexture,
   releaseTracksuitTexture,
@@ -14,7 +15,7 @@ interface RemotePlayerProps {
   player: RemotePlayerState;
 }
 
-export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
+const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
   const torsoRef = useRef<THREE.Group>(null);
@@ -42,6 +43,7 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
 
   // Smooth transform interpolation targets
   const currentPos = useRef(new THREE.Vector3(player.position[0], player.position[1], player.position[2]));
+  const targetPosRef = useRef(new THREE.Vector3(player.position[0], player.position[1], player.position[2]));
   const currentRot = useRef(player.rotation);
   const animTime = useRef(0);
   const eliminationTimeRef = useRef<number | null>(null);
@@ -49,30 +51,43 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
+    // Real-time authoritative data without triggering React component re-renders (PERF-001)
+    const currentPlayerData = useGameStore.getState().remotePlayers[player.id] || player;
 
-    // 1. Interpolate position smoothly with exponential decay (NET-004)
-    const targetPos = new THREE.Vector3(player.position[0], player.position[1], player.position[2]);
-    const posBlend = 1.0 - Math.exp(-18 * dt);
-    currentPos.current.lerp(targetPos, posBlend);
+    // 1. Interpolate position smoothly with dead-reckoning extrapolation (NET-004)
+    targetPosRef.current.set(
+      currentPlayerData.position[0],
+      currentPlayerData.position[1],
+      currentPlayerData.position[2]
+    );
+
+    // Dead reckoning extrapolation: if remote player is actively moving, project forward slightly along yaw
+    if (currentPlayerData.is_moving && currentPlayerData.speed > 0.2) {
+      targetPosRef.current.x += Math.sin(currentPlayerData.rotation) * currentPlayerData.speed * dt * 0.35;
+      targetPosRef.current.z += Math.cos(currentPlayerData.rotation) * currentPlayerData.speed * dt * 0.35;
+    }
+
+    const posBlend = 1.0 - Math.exp(-20 * dt);
+    currentPos.current.lerp(targetPosRef.current, posBlend);
     if (rootRef.current) {
       rootRef.current.position.copy(currentPos.current);
       rootRef.current.rotation.set(0, 0, 0);
     }
 
     // 2. Interpolate yaw rotation smoothly without wrap-around stutter (NET-004)
-    let diff = player.rotation - currentRot.current;
+    let diff = currentPlayerData.rotation - currentRot.current;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     const rotBlend = 1.0 - Math.exp(-20 * dt);
     currentRot.current += diff * rotBlend;
 
-    if (bodyRef.current && player.status !== 'eliminated') {
+    if (bodyRef.current && currentPlayerData.status !== 'eliminated') {
       bodyRef.current.position.set(0, 0, 0);
       bodyRef.current.rotation.set(0, currentRot.current, 0);
     }
 
     // 3. Procedural animations based on remote player state
-    if (player.status === 'ghost') {
+    if (currentPlayerData.status === 'ghost') {
       animTime.current += dt * 3.0;
       const ghostBob = Math.sin(animTime.current * 2.8) * 0.12;
       if (torsoRef.current) {
@@ -83,10 +98,10 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       if (rightArmRef.current) rightArmRef.current.rotation.set(0.35, -0.1, 0.25);
       if (leftLegRef.current) leftLegRef.current.rotation.set(-0.15 + Math.sin(animTime.current * 2.0) * 0.05, 0, 0.05);
       if (rightLegRef.current) rightLegRef.current.rotation.set(-0.25 - Math.sin(animTime.current * 2.0) * 0.05, 0, -0.05);
-    } else if (player.status === 'eliminated') {
+    } else if (currentPlayerData.status === 'eliminated') {
       if (eliminationTimeRef.current === null) {
         eliminationTimeRef.current = performance.now();
-        eliminationPosRef.current = [player.position[0], 0.025, player.position[2]];
+        eliminationPosRef.current = [currentPlayerData.position[0], 0.025, currentPlayerData.position[2]];
       }
 
       const elapsed = (performance.now() - eliminationTimeRef.current) / 1000;
@@ -124,7 +139,7 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         if (leftLegRef.current) leftLegRef.current.rotation.set(-0.25 * fallEase, 0, 0.1);
         if (rightLegRef.current) rightLegRef.current.rotation.set(0.35 * fallEase, 0, -0.1);
       }
-    } else if (player.status === 'finished') {
+    } else if (currentPlayerData.status === 'finished') {
       // Victorious celebration in safe zone
       if (torsoRef.current) {
         torsoRef.current.position.y = 1.05 + Math.sin(clock.getElapsedTime() * 4) * 0.05;
@@ -134,7 +149,7 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       if (rightArmRef.current) rightArmRef.current.rotation.set(2.4, 0, 0);
       if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
       if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
-    } else if (player.interaction_role === 'attacker') {
+    } else if (currentPlayerData.interaction_role === 'attacker') {
       // Attacker holding contestant forward posture
       if (leftArmRef.current) leftArmRef.current.rotation.set(-1.4, 0.2, 0);
       if (rightArmRef.current) rightArmRef.current.rotation.set(-1.4, -0.2, 0);
@@ -143,7 +158,7 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         torsoRef.current.rotation.y = 0;
         torsoRef.current.rotation.z = 0;
       }
-    } else if (player.interaction_role === 'target') {
+    } else if (currentPlayerData.interaction_role === 'target') {
       // Restrained target posture
       const struggle = Math.sin(clock.getElapsedTime() * 16) * 0.05;
       if (leftArmRef.current) leftArmRef.current.rotation.set(0.65, 0.25, -0.2);
@@ -154,7 +169,7 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       if (headRef.current) {
         headRef.current.rotation.y = Math.sin(clock.getElapsedTime() * 12) * 0.2;
       }
-    } else if (player.interaction_role === 'stumbling') {
+    } else if (currentPlayerData.interaction_role === 'stumbling') {
       // Stumbling off-balance posture
       const t = clock.getElapsedTime();
       if (leftArmRef.current) leftArmRef.current.rotation.set(-1.1 + Math.sin(t * 22) * 0.6, 0.4, 0.3);
@@ -164,9 +179,9 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       if (torsoRef.current) {
         torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.45, 16 * dt);
       }
-    } else if (player.speed > 0.2) {
+    } else if (currentPlayerData.speed > 0.2) {
       // Continuous speed-normalized gait cycle matching local player
-      const speedNorm = Math.min(1.0, player.speed / 7.2);
+      const speedNorm = Math.min(1.0, currentPlayerData.speed / 7.2);
       const strideFrequency = 8.5 + speedNorm * 9.5;
       animTime.current += dt * strideFrequency;
 
@@ -391,62 +406,7 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
           })}
         </group>
       )}
-      {isGhost && (
-        <group position={[0, 1.0, 0]}>
-          <mesh>
-            <capsuleGeometry args={[0.42, 0.95, 14, 14]} />
-            <meshBasicMaterial
-              color="#38bdf8"
-              transparent
-              opacity={0.16}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
-          </mesh>
-          {/* Orbiting spectral particles */}
-          {[0, 1, 2, 3, 4, 5].map((idx) => {
-            const angle = (idx / 6) * Math.PI * 2;
-            const r = 0.55 + (idx % 2) * 0.15;
-            const y = -0.3 + (idx * 0.18);
-            return (
-              <mesh
-                key={idx}
-                position={[
-                  Math.cos(angle + animTime.current * 1.8) * r,
-                  y + Math.sin(animTime.current * 2.2 + idx) * 0.08,
-                  Math.sin(angle + animTime.current * 1.8) * r,
-                ]}
-              >
-                <sphereGeometry args={[0.03, 8, 8]} />
-                <meshBasicMaterial
-                  color="#67e8f9"
-                  transparent
-                  opacity={0.75}
-                  depthWrite={false}
-                  blending={THREE.AdditiveBlending}
-                />
-              </mesh>
-            );
-          })}
-        </group>
-      )}
 
-      {/* Elimination Blood Pool on Sand (Panel 8 Reference) */}
-      {(isEliminated || isGhost) && (
-        <group position={[0, -player.position[1] + 0.025, 0]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[2.5, 2.5]} />
-            <meshStandardMaterial
-              map={bloodSplatterTexture}
-              transparent
-              opacity={0.92}
-              roughness={0.12}
-              metalness={0.08}
-              depthWrite={false}
-            />
-          </mesh>
-        </group>
-      )}
 
       {/* Rotating Body Hierarchy */}
       <group ref={bodyRef}>
@@ -726,3 +686,20 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
     </>
   );
 };
+
+export const RemotePlayer = React.memo<RemotePlayerProps>(RemotePlayerComponent, (prev, next) => {
+  const p1 = prev.player;
+  const p2 = next.player;
+  return (
+    p1.id === p2.id &&
+    p1.status === p2.status &&
+    p1.is_frozen === p2.is_frozen &&
+    p1.is_moving === p2.is_moving &&
+    p1.is_running === p2.is_running &&
+    p1.is_jumping === p2.is_jumping &&
+    p1.interaction_role === p2.interaction_role &&
+    p1.name === p2.name &&
+    p1.number === p2.number &&
+    p1.finish_rank === p2.finish_rank
+  );
+});

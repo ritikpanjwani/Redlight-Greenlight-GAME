@@ -17,9 +17,42 @@ import {
 import { Text } from '@react-three/drei';
 import { useGameStore } from '../../store/useGameStore';
 
+const ArenaCountdownClock: React.FC<{ concreteTexture: THREE.CanvasTexture }> = React.memo(({ concreteTexture }) => {
+  const matchTimeRemaining = useGameStore((state) => state.matchTimeRemaining);
+  const formattedClock = useMemo(() => {
+    const s = Math.max(0, Math.ceil(matchTimeRemaining));
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }, [matchTimeRemaining]);
+
+  return (
+    <group position={[32.8, 6.0, -145]}>
+      <mesh castShadow receiveShadow>
+        <boxGeometry args={[0.8, 4.2, 6.8]} />
+        <meshStandardMaterial map={concreteTexture} color="#cbd5e1" roughness={0.8} />
+      </mesh>
+      <mesh position={[-0.42, 0.2, 0]}>
+        <boxGeometry args={[0.1, 2.4, 5.2]} />
+        <meshStandardMaterial color="#050505" roughness={0.2} metalness={0.8} />
+      </mesh>
+      <Text
+        position={[-0.48, 0.2, 0]}
+        rotation={[0, -Math.PI / 2, 0]}
+        fontSize={1.5}
+        color="#ef4444"
+        anchorX="center"
+        anchorY="middle"
+        letterSpacing={0.12}
+      >
+        {formattedClock}
+      </Text>
+    </group>
+  );
+});
+
 export const Arena: React.FC = () => {
   const gamePhase = useGameStore((state) => state.gamePhase);
-  const matchTimeRemaining = useGameStore((state) => state.matchTimeRemaining);
 
   // Safe procedural texture lifecycle management with reference counting (GRAPH-002)
   const sandTexture = useMemo(() => createSandTexture(), []);
@@ -52,13 +85,7 @@ export const Arena: React.FC = () => {
     };
   }, []);
 
-  // Formatted match time for 3D wall clock display (Panel 9 reference)
-  const formattedClock = useMemo(() => {
-    const s = Math.max(0, Math.ceil(matchTimeRemaining));
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }, [matchTimeRemaining]);
+
 
   // 16 Starting circles coordinates (X spread evenly across [-27, +27], Z = 37.8)
   const startingCircles = useMemo(() => {
@@ -300,27 +327,7 @@ export const Arena: React.FC = () => {
       </group>
 
       {/* 5. Authentic Arena Wall Digital Countdown Scoreboard (Mounted on East Wall at X = 33.8) */}
-      <group position={[32.8, 6.0, -145]}>
-        <mesh castShadow receiveShadow>
-          <boxGeometry args={[0.8, 4.2, 6.8]} />
-          <meshStandardMaterial map={concreteTexture} color="#cbd5e1" roughness={0.8} />
-        </mesh>
-        <mesh position={[-0.42, 0.2, 0]}>
-          <boxGeometry args={[0.1, 2.4, 5.2]} />
-          <meshStandardMaterial color="#050505" roughness={0.2} metalness={0.8} />
-        </mesh>
-        <Text
-          position={[-0.48, 0.2, 0]}
-          rotation={[0, -Math.PI / 2, 0]}
-          fontSize={1.5}
-          color="#ef4444"
-          anchorX="center"
-          anchorY="middle"
-          letterSpacing={0.12}
-        >
-          {formattedClock}
-        </Text>
-      </group>
+      <ArenaCountdownClock concreteTexture={concreteTexture} />
 
       {/* 6. Authentic Signal Traffic Light Boxes on Steel Posts (Panel 6 Reference) */}
       {/* West Boundary Traffic Light */}

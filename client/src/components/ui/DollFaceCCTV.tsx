@@ -431,10 +431,11 @@ export const DollFaceCCTV: React.FC<DollFaceCCTVProps> = ({ compact = false }) =
         <Minimize2 className="w-3 h-3" />
       </button>
 
-      {/* 3D Surveillance Camera Canvas */}
+      {/* 3D Surveillance Camera Canvas (low-power, DPR clamped to 1 for PiP view) */}
       <Canvas
         camera={{ position: [0, -0.22, 3.75], fov: 44 }}
-        gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+        dpr={1}
+        gl={{ antialias: false, alpha: true, powerPreference: 'low-power', depth: true, stencil: false }}
         className="w-full h-full pointer-events-none"
       >
         <DollSurveillanceScene />

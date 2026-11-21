@@ -134,6 +134,9 @@ interface GameState {
   multiplayerRoom: MultiplayerRoomState | null;
   setMultiplayerRoom: (room: MultiplayerRoomState | null) => void;
   remotePlayers: Record<string, RemotePlayerState>;
+  remoteAliveCount: number;
+  remoteElimCount: number;
+  aliveSpectateTargets: Array<{ id: string; name: string; number: number }>;
   setRemotePlayers: (
     players:
       | Record<string, RemotePlayerState>
@@ -207,7 +210,14 @@ export const useGameStore = create<GameState>((set, get) => ({
   gamePhase: 'WAITING',
   setGamePhase: (gamePhase) => set({ gamePhase }),
   matchTimeRemaining: 180,
-  setMatchTimeRemaining: (matchTimeRemaining) => set({ matchTimeRemaining }),
+  setMatchTimeRemaining: (time) =>
+    set((state) => {
+      // Only trigger React state updates when the visible second changes (prevents 20-30Hz HUD re-renders)
+      if (Math.ceil(time) === Math.ceil(state.matchTimeRemaining) && Math.abs(time - state.matchTimeRemaining) < 1.0) {
+        return state;
+      }
+      return { matchTimeRemaining: time };
+    }),
   countdownSeconds: 3,
   setCountdownSeconds: (countdownSeconds) => set({ countdownSeconds }),
   eliminationReason: null,
@@ -240,18 +250,33 @@ export const useGameStore = create<GameState>((set, get) => ({
   setIsJumping: (isJumping) => set({ isJumping }),
   stamina: 100,
   setStamina: (val) =>
-    set((state) => ({
-      stamina: typeof val === 'function' ? val(state.stamina) : val,
-    })),
+    set((state) => {
+      const nextVal = typeof val === 'function' ? val(state.stamina) : val;
+      // Only trigger React state update on integer percentage change or boundary hit (0 or 100)
+      if (Math.round(nextVal) === Math.round(state.stamina) && nextVal > 0 && nextVal < 100) {
+        return state;
+      }
+      return { stamina: nextVal };
+    }),
   speed: 0,
   setSpeed: (speed) =>
-    set((state) => ({
-      speed,
-      peakSpeed: Math.max(state.peakSpeed, speed),
-    })),
+    set((state) => {
+      const peakSpeed = Math.max(state.peakSpeed, speed);
+      if (Math.abs(speed - state.speed) < 0.25 && peakSpeed === state.peakSpeed) {
+        return state;
+      }
+      return { speed, peakSpeed };
+    }),
   peakSpeed: 0,
   distanceToFinish: 190.0,
-  setDistanceToFinish: (distanceToFinish) => set({ distanceToFinish }),
+  setDistanceToFinish: (dist) =>
+    set((state) => {
+      // Only trigger React state update if the 0.1m visual precision changes
+      if (Math.abs(dist - state.distanceToFinish) < 0.08) {
+        return state;
+      }
+      return { distanceToFinish: dist };
+    }),
   hasFinished: false,
   setHasFinished: (hasFinished) => set({ hasFinished }),
 
@@ -365,10 +390,30 @@ export const useGameStore = create<GameState>((set, get) => ({
   multiplayerRoom: null,
   setMultiplayerRoom: (multiplayerRoom) => set({ multiplayerRoom }),
   remotePlayers: {},
+  remoteAliveCount: 0,
+  remoteElimCount: 0,
+  aliveSpectateTargets: [],
   setRemotePlayers: (val) =>
-    set((state) => ({
-      remotePlayers: typeof val === 'function' ? val(state.remotePlayers) : val,
-    })),
+    set((state) => {
+      const nextRemotes = typeof val === 'function' ? val(state.remotePlayers) : val;
+      let alive = 0;
+      let elim = 0;
+      const targets: Array<{ id: string; name: string; number: number }> = [];
+      for (const p of Object.values(nextRemotes)) {
+        if (p.status === 'alive') {
+          alive++;
+          targets.push({ id: p.id, name: p.name, number: p.number });
+        } else if (p.status === 'eliminated') {
+          elim++;
+        }
+      }
+      return {
+        remotePlayers: nextRemotes,
+        remoteAliveCount: alive,
+        remoteElimCount: elim,
+        aliveSpectateTargets: targets,
+      };
+    }),
   isSpectating: false,
   setIsSpectating: (isSpectating) => set({ isSpectating }),
   isGhost: false,

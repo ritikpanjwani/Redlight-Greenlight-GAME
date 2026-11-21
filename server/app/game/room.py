@@ -210,6 +210,24 @@ class RoomPlayer:
             finish_rank=self.finish_rank,
         )
 
+    def to_snapshot_dict(self) -> Dict[str, Any]:
+        """High-performance direct dict serialization with rounded precision for low-bandwidth 20Hz snapshots."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "number": self.number,
+            "position": (round(self.position[0], 2), round(self.position[1], 2), round(self.position[2], 2)),
+            "rotation": round(self.rotation, 3),
+            "speed": round(self.speed, 2),
+            "is_moving": self.is_moving,
+            "is_running": self.is_running,
+            "is_jumping": self.is_jumping,
+            "is_connected": self.is_connected,
+            "status": (PlayerStatus.GHOST if self.is_ghost else self.status).value,
+            "is_frozen": self.is_frozen,
+            "finish_rank": self.finish_rank,
+        }
+
 
 class GameRoom:
     def __init__(self, room_code: str, host_id: str, max_players: int = 12, is_public: bool = False):
@@ -1168,7 +1186,7 @@ class GameRoom:
                 # Broadcast snapshots periodically
                 if now - last_snapshot_time >= snapshot_interval:
                     last_snapshot_time = now
-                    snapshots = [p.to_snapshot().model_dump() for p in self.players.values()]
+                    snapshots = [p.to_snapshot_dict() for p in self.players.values()]
 
                     await self.broadcast({
                         "type": WebSocketAction.PLAYER_SNAPSHOTS,

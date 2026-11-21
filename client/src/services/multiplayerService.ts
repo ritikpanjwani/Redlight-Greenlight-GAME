@@ -195,13 +195,15 @@ export class MultiplayerService {
   }
 
   public sendTransform(
-    pos: [number, number, number],
-    rot: number,
-    speed: number,
-    isMoving: boolean,
-    isRunning: boolean,
-    isJumping: boolean,
-    isGrounded: boolean
+    posXOrPos: [number, number, number] | number,
+    rotOrY: number,
+    speedOrZ: number,
+    isMovingOrRot?: number | boolean,
+    isRunningOrSpeed?: number | boolean,
+    isJumpingOrIsMoving?: boolean,
+    isGroundedOrIsRunning?: boolean,
+    argJumping?: boolean,
+    argGrounded?: boolean
   ) {
     const now = performance.now();
     if (now - this.lastTransformSentTime < this.transformThrottleMs) {
@@ -210,12 +212,46 @@ export class MultiplayerService {
     this.lastTransformSentTime = now;
     this.sequence++;
 
+    let pos: [number, number, number];
+    let rot: number;
+    let speed: number;
+    let isMoving: boolean;
+    let isRunning: boolean;
+    let isJumping: boolean;
+    let isGrounded: boolean;
+
+    if (Array.isArray(posXOrPos)) {
+      pos = [
+        Math.round(posXOrPos[0] * 100) / 100,
+        Math.round(posXOrPos[1] * 100) / 100,
+        Math.round(posXOrPos[2] * 100) / 100,
+      ];
+      rot = Math.round(rotOrY * 1000) / 1000;
+      speed = Math.round(speedOrZ * 100) / 100;
+      isMoving = Boolean(isMovingOrRot);
+      isRunning = Boolean(isRunningOrSpeed);
+      isJumping = Boolean(isJumpingOrIsMoving);
+      isGrounded = isGroundedOrIsRunning !== undefined ? Boolean(isGroundedOrIsRunning) : true;
+    } else {
+      pos = [
+        Math.round(posXOrPos * 100) / 100,
+        Math.round(rotOrY * 100) / 100,
+        Math.round(speedOrZ * 100) / 100,
+      ];
+      rot = Math.round((isMovingOrRot as number) * 1000) / 1000;
+      speed = Math.round((isRunningOrSpeed as number) * 100) / 100;
+      isMoving = Boolean(isJumpingOrIsMoving);
+      isRunning = Boolean(isGroundedOrIsRunning);
+      isJumping = Boolean(argJumping);
+      isGrounded = argGrounded !== undefined ? Boolean(argGrounded) : true;
+    }
+
     socketClient.send({
       type: 'PLAYER_UPDATE',
       payload: {
         position: pos,
         rotation: rot,
-        speed: Math.round(speed * 100) / 100,
+        speed,
         is_moving: isMoving,
         is_running: isRunning,
         is_jumping: isJumping,

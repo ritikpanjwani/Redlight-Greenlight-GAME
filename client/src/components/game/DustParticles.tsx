@@ -21,10 +21,9 @@ const MAX_PARTICLES = 160;
 
 export const DustParticles: React.FC = () => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const playerPosition = useGameStore((state) => state.playerPosition);
   const isGhost = useGameStore((state) => state.isGhost);
 
-  const prevPlayerPos = useRef<[number, number, number]>([...playerPosition]);
+  const prevPlayerPos = useRef<[number, number, number]>([...useGameStore.getState().playerPosition]);
   const particles = useRef<DustParticle[]>([]);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const lastSpawnTime = useRef(0);
@@ -50,6 +49,7 @@ export const DustParticles: React.FC = () => {
     if (!meshRef.current) return;
     const now = performance.now();
     const dt = Math.max(0.001, Math.min(delta, 0.05));
+    const playerPosition = useGameStore.getState().playerPosition;
 
     // Calculate local player speed from displacement
     const dx = playerPosition[0] - prevPlayerPos.current[0];

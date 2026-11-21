@@ -21,13 +21,11 @@ import { Text } from '@react-three/drei';
 export const Player: React.FC = () => {
   // Store state & selectors
   const input = useGameStore((state) => state.input);
-  const cameraYaw = useGameStore((state) => state.cameraYaw);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const screen = useGameStore((state) => state.screen);
   const gamePhase = useGameStore((state) => state.gamePhase);
   const gameMode = useGameStore((state) => state.gameMode);
   const playerName = useGameStore((state) => state.playerName);
-  const storePlayerPosition = useGameStore((state) => state.playerPosition);
   const setPlayerPosition = useGameStore((state) => state.setPlayerPosition);
   const setPlayerRotation = useGameStore((state) => state.setPlayerRotation);
   const setIsMoving = useGameStore((state) => state.setIsMoving);
@@ -46,7 +44,6 @@ export const Player: React.FC = () => {
   const canFreezeTarget = useGameStore((state) => state.canFreezeTarget);
   const setCanFreezeTarget = useGameStore((state) => state.setCanFreezeTarget);
   const cameraMode = useGameStore((state) => state.cameraMode);
-  const remotePlayers = useGameStore((state) => state.remotePlayers);
 
   // Procedural PBR Textures with robust lifecycle and re-acquisition
   const [tracksuitTexture, setTracksuitTexture] = useState<THREE.CanvasTexture>(() => createTracksuitTexture());
@@ -105,7 +102,8 @@ export const Player: React.FC = () => {
 
       eliminationPos.current = null;
       eliminationTimeRef.current = null;
-      position.current.set(storePlayerPosition[0], storePlayerPosition[1], storePlayerPosition[2]);
+      const initPos = useGameStore.getState().playerPosition;
+      position.current.set(initPos[0], initPos[1], initPos[2]);
       velocityY.current = 0;
       isGrounded.current = true;
       currentSpeed.current = 0;
@@ -151,12 +149,13 @@ export const Player: React.FC = () => {
         headRef.current.visible = cameraMode !== 'first-person';
       }
     }
-  }, [gamePhase, storePlayerPosition]);
+  }, [gamePhase, cameraMode]);
 
   useFrame(({ clock }, delta) => {
     if (screen !== 'playing') return;
 
     const dt = Math.min(delta, 0.05);
+    const cameraYaw = useGameStore.getState().cameraYaw;
 
     // Ghost Mode: Free 3D Spectator Flight (Spectator-only, zero gameplay impact)
     if (isGhost) {
@@ -411,9 +410,9 @@ export const Player: React.FC = () => {
 
     // 6. Arena Boundary Collisions & Player Collision Separation (PHYS-002, GAME-003)
     if (gameMode === 'multiplayer') {
-      const remotePlayers = useGameStore.getState().remotePlayers;
-      if (remotePlayers) {
-        for (const remote of Object.values(remotePlayers)) {
+      const remotes = useGameStore.getState().remotePlayers;
+      if (remotes) {
+        for (const remote of Object.values(remotes)) {
           if (remote.status === 'eliminated' || remote.status === 'ghost') continue;
           const rdx = position.current.x - remote.position[0];
           const rdz = position.current.z - remote.position[2];
@@ -533,7 +532,9 @@ export const Player: React.FC = () => {
     if (gameMode === 'multiplayer' && (gamePhase === 'GREEN_LIGHT' || gamePhase === 'RED_LIGHT' || gamePhase === 'COUNTDOWN')) {
       const isAirborneOrJumping = !isGrounded.current || (input.jump && canAcceptMovementInput);
       multiplayerService.sendTransform(
-        [position.current.x, position.current.y, position.current.z],
+        position.current.x,
+        position.current.y,
+        position.current.z,
         currentRotation.current,
         currentSpeed.current,
         currentSpeed.current > 0.2 || isAirborneOrJumping,
@@ -769,7 +770,8 @@ export const Player: React.FC = () => {
       let bestTarget: { targetId: string; targetName: string } | null = null;
       let bestDist = 2.8;
 
-      for (const remote of Object.values(remotePlayers)) {
+      const remotes = useGameStore.getState().remotePlayers;
+      for (const remote of Object.values(remotes || {})) {
         if (remote.status !== 'alive' || remote.is_frozen) continue;
         const dx = remote.position[0] - myX;
         const dz = remote.position[2] - myZ;

@@ -127,9 +127,10 @@ function computeCameraObstacleDistance(
   return allowedDist;
 }
 
+const PODIUM_TARGET = new THREE.Vector3(0, 1.9, -158.2);
+
 export const ThirdPersonCamera: React.FC = () => {
   const { camera, gl } = useThree();
-  const playerPosition = useGameStore((state) => state.playerPosition);
   const input = useGameStore((state) => state.input);
   const setInput = useGameStore((state) => state.setInput);
   const mouseSensitivity = useGameStore((state) => state.settings.mouseSensitivity);
@@ -145,8 +146,14 @@ export const ThirdPersonCamera: React.FC = () => {
   const isSpectating = useGameStore((state) => state.isSpectating);
   const isGhost = useGameStore((state) => state.isGhost);
   const spectateTargetId = useGameStore((state) => state.spectateTargetId);
-  const remotePlayers = useGameStore((state) => state.remotePlayers);
   const cameraMode = useGameStore((state) => state.cameraMode);
+
+  // Persistent Vector3 scratch refs to eliminate per-frame GC allocations (PERF-003)
+  const targetLookAtRef = useRef(new THREE.Vector3());
+  const camDirRef = useRef(new THREE.Vector3());
+  const desiredPosRef = useRef(new THREE.Vector3());
+  const lookTargetRef = useRef(new THREE.Vector3());
+  const targetPosRef = useRef(new THREE.Vector3());
 
   // Current camera angles (smoothed)
   const currentYaw = useRef(0); // 0 = looking North (-Z)
@@ -408,38 +415,41 @@ export const ThirdPersonCamera: React.FC = () => {
       (gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON');
 
     if (isCinematicPodiumActive) {
-      const podiumTarget = new THREE.Vector3(0, 1.9, -158.2);
       const time = performance.now() * 0.0006;
       // Gentle cinematic sweeping arc, responding smoothly to user yaw interaction
       const sweepAngle = Math.sin(time) * 0.18 + currentYaw.current;
       const camDist = 8.6;
       const camHeight = 3.2 + Math.sin(time * 0.6) * 0.2;
 
-      const camX = podiumTarget.x + Math.sin(sweepAngle) * camDist;
+      const camX = PODIUM_TARGET.x + Math.sin(sweepAngle) * camDist;
       const camY = Math.max(1.2, camHeight + currentPitch.current * 3.0);
-      const camZ = podiumTarget.z + Math.cos(sweepAngle) * camDist;
+      const camZ = PODIUM_TARGET.z + Math.cos(sweepAngle) * camDist;
 
-      const desiredPos = new THREE.Vector3(camX, camY, camZ);
-      currentCameraPos.current.lerp(desiredPos, 4.0 * dt);
+      desiredPosRef.current.set(camX, camY, camZ);
+      currentCameraPos.current.lerp(desiredPosRef.current, 4.0 * dt);
       camera.position.copy(currentCameraPos.current);
 
-      currentLookAt.current.lerp(podiumTarget, 5.0 * dt);
+      currentLookAt.current.lerp(PODIUM_TARGET, 5.0 * dt);
       camera.lookAt(currentLookAt.current);
       return;
     }
 
-    // Determine focus target (local player or spectated contestant)
-    let focusX = playerPosition[0];
-    let focusY = playerPosition[1];
-    let focusZ = playerPosition[2];
+    // Determine focus target (local player or spectated contestant) without triggering React re-renders
+    const storeState = useGameStore.getState();
+    let focusX = storeState.playerPosition[0];
+    let focusY = storeState.playerPosition[1];
+    let focusZ = storeState.playerPosition[2];
 
     if (isSpectating && !isGhost) {
-      const aliveRemotes = Object.values(remotePlayers).filter((p) => p.status === 'alive');
-      const target = aliveRemotes.find((p) => p.id === spectateTargetId) || aliveRemotes[0];
-      if (target) {
-        focusX = target.position[0];
-        focusY = target.position[1];
-        focusZ = target.position[2];
+      const remotes = storeState.remotePlayers;
+      if (remotes) {
+        const aliveRemotes = Object.values(remotes).filter((p) => p.status === 'alive');
+        const target = aliveRemotes.find((p) => p.id === spectateTargetId) || aliveRemotes[0];
+        if (target) {
+          focusX = target.position[0];
+          focusY = target.position[1];
+          focusZ = target.position[2];
+        }
       }
     }
 
@@ -483,18 +493,18 @@ export const ThirdPersonCamera: React.FC = () => {
       const eyeY = focusY + 1.58 + fwdY * 0.06;
       const eyeZ = focusZ + fwdZ * 0.12;
 
-      const targetPos = new THREE.Vector3(eyeX, eyeY, eyeZ);
-      currentCameraPos.current.lerp(targetPos, 1.0 - Math.exp(-40.0 * dt));
+      targetPosRef.current.set(eyeX, eyeY, eyeZ);
+      currentCameraPos.current.lerp(targetPosRef.current, 1.0 - Math.exp(-40.0 * dt));
       camera.position.copy(currentCameraPos.current);
       camera.position.x += shakeX;
       camera.position.y += shakeY;
 
-      const lookTarget = new THREE.Vector3(
+      lookTargetRef.current.set(
         eyeX + fwdX * 25.0,
         eyeY + fwdY * 25.0,
         eyeZ + fwdZ * 25.0
       );
-      camera.lookAt(lookTarget);
+      camera.lookAt(lookTargetRef.current);
       camera.rotation.z += shakeRoll;
       return;
     }
@@ -505,10 +515,10 @@ export const ThirdPersonCamera: React.FC = () => {
     }
 
     // Target look-at point: character chest/head (natural center slightly below eye level)
-    const targetLookAt = new THREE.Vector3(focusX, focusY + 1.35, focusZ);
+    targetLookAtRef.current.set(focusX, focusY + 1.35, focusZ);
 
     // Compute normalized camera direction from target in spherical coordinates
-    const camDir = new THREE.Vector3(
+    camDirRef.current.set(
       Math.sin(currentYaw.current) * Math.cos(currentPitch.current),
       Math.sin(currentPitch.current),
       Math.cos(currentYaw.current) * Math.cos(currentPitch.current)
@@ -516,7 +526,7 @@ export const ThirdPersonCamera: React.FC = () => {
 
     // Collision check against boundary walls, cottages, and tree
     const preferredDist = targetDistance.current;
-    const allowedDist = computeCameraObstacleDistance(targetLookAt, camDir, preferredDist);
+    const allowedDist = computeCameraObstacleDistance(targetLookAtRef.current, camDirRef.current, preferredDist);
     const targetDist = Math.min(preferredDist, allowedDist);
 
     // Fast contraction on obstacle contact, smooth relaxed expansion when cleared
@@ -526,7 +536,7 @@ export const ThirdPersonCamera: React.FC = () => {
 
     // Damped follow for look-at target
     const lookAtBlend = 1.0 - Math.exp(-22.0 * dt);
-    currentLookAt.current.lerp(targetLookAt, lookAtBlend);
+    currentLookAt.current.lerp(targetLookAtRef.current, lookAtBlend);
 
     // Desired camera position relative to smoothed look-at
     const horizontalDist = Math.cos(currentPitch.current) * currentDistance.current;
@@ -536,11 +546,11 @@ export const ThirdPersonCamera: React.FC = () => {
     const desiredCamY = Math.max(0.35, currentLookAt.current.y + verticalDist);
     const desiredCamZ = currentLookAt.current.z + Math.cos(currentYaw.current) * horizontalDist;
 
-    const desiredPos = new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ);
+    desiredPosRef.current.set(desiredCamX, desiredCamY, desiredCamZ);
 
     // Position follow damping
     const posBlend = 1.0 - Math.exp(-22.0 * dt);
-    currentCameraPos.current.lerp(desiredPos, posBlend);
+    currentCameraPos.current.lerp(desiredPosRef.current, posBlend);
 
     // Apply to camera with trauma shake impulse
     camera.position.copy(currentCameraPos.current);
