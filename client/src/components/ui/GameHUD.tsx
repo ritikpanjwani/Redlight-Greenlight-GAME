@@ -15,6 +15,7 @@ import {
   Timer,
   Users,
   Eye,
+  Ghost,
   ChevronLeft,
   ChevronRight,
   Trophy,
@@ -376,6 +377,18 @@ export const GameHUD: React.FC = () => {
                   <span>{serverStatus.pingMs}ms</span>
                 </div>
 
+                {/* Accessible Leave Game button for Ghost / Spectator on mobile */}
+                {(isGhost || isSpectating) && (
+                  <button
+                    onClick={handleExitToMenu}
+                    className="px-2 py-1 rounded-lg border border-red-700/80 bg-red-950/90 text-red-300 font-mono text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm cursor-pointer"
+                    title="Leave Game"
+                  >
+                    <LogOut className="w-3 h-3 text-red-400" />
+                    <span>Exit</span>
+                  </button>
+                )}
+
                 {/* Pause / Menu Button */}
                 <button
                   onClick={() => setScreen('paused')}
@@ -547,6 +560,18 @@ export const GameHUD: React.FC = () => {
                     <Smartphone className="w-4 h-4" />
                   </button>
 
+                  {/* Accessible Leave Game button for Ghost / Spectator on desktop */}
+                  {(isGhost || isSpectating) && (
+                    <button
+                      onClick={handleExitToMenu}
+                      className="min-h-[40px] px-3 rounded-xl border border-red-700/80 bg-red-950/85 hover:bg-red-900 active:scale-95 text-red-300 hover:text-white transition-all backdrop-blur-md flex items-center gap-1.5 font-mono text-xs font-bold cursor-pointer shadow-md"
+                      title="Leave Game and Return to Lobby"
+                    >
+                      <LogOut className="w-4 h-4 text-red-400" />
+                      <span>Leave Game</span>
+                    </button>
+                  )}
+
                   <button
                     onClick={() => setScreen('paused')}
                     className="min-w-[40px] min-h-[40px] p-2 rounded-xl border border-neutral-800 bg-neutral-950/80 hover:bg-neutral-800 text-neutral-200 hover:text-white transition-all backdrop-blur-md active:scale-95 flex items-center justify-center cursor-pointer"
@@ -603,36 +628,58 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* 3. MULTIPLAYER SPECTATOR BAR OVERLAY (Non-blocking) */}
-      {gameMode === 'multiplayer' && isSpectating && (
-        <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 bg-neutral-950/90 border border-red-500/60 rounded-2xl p-3 sm:p-4 shadow-2xl backdrop-blur-md flex flex-wrap items-center justify-between gap-3 max-w-lg w-[92%] sm:w-[90%] text-neutral-100">
+      {/* 3. MULTIPLAYER SPECTATOR & GHOST MODE BAR OVERLAY (Non-blocking) */}
+      {gameMode === 'multiplayer' && (isSpectating || isGhost) && (
+        <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 bg-neutral-950/90 border border-neutral-700/80 rounded-2xl p-3 sm:p-4 shadow-2xl backdrop-blur-md flex flex-wrap items-center justify-between gap-3 max-w-lg w-[92%] sm:w-[90%] text-neutral-100 pointer-events-auto">
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-red-600/20 border border-red-500/50 text-red-400 flex items-center justify-center">
-              <Eye className="w-4 h-4 sm:w-5 sm:h-5" />
+            <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center ${
+              isGhost ? 'bg-sky-600/20 border-sky-500/50 text-sky-400' : 'bg-red-600/20 border-red-500/50 text-red-400'
+            }`}>
+              {isGhost ? <Ghost className="w-4 h-4 sm:w-5 sm:h-5" /> : <Eye className="w-4 h-4 sm:w-5 sm:h-5" />}
             </div>
             <div>
-              <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-widest text-red-400 font-bold block">
-                YOU WERE ELIMINATED • SPECTATING
+              <span className={`text-[9px] sm:text-[10px] font-mono uppercase tracking-widest font-bold block ${
+                isGhost ? 'text-sky-400' : 'text-red-400'
+              }`}>
+                {isGhost ? '👻 GHOST FLIGHT MODE • SPECTATING' : 'YOU WERE ELIMINATED • SPECTATING'}
               </span>
               <span className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
-                {currentSpectateTarget ? `${currentSpectateTarget.name} (#${currentSpectateTarget.number})` : 'All Survivors Finished'}
+                {isSpectating
+                  ? (currentSpectateTarget ? `${currentSpectateTarget.name} (#${currentSpectateTarget.number})` : 'All Survivors Finished')
+                  : 'Free Flight (WASD + Space / Shift)'}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {aliveContestants.length > 1 && (
+            {isGhost && (
+              <button
+                onClick={() => {
+                  useGameStore.getState().setIsSpectating(!isSpectating);
+                }}
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
+                  isSpectating
+                    ? 'bg-sky-900/60 border-sky-500 text-sky-200'
+                    : 'bg-neutral-800 hover:bg-neutral-700 border-neutral-700 text-neutral-300'
+                }`}
+                title={isSpectating ? 'Switch to Free Ghost Flight' : 'Follow Living Survivor Camera'}
+              >
+                {isSpectating ? 'Free Flight' : 'Follow Player'}
+              </button>
+            )}
+
+            {isSpectating && aliveContestants.length > 1 && (
               <>
                 <button
                   onClick={() => handleCycleSpectate('prev')}
-                  className="p-1.5 sm:p-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-neutral-300"
+                  className="p-1.5 sm:p-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-neutral-300 cursor-pointer"
                   title="Previous Survivor"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => handleCycleSpectate('next')}
-                  className="p-1.5 sm:p-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-neutral-300"
+                  className="p-1.5 sm:p-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-neutral-300 cursor-pointer"
                   title="Next Survivor"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -641,9 +688,11 @@ export const GameHUD: React.FC = () => {
             )}
             <button
               onClick={handleExitToMenu}
-              className="px-2.5 sm:px-3 py-1 sm:py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold rounded-lg text-neutral-300"
+              className="px-3 sm:px-3.5 py-1 sm:py-1.5 bg-red-950/80 hover:bg-red-900 active:scale-95 border border-red-700/70 text-xs font-bold rounded-lg text-red-200 hover:text-white flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+              title="Leave Game and Return to Main Menu"
             >
-              Exit
+              <LogOut className="w-3.5 h-3.5 text-red-400" />
+              <span>Leave Game</span>
             </button>
           </div>
         </div>

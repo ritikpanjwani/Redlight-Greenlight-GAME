@@ -172,9 +172,16 @@ export const ThirdPersonCamera: React.FC = () => {
     }
   }, [gamePhase]);
 
-  // Mouse drag tracking (fallback when pointer lock is inactive)
-  const isMouseDown = useRef(false);
-  const lastMousePos = useRef({ x: 0, y: 0 });
+  // Desktop touchpad & mouse camera interaction state machine
+  // Normal mode: Cursor remains visible and freely movable at all times
+  // First click: Primes camera interaction without locking the cursor (~450ms window)
+  // Second click and hold: Enables camera rotation through touchpad/mouse delta movement
+  // Release hold: Immediately stops camera rotation and restores normal cursor
+  // Right-click drag: Instant camera rotation while held
+  const isRotating = useRef(false);
+  const lastClickTime = useRef(0);
+  const primeTimer = useRef<number | null>(null);
+  const lastPointerPos = useRef({ x: 0, y: 0 });
 
   // Camera follow vectors
   const currentCameraPos = useRef(new THREE.Vector3(0, 3, 41));
@@ -187,59 +194,87 @@ export const ThirdPersonCamera: React.FC = () => {
     }
   }, [settingCameraDist]);
 
-  // Pointer lock and mouse listeners
+  // Pointer event state machine (desktop mouse & laptop touchpad)
   useEffect(() => {
     const domElement = gl.domElement;
 
-    const handlePointerLockChange = () => {
-      const isLocked = document.pointerLockElement === domElement;
-      setIsPointerLocked(isLocked);
-    };
+    // Ensure cursor is always free and visible; never permanently lock
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    setIsPointerLocked(false);
 
-    const handleCanvasClick = (e: MouseEvent) => {
-      // Allow pointer lock request on primary click during gameplay
+    const handlePointerDown = (e: PointerEvent) => {
+      // Keep mobile touch swipe controls independent
+      if (e.pointerType === 'touch') return;
+      if (screen !== 'playing' || activeModal !== 'none') return;
+
+      // Prevent accidental camera rotation when clicking UI buttons
+      const target = e.target as HTMLElement | null;
       if (
-        screen === 'playing' &&
-        activeModal === 'none' &&
-        e.button === 0 &&
-        document.pointerLockElement !== domElement
+        target &&
+        target !== domElement &&
+        (target.closest('button') ||
+          target.closest('a') ||
+          target.closest('input') ||
+          target.closest('select') ||
+          target.closest('[data-interactive]'))
       ) {
-        domElement.requestPointerLock?.();
-      }
-    };
-
-    const handleMouseDown = (e: MouseEvent) => {
-      if (e.button === 0 || e.button === 2) {
-        isMouseDown.current = true;
-        lastMousePos.current = { x: e.clientX, y: e.clientY };
-      }
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-      const isLocked = document.pointerLockElement === domElement;
-      if (!isLocked && !isMouseDown.current) {
         return;
       }
 
-      // Suppress camera rotation when a UI modal is open
-      if (activeModal !== 'none') {
+      const now = performance.now();
+
+      // Right-click drag: instantaneous camera rotation while held
+      if (e.button === 2) {
+        isRotating.current = true;
+        lastPointerPos.current = { x: e.clientX, y: e.clientY };
+        try {
+          domElement.setPointerCapture(e.pointerId);
+        } catch (_) {}
         return;
       }
 
-      let deltaX = 0;
-      let deltaY = 0;
-
-      if (isLocked) {
-        deltaX = e.movementX;
-        deltaY = e.movementY;
-      } else {
-        deltaX = e.clientX - lastMousePos.current.x;
-        deltaY = e.clientY - lastMousePos.current.y;
-        lastMousePos.current = { x: e.clientX, y: e.clientY };
+      // Primary click (button 0): exact double-click-and-hold interaction
+      if (e.button === 0) {
+        const timeSinceFirst = now - lastClickTime.current;
+        if (timeSinceFirst > 40 && timeSinceFirst < 450) {
+          // Second click within 450ms held down -> activate camera rotation
+          isRotating.current = true;
+          lastPointerPos.current = { x: e.clientX, y: e.clientY };
+          lastClickTime.current = 0;
+          if (primeTimer.current) {
+            clearTimeout(primeTimer.current);
+            primeTimer.current = null;
+          }
+          try {
+            domElement.setPointerCapture(e.pointerId);
+          } catch (_) {}
+        } else {
+          // First click: primes camera interaction without locking cursor
+          lastClickTime.current = now;
+          if (primeTimer.current) clearTimeout(primeTimer.current);
+          primeTimer.current = window.setTimeout(() => {
+            lastClickTime.current = 0;
+            primeTimer.current = null;
+          }, 450);
+        }
       }
+    };
 
-      // Filter extreme delta spikes (e.g. initial pointer lock snap)
-      if (Math.abs(deltaX) > 400 || Math.abs(deltaY) > 400) return;
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+
+      // Normal mode: cursor remains visible and freely movable without rotating camera
+      if (!isRotating.current) return;
+      if (activeModal !== 'none' || screen !== 'playing') return;
+
+      const deltaX = e.clientX - lastPointerPos.current.x;
+      const deltaY = e.clientY - lastPointerPos.current.y;
+      lastPointerPos.current = { x: e.clientX, y: e.clientY };
+
+      // Filter extreme delta spikes (e.g. window re-entry)
+      if (Math.abs(deltaX) > 300 || Math.abs(deltaY) > 300) return;
 
       const sens = 0.0022 * mouseSensitivity;
       targetYaw.current += deltaX * sens;
@@ -249,14 +284,37 @@ export const ThirdPersonCamera: React.FC = () => {
       targetPitch.current = THREE.MathUtils.clamp(targetPitch.current, -0.22, 1.15);
     };
 
-    const handleMouseUp = () => {
-      isMouseDown.current = false;
+    const handlePointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if (isRotating.current) {
+        isRotating.current = false;
+        try {
+          domElement.releasePointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+    };
+
+    const handlePointerCancel = (e: PointerEvent) => {
+      if (isRotating.current) {
+        isRotating.current = false;
+        try {
+          domElement.releasePointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+    };
+
+    const handleWindowBlur = () => {
+      isRotating.current = false;
+      lastClickTime.current = 0;
+      if (primeTimer.current) {
+        clearTimeout(primeTimer.current);
+        primeTimer.current = null;
+      }
     };
 
     // Smooth scroll wheel zoom
     const handleWheel = (e: WheelEvent) => {
       if (screen !== 'playing' || activeModal !== 'none') return;
-      // Standardize scroll delta across browsers
       const zoomStep = Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY) * 0.004, 0.4);
       targetDistance.current = THREE.MathUtils.clamp(targetDistance.current + zoomStep, 2.0, 8.5);
     };
@@ -265,31 +323,35 @@ export const ThirdPersonCamera: React.FC = () => {
       if (screen === 'playing') e.preventDefault();
     };
 
-    domElement.addEventListener('click', handleCanvasClick);
-    domElement.addEventListener('mousedown', handleMouseDown);
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    domElement.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+    window.addEventListener('blur', handleWindowBlur);
     domElement.addEventListener('wheel', handleWheel, { passive: true });
     domElement.addEventListener('contextmenu', handleContextMenu);
-    document.addEventListener('pointerlockchange', handlePointerLockChange);
 
     return () => {
-      domElement.removeEventListener('click', handleCanvasClick);
-      domElement.removeEventListener('mousedown', handleMouseDown);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      if (primeTimer.current) {
+        clearTimeout(primeTimer.current);
+      }
+      domElement.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+      window.removeEventListener('blur', handleWindowBlur);
       domElement.removeEventListener('wheel', handleWheel);
       domElement.removeEventListener('contextmenu', handleContextMenu);
-      document.removeEventListener('pointerlockchange', handlePointerLockChange);
     };
   }, [gl, mouseSensitivity, invertY, screen, activeModal, setIsPointerLocked]);
 
-  // Release pointer lock when leaving playing screen or opening a modal
+  // Never allow permanent pointer lock
   useEffect(() => {
-    if ((screen !== 'playing' || activeModal !== 'none') && document.pointerLockElement) {
+    if (document.pointerLockElement) {
       document.exitPointerLock?.();
     }
-  }, [screen, activeModal]);
+    setIsPointerLocked(false);
+  }, [screen, activeModal, setIsPointerLocked]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);

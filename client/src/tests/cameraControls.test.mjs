@@ -241,3 +241,70 @@ test('9. World movement vectors W/S/A/D relative to camera yaw', () => {
   assert.equal(Math.round(fwdX90), -1);
   assert.equal(Math.abs(Math.round(fwdZ90)), 0);
 });
+
+test('10. Desktop Touchpad: double-click-and-hold interaction state machine', () => {
+  // Simulating pointer-event state machine from ThirdPersonCamera.tsx
+  let isRotating = false;
+  let lastClickTime = 0;
+  let primeTimeoutActive = false;
+
+  const onPointerDown = (button, now, isUIElement = false) => {
+    if (isUIElement) return;
+    if (button === 2) {
+      isRotating = true;
+      return;
+    }
+    if (button === 0) {
+      const diff = now - lastClickTime;
+      if (diff > 40 && diff < 450) {
+        isRotating = true;
+        lastClickTime = 0;
+        primeTimeoutActive = false;
+      } else {
+        lastClickTime = now;
+        primeTimeoutActive = true;
+      }
+    }
+  };
+
+  const onPointerUp = () => {
+    isRotating = false;
+  };
+
+  // 1. Initial State: Normal cursor mode
+  assert.equal(isRotating, false, 'Initial state: cursor freely movable, not rotating');
+
+  // 2. First Click at t = 1000ms: Primes camera interaction without locking
+  onPointerDown(0, 1000);
+  assert.equal(isRotating, false, 'First click primes without rotating');
+  assert.equal(primeTimeoutActive, true, 'Prime window is active');
+
+  // Release first click at t = 1050ms
+  onPointerUp();
+  assert.equal(isRotating, false);
+
+  // 3. Second Click held at t = 1250ms (diff = 250ms <= 450ms)
+  onPointerDown(0, 1250);
+  assert.equal(isRotating, true, 'Second click within 450ms held activates camera rotation');
+
+  // 4. Release Second Click hold at t = 1800ms
+  onPointerUp();
+  assert.equal(isRotating, false, 'Releasing hold immediately stops camera rotation');
+
+  // 5. Single slow click (diff = 600ms > 450ms) should NOT activate rotation
+  onPointerDown(0, 2000);
+  onPointerUp();
+  onPointerDown(0, 2600); // 600ms later
+  assert.equal(isRotating, false, 'Slow separated clicks do not trigger double-click hold');
+
+  // 6. Right-click drag immediately activates rotation
+  onPointerDown(2, 3000);
+  assert.equal(isRotating, true, 'Right click enables immediate drag rotation');
+  onPointerUp();
+  assert.equal(isRotating, false);
+
+  // 7. Clicking UI button is ignored
+  onPointerDown(0, 4000, true);
+  assert.equal(isRotating, false, 'Clicking UI buttons must never trigger camera rotation');
+});
+

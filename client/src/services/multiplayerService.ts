@@ -163,6 +163,13 @@ export class MultiplayerService {
     store.setScreen('landing');
     store.setRemotePlayers({});
     store.setIsSpectating(false);
+    store.setIsGhost(false);
+    store.setGhostNotification(null);
+    store.setIsFrozen(false, 0);
+    store.setCanFreezeTarget(null);
+    store.setActiveModal('none');
+    store.setMultiplayerResults(null);
+    store.setEliminationReason(null);
   }
 
   public requestRematch() {
@@ -428,7 +435,10 @@ export class MultiplayerService {
         const currentRemote: Record<string, RemotePlayerState> = {};
         for (const snap of snapshots) {
           if (snap.id === store.myPlayerId) {
-            // Local player state is managed locally
+            // Authoritative server state reconciliation for local player freeze status
+            if (!snap.is_frozen && store.isFrozen) {
+              store.setIsFrozen(false, 0);
+            }
             continue;
           }
           currentRemote[snap.id] = {

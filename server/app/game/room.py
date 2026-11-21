@@ -530,8 +530,7 @@ class GameRoom:
                 player.last_update_server_time = now
                 return
             else:
-                player.is_frozen = False
-                player.frozen_position = None
+                await self._unfreeze_player(player)
 
         # Anti-cheat: Speed & Displacement validation (PHYS-001)
         prev_pos = player.position
@@ -718,8 +717,12 @@ class GameRoom:
             return
 
         # Target must not already be frozen (no infinite extension)
-        if target.is_frozen and now < target.frozen_until:
-            return
+        if target.is_frozen:
+            if now < target.frozen_until:
+                logger.debug(f"[Freeze] Target {target.name} is already frozen ({target.frozen_until - now:.1f}s left)")
+                return
+            else:
+                await self._unfreeze_player(target)
 
         # Only allowed during active match (countdown or in_progress)
         status_val = self.status.value if hasattr(self.status, "value") else str(self.status)
@@ -757,6 +760,12 @@ class GameRoom:
         FREEZE_DURATION = 4.0
         FREEZE_COOLDOWN = 8.0
 
+        # Cancel any previous freeze task on target before creating a new one
+        if target.id in self.freeze_tasks:
+            prev_t = self.freeze_tasks.pop(target.id)
+            if not prev_t.done():
+                prev_t.cancel()
+
         target.is_frozen = True
         target.frozen_until = now + FREEZE_DURATION
         target.frozen_position = list(target.position)
@@ -783,17 +792,28 @@ class GameRoom:
         async def delayed_unfreeze():
             await asyncio.sleep(FREEZE_DURATION)
             if target.is_frozen and time.time() >= target.frozen_until - 0.05:
-                target.is_frozen = False
-                target.frozen_position = None
-                logger.info(f"[Room {self.room_code}] {target.name} UNFROZEN after {FREEZE_DURATION}s.")
-                await self.broadcast({
-                    "type": WebSocketAction.PLAYER_UNFROZEN,
-                    "payload": {"player_id": target.id},
-                })
+                await self._unfreeze_player(target)
 
         t = self.schedule_task(delayed_unfreeze())
         if t:
             self.freeze_tasks[target.id] = t
+
+    async def _unfreeze_player(self, player: RoomPlayer):
+        """Restores player movement authoritatively and broadcasts unfreeze event."""
+        if not player.is_frozen:
+            return
+        player.is_frozen = False
+        player.frozen_until = 0.0
+        player.frozen_position = None
+        if player.id in self.freeze_tasks:
+            t = self.freeze_tasks.pop(player.id)
+            if not t.done():
+                t.cancel()
+        logger.info(f"[Room {self.room_code}] {player.name} UNFROZEN authoritatively.")
+        await self.broadcast({
+            "type": WebSocketAction.PLAYER_UNFROZEN,
+            "payload": {"player_id": player.id},
+        })
 
     def cleanup_all_freezes(self):
         """Cancels and clears all active freeze tasks and flags."""
@@ -879,6 +899,15 @@ class GameRoom:
         self._check_match_completion()
 
     async def _finish_player(self, player: RoomPlayer):
+        # Cancel any active freeze task involving this player
+        if player.id in self.freeze_tasks:
+            t = self.freeze_tasks.pop(player.id)
+            if not t.done():
+                t.cancel()
+        player.is_frozen = False
+        player.frozen_until = 0.0
+        player.frozen_position = None
+
         self.finished_count += 1
         player.status = PlayerStatus.FINISHED
         player.finish_rank = self.finished_count
@@ -1081,6 +1110,11 @@ class GameRoom:
 
                 # Phase transitions
                 now = time.time()
+
+                # Authoritative Freeze Expiration Check across all contestants
+                for p in list(self.players.values()):
+                    if p.is_frozen and now >= p.frozen_until:
+                        await self._unfreeze_player(p)
 
                 # Check for timed-out disconnected players (20s disconnect timeout)
                 for p in list(self.players.values()):

@@ -274,8 +274,14 @@ export const Player: React.FC = () => {
 
     // Handle frozen immobilization (Rule 6: target cannot move or sprint)
     if (isFrozen) {
-      currentSpeed.current = 0;
-      velocityY.current = 0;
+      const frozenUntil = useGameStore.getState().frozenUntil;
+      const nowSec = Date.now() / 1000;
+      if (frozenUntil > 0 && nowSec >= frozenUntil) {
+        useGameStore.getState().setIsFrozen(false, 0);
+      } else {
+        currentSpeed.current = 0;
+        velocityY.current = 0;
+      }
     }
 
     // Handle target player being physically restrained by attacker

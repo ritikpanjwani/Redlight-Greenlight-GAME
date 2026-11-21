@@ -197,7 +197,7 @@ const defaultSettings: GameSettings = {
   touchControls: initialProfile.isTouchDevice,
 };
 
-export const useGameStore = create<GameState>((set) => ({
+export const useGameStore = create<GameState>((set, get) => ({
   screen: 'landing',
   setScreen: (screen) => set({ screen }),
   activeModal: 'none',
@@ -408,7 +408,22 @@ export const useGameStore = create<GameState>((set) => ({
   // Proximity Freeze Ability (Replacing Grab & Throw)
   isFrozen: false,
   frozenUntil: 0,
-  setIsFrozen: (isFrozen, until = 0) => set({ isFrozen, frozenUntil: until }),
+  setIsFrozen: (isFrozen, until = 0) => {
+    set({ isFrozen, frozenUntil: until });
+    if (isFrozen) {
+      // Local safety auto-unfreeze fallback timer (4.1s)
+      // Ensures client never gets permanently locked even under severe packet loss
+      window.setTimeout(() => {
+        const current = get();
+        if (current.isFrozen) {
+          const now = Date.now() / 1000;
+          if (current.frozenUntil <= 0 || now >= current.frozenUntil - 0.1) {
+            set({ isFrozen: false, frozenUntil: 0 });
+          }
+        }
+      }, 4100);
+    }
+  },
   freezeCooldownUntil: 0,
   setFreezeCooldownUntil: (freezeCooldownUntil) => set({ freezeCooldownUntil }),
   canFreezeTarget: null,
