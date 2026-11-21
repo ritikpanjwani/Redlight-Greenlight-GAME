@@ -59,7 +59,7 @@ export class MultiplayerService {
     this.isInitialized = false;
   }
 
-  public async createRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = false): Promise<void> {
+  public async createRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = true): Promise<void> {
     await socketClient.ensureConnected();
     const store = useGameStore.getState();
     store.setPlayerName(playerName);
@@ -151,16 +151,13 @@ export class MultiplayerService {
   }
 
   public leaveRoom() {
-    socketClient.send({
-      type: 'LEAVE_ROOM',
-      payload: {},
-    });
     const store = useGameStore.getState();
+    // 1. Immediately switch UI to landing screen (instant responsiveness)
+    store.setScreen('landing');
     store.setMultiplayerRoom(null);
     store.setMyPlayerId(null);
     store.setIsHost(false);
     store.setGameMode('singleplayer');
-    store.setScreen('landing');
     store.setRemotePlayers({});
     store.setIsSpectating(false);
     store.setIsGhost(false);
@@ -170,6 +167,24 @@ export class MultiplayerService {
     store.setActiveModal('none');
     store.setMultiplayerResults(null);
     store.setEliminationReason(null);
+
+    // 2. Clear any active scanning timers
+    if (this.scanTimerId) {
+      clearTimeout(this.scanTimerId);
+      this.scanTimerId = null;
+    }
+    if (this.stopScanTimerId) {
+      clearTimeout(this.stopScanTimerId);
+      this.stopScanTimerId = null;
+    }
+
+    // 3. Notify backend safely
+    if (socketClient.isConnected) {
+      socketClient.send({
+        type: 'LEAVE_ROOM',
+        payload: {},
+      });
+    }
   }
 
   public requestRematch() {
@@ -304,6 +319,10 @@ export class MultiplayerService {
       }
 
       case 'ROOM_STATE_UPDATE': {
+        // Discard stale room updates if player has left to landing screen
+        if (!store.multiplayerRoom || store.screen === 'landing') {
+          break;
+        }
         store.setMultiplayerRoom(payload);
         if (payload.host_id === store.myPlayerId) {
           store.setIsHost(true);
@@ -312,14 +331,14 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_JOINED': {
-        if (store.multiplayerRoom) {
+        if (store.multiplayerRoom && store.screen !== 'landing') {
           store.setMultiplayerRoom(payload.room_state);
         }
         break;
       }
 
       case 'PLAYER_LEFT': {
-        if (store.multiplayerRoom) {
+        if (store.multiplayerRoom && store.screen !== 'landing') {
           store.setMultiplayerRoom(payload.room_state);
         }
         if (payload.new_host_id === store.myPlayerId) {
@@ -333,6 +352,14 @@ export class MultiplayerService {
             return next;
           });
         }
+        break;
+      }
+
+      case 'ROOM_LEFT': {
+        if (store.screen === 'lobby') {
+          store.setScreen('landing');
+        }
+        store.setMultiplayerRoom(null);
         break;
       }
 

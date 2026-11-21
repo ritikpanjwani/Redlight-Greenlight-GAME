@@ -166,12 +166,14 @@ async def test_four_player_rematch_lifecycle_authoritative_reset(dummy_ws):
         assert p.finish_time is None
         assert p.elimination_reason is None
         assert p.server_stamina == 100.0
-        assert p.is_ready is False, f"{p.name} should have is_ready=False after reset"
+        if p.is_host:
+            assert p.is_ready is True, f"{p.name} (host) should remain is_ready=True after reset"
+        else:
+            assert p.is_ready is False, f"{p.name} should have is_ready=False after reset"
         assert p.last_sequence == 0
         assert p.last_transform_server_time == 0.0
 
-    # All contestants (including host) ready up for Match 2
-    p1.is_ready = True
+    # Non-host contestants ready up for Match 2 (host is already ready)
     p2.is_ready = True
     p3.is_ready = True
     p4.is_ready = True

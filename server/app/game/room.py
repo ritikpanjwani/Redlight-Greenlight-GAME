@@ -86,7 +86,8 @@ class RoomPlayer:
         self.number = number
         self.websocket = websocket
         self.is_host = is_host
-        self.is_ready = False
+        # Host is inherently ready; non-host players default to Not Ready (PHASE-2)
+        self.is_ready = True if is_host else False
         self.is_connected = True
         self.disconnected_at: Optional[float] = None
         self.last_sequence = 0
@@ -156,7 +157,8 @@ class RoomPlayer:
         self.is_ghost = False
         self.elimination_position = None
         self.elimination_distance = None
-        self.is_ready = False
+        # Host remains inherently ready; non-host players default to Not Ready for rematch (PHASE-2)
+        self.is_ready = True if self.is_host else False
         self.is_frozen = False
         self.frozen_until = 0.0
         self.frozen_position = None
@@ -324,9 +326,10 @@ class GameRoom:
         new_host_id: Optional[str] = None
 
         if leaving_player.is_host and self.players:
-            # Transfer host to the next remaining player
+            # Transfer host to the next remaining player (marked ready by default)
             first_remaining = next(iter(self.players.values()))
             first_remaining.is_host = True
+            first_remaining.is_ready = True
             self.host_id = first_remaining.id
             new_host_id = first_remaining.id
 
@@ -361,10 +364,6 @@ class GameRoom:
         player.burst_credit = MAX_BURST_CREDIT
         logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) reconnected (status={player.status.value})")
         return player
-
-    def set_player_ready(self, player_id: str, is_ready: bool):
-        if player_id in self.players and self.status == RoomStatus.LOBBY:
-            self.players[player_id].is_ready = is_ready
 
     async def broadcast(self, message: Dict[str, Any], exclude_id: Optional[str] = None):
         """Broadcasts a JSON message to all connected players in the room."""
@@ -432,12 +431,17 @@ class GameRoom:
         )
 
     def set_player_ready(self, player_id: str, is_ready: bool):
-        """Sets contestant readiness state in the lobby (manual ready check)."""
+        """Sets contestant readiness state in the lobby (manual ready check).
+        Host is inherently ready; only non-host participants toggle readiness (PHASE-2).
+        """
         player = self.players.get(player_id)
         if not player:
             return
-        player.is_ready = is_ready
-        logger.info(f"[Room {self.room_code}] Player {player.name} readiness set to {is_ready}")
+        if player.id == self.host_id:
+            player.is_ready = True
+        else:
+            player.is_ready = is_ready
+        logger.info(f"[Room {self.room_code}] Player {player.name} readiness set to {player.is_ready}")
         self.schedule_task(
             self.broadcast({
                 "type": WebSocketAction.ROOM_STATE_UPDATE,
@@ -446,12 +450,12 @@ class GameRoom:
         )
 
     async def start_match(self, initiating_player_id: str) -> bool:
-        """Host initiates match start. Requires >= 2 players and ALL players (including host) marked READY."""
+        """Host initiates match start. Requires >= 2 players and ALL non-host participants marked READY (PHASE-2)."""
         if initiating_player_id != self.host_id:
             raise PermissionError("Only the room host can start the match")
         if len(self.players) < 2:
             raise ValueError(f"At least 2 players are required to start a trial (current: {len(self.players)}/2)")
-        not_ready = [p.name for p in self.players.values() if not p.is_ready]
+        not_ready = [p.name for p in self.players.values() if p.id != self.host_id and not p.is_ready]
         if not_ready:
             raise ValueError(f"All contestants must be Ready before trial starts. Waiting on: {', '.join(not_ready)}")
         if self.status != RoomStatus.LOBBY:

@@ -2,7 +2,7 @@ import logging
 import time
 import ipaddress
 from datetime import datetime, timezone
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Response
 from server.app.schemas.room import (
     ServerHealthResponse,
     RoomInfoPreview,
@@ -57,8 +57,10 @@ async def server_info():
 
 
 @router.get("/rooms", response_model=list[RoomInfoPreview])
-async def list_available_rooms():
-    """Returns actual active public lobby rooms managed by the backend (UI-001)."""
+async def list_available_rooms(response: Response):
+    """Returns actual active public lobby rooms managed by the backend with no-cache headers (UI-001/PHASE-2)."""
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
     active_rooms = room_manager.get_active_rooms_summary()
     return [
         RoomInfoPreview(
@@ -98,9 +100,10 @@ async def preview_join_room(req: JoinRoomRequest):
     room = room_manager.get_room(code)
     if room:
         if room.is_full:
-            raise HTTPException(status_code=400, detail="Room is full (12/12 players)")
-        if room.status.value != "lobby":
-            raise HTTPException(status_code=400, detail="Match is already in progress in this room")
+            raise HTTPException(status_code=400, detail=f"Room '{code}' is full (maximum {room.max_players} players)")
+        status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
+        if status_val != "lobby":
+            raise HTTPException(status_code=400, detail=f"Match is already in progress in room '{code}'")
 
     return {
         "success": True,
@@ -185,7 +188,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     max_players = 12
                 try:
                     player_name = validate_player_name(raw_name)
-                    is_public = bool(payload.get("is_public", False))
+                    is_public = bool(payload.get("is_public", True))
                     room, player = await room_manager.create_room(
                         player_name=player_name, websocket=websocket, max_players=max_players, is_public=is_public
                     )

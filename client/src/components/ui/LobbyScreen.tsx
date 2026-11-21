@@ -39,13 +39,15 @@ export const LobbyScreen: React.FC = () => {
     }
   }, [multiplayerRoom?.status]);
 
+  // Safeguard: immediately redirect to landing if multiplayerRoom becomes null (instant leave)
+  useEffect(() => {
+    if (!multiplayerRoom) {
+      useGameStore.getState().setScreen('landing');
+    }
+  }, [multiplayerRoom]);
+
   if (!multiplayerRoom) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-neutral-950 text-neutral-300">
-        <Loader2 className="w-10 h-10 animate-spin text-red-500 mb-4" />
-        <p className="text-lg">Synchronizing room state...</p>
-      </div>
-    );
+    return null;
   }
 
   const roomCode = multiplayerRoom.room_code;
@@ -53,8 +55,12 @@ export const LobbyScreen: React.FC = () => {
   const myPlayer = players.find((p) => p.id === myPlayerId);
   const isReady = myPlayer?.is_ready || false;
   const isPublic = multiplayerRoom.is_public ?? false;
-  const notReadyPlayers = players.filter((p) => !p.is_ready);
-  const allReady = players.length >= 2 && notReadyPlayers.length === 0;
+
+  // Host never needs to mark themselves ready.
+  // All non-host participants must be Ready. Minimum 2 total players required.
+  const nonHostPlayers = players.filter((p) => p.id !== multiplayerRoom.host_id);
+  const notReadyNonHosts = nonHostPlayers.filter((p) => !p.is_ready);
+  const allReady = players.length >= 2 && notReadyNonHosts.length === 0;
   const canStart = isHost && allReady;
 
   const handleCopyCode = () => {
@@ -76,6 +82,8 @@ export const LobbyScreen: React.FC = () => {
   };
 
   const handleLeaveRoom = () => {
+    soundManager.stopAll();
+    useGameStore.getState().setScreen('landing');
     multiplayerService.leaveRoom();
   };
 
@@ -278,23 +286,39 @@ export const LobbyScreen: React.FC = () => {
                         </div>
                       )}
                       <p className="text-xs text-neutral-400 flex items-center gap-1 mt-0.5">
-                        <Clock className="w-3 h-3 text-neutral-500" />
-                        Status: <span className={`font-mono font-semibold ${p.is_ready ? 'text-emerald-400' : 'text-neutral-400'}`}>
-                          {p.is_ready ? 'Ready' : 'Waiting'}
-                        </span>
+                        {p.is_host ? (
+                          <>
+                            <Shield className="w-3 h-3 text-amber-500" />
+                            Status: <span className="font-mono font-semibold text-amber-400">Host (Ready)</span>
+                          </>
+                        ) : p.is_ready ? (
+                          <>
+                            <CircleCheck className="w-3 h-3 text-emerald-400" />
+                            Status: <span className="font-mono font-semibold text-emerald-400">Ready</span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3 h-3 text-amber-400" />
+                            Status: <span className="font-mono font-semibold text-amber-300">Not Ready</span>
+                          </>
+                        )}
                       </p>
                     </div>
                   </div>
 
-                  {/* Ready Indicator */}
+                  {/* Ready Indicator Badge */}
                   <div>
-                    {p.is_ready ? (
-                      <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
-                        <CircleCheck className="w-3.5 h-3.5" /> Ready
+                    {p.is_host ? (
+                      <span className="flex items-center gap-1 text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg">
+                        <Shield className="w-3 h-3 text-amber-400" /> HOST
+                      </span>
+                    ) : p.is_ready ? (
+                      <span className="flex items-center gap-1 text-xs font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
+                        <CircleCheck className="w-3.5 h-3.5 text-emerald-400" /> READY
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1 text-xs font-medium text-neutral-400 bg-neutral-800/80 px-2.5 py-1 rounded-lg">
-                        Waiting
+                      <span className="flex items-center gap-1 text-xs font-medium text-amber-300 bg-amber-950/30 border border-amber-500/30 px-2.5 py-1 rounded-lg">
+                        <Clock className="w-3.5 h-3.5 text-amber-400" /> NOT READY
                       </span>
                     )}
                   </div>
@@ -304,7 +328,7 @@ export const LobbyScreen: React.FC = () => {
           </div>
 
           <div className="mt-4 pt-3 border-t border-neutral-800/80 flex items-center justify-between text-xs text-neutral-400 font-mono">
-            <span>Min 2 players required. All players must be Ready.</span>
+            <span>Min 2 players required. All non-host contestants must be Ready.</span>
             <span>Capacity: 12</span>
           </div>
         </div>
@@ -318,19 +342,40 @@ export const LobbyScreen: React.FC = () => {
             </h3>
 
             <div className="flex flex-col gap-3">
-              {/* Ready / Unready Toggle for EVERY player (including host!) */}
-              <button
-                onClick={handleToggleReady}
-                className={`w-full py-3 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                  isReady
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-400'
-                    : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700'
-                }`}
-              >
-                <CircleCheck className="w-4 h-4" />
-                {isReady ? 'Ready (Click to Cancel)' : 'Set as Ready'}
-              </button>
+              {/* Ready / Not Ready Toggle: ONLY for non-host participants (PHASE-2) */}
+              {!isHost && (
+                <>
+                  <button
+                    onClick={handleToggleReady}
+                    className={`w-full py-3 px-4 rounded-xl font-bold tracking-wider uppercase text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      isReady
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-400 active:scale-[0.98]'
+                        : 'bg-neutral-800 hover:bg-neutral-700 text-amber-300 border border-amber-500/40 hover:border-amber-400 active:scale-[0.98]'
+                    }`}
+                    title={isReady ? 'Click to change status to Not Ready' : 'Click to change status to Ready'}
+                  >
+                    {isReady ? (
+                      <>
+                        <CircleCheck className="w-4 h-4 text-white" />
+                        <span>Ready</span>
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="w-4 h-4 text-amber-400" />
+                        <span>Not Ready</span>
+                      </>
+                    )}
+                  </button>
 
+                  <p className="text-xs text-neutral-400 text-center font-mono">
+                    {allReady
+                      ? 'All contestants ready! Waiting for host to start trial.'
+                      : `Waiting for all contestants to be ready (${nonHostPlayers.length - notReadyNonHosts.length}/${nonHostPlayers.length} Ready).`}
+                  </p>
+                </>
+              )}
+
+              {/* Host Controls: ONLY Start Game & Status warnings (PHASE-2) */}
               {isHost && (
                 <>
                   <button
@@ -358,25 +403,23 @@ export const LobbyScreen: React.FC = () => {
                       <div className="flex items-center gap-1.5 font-bold">
                         <CircleAlert className="w-4 h-4 shrink-0" />
                         {players.length < 2
-                          ? `Need at least 2 players (${players.length}/2)`
-                          : `Waiting for all contestants to be Ready (${players.length - notReadyPlayers.length}/${players.length} Ready)`}
+                          ? `Need at least 2 contestants to start trial (${players.length}/2)`
+                          : `Waiting for contestants to be Ready (${nonHostPlayers.length - notReadyNonHosts.length}/${nonHostPlayers.length} Ready)`}
                       </div>
-                      {players.length >= 2 && notReadyPlayers.length > 0 && (
+                      {players.length >= 2 && notReadyNonHosts.length > 0 && (
                         <span className="text-[11px] text-amber-300/80">
-                          Waiting on: {notReadyPlayers.map((p) => (p.id === myPlayerId ? 'You (Host)' : p.name)).join(', ')}
+                          Waiting on: {notReadyNonHosts.map((p) => p.name).join(', ')}
                         </span>
                       )}
                     </div>
                   )}
-                </>
-              )}
 
-              {!isHost && (
-                <p className="text-xs text-neutral-400 text-center font-mono">
-                  {allReady
-                    ? `All ready! Waiting for host to start.`
-                    : `Waiting for all contestants to be ready (${players.length - notReadyPlayers.length}/${players.length} Ready).`}
-                </p>
+                  {canStart && (
+                    <p className="text-xs text-emerald-400 text-center font-mono font-semibold">
+                      ✓ All contestants ready. You may start the trial!
+                    </p>
+                  )}
+                </>
               )}
             </div>
 

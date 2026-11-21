@@ -58,16 +58,24 @@ export async function checkServerHealth(): Promise<HealthCheckResponse> {
 
 export async function fetchAvailableRooms(): Promise<RoomPreview[]> {
   try {
-    const res = await fetch(`${API_BASE}/rooms`);
-    if (!res.ok) return [];
+    const res = await fetch(`${API_BASE}/rooms`, {
+      cache: 'no-store',
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to load rooms (HTTP ${res.status})`);
+    }
     return await res.json();
   } catch (err) {
     console.warn('Failed to fetch rooms from backend:', err);
-    return [];
+    throw err;
   }
 }
 
-export async function requestCreateRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = false) {
+export async function requestCreateRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = true) {
   const res = await fetch(`${API_BASE}/rooms/create`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

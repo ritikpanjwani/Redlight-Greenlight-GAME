@@ -27,7 +27,7 @@ export const RoomModals: React.FC = () => {
 
   // Create room state
   const [maxPlayers, setMaxPlayers] = useState(12);
-  const [isPublic, setIsPublic] = useState(false);
+  const [isPublic, setIsPublic] = useState(true);
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -39,6 +39,7 @@ export const RoomModals: React.FC = () => {
   // Lobby list
   const [availableRooms, setAvailableRooms] = useState<RoomPreview[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeModal === 'joinRoom' || activeModal === 'browseRooms') {
@@ -48,14 +49,22 @@ export const RoomModals: React.FC = () => {
       setNameInput(playerName || 'Contestant 456');
       setCreateError(null);
       setJoinError(null);
+      setRoomsError(null);
     }
   }, [activeModal, playerName]);
 
   const loadRooms = async () => {
     setLoadingRooms(true);
-    const rooms = await fetchAvailableRooms();
-    setAvailableRooms(rooms);
-    setLoadingRooms(false);
+    setRoomsError(null);
+    try {
+      const rooms = await fetchAvailableRooms();
+      setAvailableRooms(rooms);
+    } catch (err: any) {
+      setRoomsError(err?.message || 'Unable to load public rooms. Please verify connection.');
+      setAvailableRooms([]);
+    } finally {
+      setLoadingRooms(false);
+    }
   };
 
   const validateInputName = (): { ok: boolean; name: string; error?: string } => {
@@ -349,14 +358,31 @@ export const RoomModals: React.FC = () => {
 
               {/* Room Browser List */}
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {availableRooms.length === 0 ? (
+                {loadingRooms ? (
+                  <div className="text-center py-8 bg-neutral-950/60 rounded-xl border border-neutral-800 text-xs text-neutral-400 font-mono flex flex-col items-center gap-2">
+                    <RefreshCw className="w-6 h-6 text-emerald-400 animate-spin" />
+                    <span>Searching for active public rooms...</span>
+                  </div>
+                ) : roomsError ? (
+                  <div className="text-center py-8 bg-neutral-950/60 rounded-xl border border-red-900/40 text-xs text-red-300 font-mono flex flex-col items-center gap-2">
+                    <AlertCircle className="w-6 h-6 text-red-400" />
+                    <span>{roomsError}</span>
+                    <button
+                      type="button"
+                      onClick={loadRooms}
+                      className="mt-1 px-3 py-1 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg font-bold"
+                    >
+                      Retry Discovery
+                    </button>
+                  </div>
+                ) : availableRooms.length === 0 ? (
                   <div className="text-center py-8 bg-neutral-950/60 rounded-xl border border-neutral-800 text-xs text-neutral-400 font-mono flex flex-col items-center gap-2">
                     <Users className="w-6 h-6 text-neutral-600" />
-                    <span>No active public rooms available right now.</span>
+                    <span>No active public rooms found. Be the first to host!</span>
                     <button
                       type="button"
                       onClick={() => setActiveModal('createRoom')}
-                      className="mt-1 px-3 py-1 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 rounded-lg font-bold"
+                      className="mt-1 px-3 py-1 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 rounded-lg font-bold cursor-pointer"
                     >
                       Host a Public Room
                     </button>
@@ -364,6 +390,7 @@ export const RoomModals: React.FC = () => {
                 ) : (
                   availableRooms.map((room) => {
                     const isFull = room.player_count >= room.max_players;
+                    const canJoin = !isFull && (room.status === 'lobby' || room.status === 'waiting');
                     return (
                       <div
                         key={room.room_code}
@@ -389,15 +416,15 @@ export const RoomModals: React.FC = () => {
                           </span>
                           <button
                             onClick={() => handleJoinSubmit(room.room_code)}
-                            disabled={isFull || joinLoading}
+                            disabled={!canJoin || joinLoading}
                             className={`px-3.5 py-1.5 rounded-lg font-bold text-xs tracking-wider uppercase transition-all flex items-center gap-1.5 ${
-                              isFull
+                              !canJoin
                                 ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
                                 : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/40 cursor-pointer active:scale-95'
                             }`}
                           >
-                            <span>{isFull ? 'Full' : 'Join'}</span>
-                            {!isFull && <ArrowRight className="w-3.5 h-3.5" />}
+                            <span>{isFull ? 'Full' : !canJoin ? 'In Progress' : 'Join'}</span>
+                            {canJoin && <ArrowRight className="w-3.5 h-3.5" />}
                           </button>
                         </div>
                       </div>

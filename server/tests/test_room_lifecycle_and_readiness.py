@@ -37,58 +37,45 @@ def create_player(room: GameRoom, player_id: str, name: str, number: int, is_hos
 
 @pytest.mark.anyio
 async def test_manual_ready_check_enforcement():
-    """Requirement 3:
-    - Players join as NOT READY.
-    - Host cannot start alone.
-    - Host cannot start if any player is NOT READY.
-    - Host must also confirm readiness.
-    - Start succeeds only when len(players) >= 2 and ALL players are Ready.
+    """Requirement:
+    - Non-host players join as NOT READY.
+    - Host is inherently ready and never needs to mark themselves ready.
+    - Host cannot start alone (< 2 players).
+    - Host cannot start if any non-host player is NOT READY.
+    - Start succeeds when len(players) >= 2 and all non-host players are Ready.
     """
     room = GameRoom("RDY01", "p_host")
     p_host = create_player(room, "p_host", "HostUser", 1, is_host=True)
     p_guest1 = create_player(room, "p_g1", "GuestOne", 2)
 
-    # 1. Default readiness must be False
-    assert p_host.is_ready is False
-    assert p_guest1.is_ready is False
-
-    # 2. Host tries to start while both are not ready -> rejected
-    with pytest.raises(ValueError, match="All contestants must be Ready"):
-        await room.start_match("p_host")
-
-    # 3. Guest readies up, host is still not ready -> rejected
-    room.set_player_ready("p_g1", True)
-    assert p_guest1.is_ready is True
-    with pytest.raises(ValueError, match="Waiting on: HostUser"):
-        await room.start_match("p_host")
-
-    # 4. Guest toggles back to unready -> allowed
-    room.set_player_ready("p_g1", False)
-    assert p_guest1.is_ready is False
-
-    # 5. Host readies up, guest is not ready -> rejected
-    room.set_player_ready("p_host", True)
+    # 1. Host is inherently ready; non-host default readiness must be False
     assert p_host.is_ready is True
+    assert p_guest1.is_ready is False
+
+    # 2. Host tries to start while guest is not ready -> rejected
     with pytest.raises(ValueError, match="Waiting on: GuestOne"):
         await room.start_match("p_host")
 
-    # 6. Both ready up -> start succeeds
+    # 3. Guest readies up -> start succeeds
     room.set_player_ready("p_g1", True)
+    assert p_guest1.is_ready is True
     started = await room.start_match("p_host")
     assert started is True
     assert room.status == RoomStatus.COUNTDOWN
+
+    # 4. Clean up
     room.cleanup()
 
 
 @pytest.mark.anyio
 async def test_five_consecutive_matches_in_same_room():
-    """Requirement 1 & 2:
+    """Requirement:
     Simulates 5 complete consecutive matches in the exact same room:
     LOBBY -> READY -> COUNTDOWN -> PLAYING -> MATCH OVER -> RESET TO LOBBY -> LOBBY ...
     Verifies:
     - Room code & host preserved
     - All player statuses strictly WAITING in lobby (NO GHOST IN LOBBY!)
-    - Readiness resets to False each match
+    - Host is inherently ready; non-host readiness resets to False each match
     - Finish ranks, times, elimination reasons, stamina, sequences cleanly reset
     """
     room = GameRoom("FIVE01", "p_host")
@@ -97,21 +84,22 @@ async def test_five_consecutive_matches_in_same_room():
     p3 = create_player(room, "p_g3", "Player3", 3)
 
     for match_num in range(1, 6):
-        # In Lobby: verify players are WAITING, NOT ready, NOT ghost
+        # In Lobby: verify players are WAITING, host is ready, guests are NOT ready, NOT ghost
         assert room.status == RoomStatus.LOBBY
         assert room.game_phase == "WAITING"
+        assert p1.is_ready is True, f"Match {match_num}: Host should be ready"
+        assert p2.is_ready is False, f"Match {match_num}: Guest2 must reset to is_ready=False"
+        assert p3.is_ready is False, f"Match {match_num}: Guest3 must reset to is_ready=False"
         for p in [p1, p2, p3]:
             assert p.status == PlayerStatus.WAITING, f"Match {match_num}: {p.name} should be WAITING in lobby"
             assert p.is_ghost is False, f"Match {match_num}: {p.name} must NOT be a ghost in lobby!"
-            assert p.is_ready is False, f"Match {match_num}: {p.name} must reset to is_ready=False"
             assert p.finish_rank is None
             assert p.finish_time is None
             assert p.elimination_reason is None
             assert p.is_frozen is False
             assert p.last_sequence == 0
 
-        # Ready check phase
-        room.set_player_ready("p_host", True)
+        # Ready check phase: Only non-host guests need to ready up
         room.set_player_ready("p_g2", True)
         room.set_player_ready("p_g3", True)
 
