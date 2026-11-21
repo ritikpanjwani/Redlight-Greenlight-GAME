@@ -39,12 +39,6 @@ export const PinkGuard: React.FC<PinkGuardProps> = ({
 
   return (
     <group position={position} rotation={rotation} scale={scale}>
-      {/* Dynamic Ground Shadow Disk */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <circleGeometry args={[0.5, 20]} />
-        <meshBasicMaterial color="#000000" opacity={0.4} transparent />
-      </mesh>
-
       {/* 1. Tactical Black Boots */}
       <mesh position={[-0.18, 0.14, 0.04]} castShadow>
         <boxGeometry args={[0.18, 0.28, 0.36]} />

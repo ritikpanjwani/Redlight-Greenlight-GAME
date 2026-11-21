@@ -160,6 +160,18 @@ export const ThirdPersonCamera: React.FC = () => {
   const targetDistance = useRef(settingCameraDist || 4.6);
   const currentDistance = useRef(settingCameraDist || 4.6);
 
+  // Camera Trauma / Screen Shake state for impactful events
+  const cameraTrauma = useRef(0);
+
+  // Trigger camera trauma on intense gameplay events (Red Light snap & Sniper elimination)
+  useEffect(() => {
+    if (gamePhase === 'PLAYER_ELIMINATED') {
+      cameraTrauma.current = Math.max(cameraTrauma.current, 0.70);
+    } else if (gamePhase === 'RED_LIGHT') {
+      cameraTrauma.current = Math.max(cameraTrauma.current, 0.25);
+    }
+  }, [gamePhase]);
+
   // Mouse drag tracking (fallback when pointer lock is inactive)
   const isMouseDown = useRef(false);
   const lastMousePos = useRef({ x: 0, y: 0 });
@@ -369,6 +381,24 @@ export const ThirdPersonCamera: React.FC = () => {
       }
     }
 
+    // Linear trauma decay
+    if (cameraTrauma.current > 0) {
+      cameraTrauma.current = Math.max(0, cameraTrauma.current - 1.8 * dt);
+    }
+
+    // Quadratic falloff shake offsets for punchy impact and smooth decay
+    const shakeMag = cameraTrauma.current * cameraTrauma.current;
+    let shakeX = 0;
+    let shakeY = 0;
+    let shakeRoll = 0;
+
+    if (shakeMag > 0.001) {
+      const shakeTime = performance.now() * 0.032;
+      shakeX = (Math.sin(shakeTime * 1.3) + Math.cos(shakeTime * 2.1) * 0.5) * 0.12 * shakeMag;
+      shakeY = (Math.cos(shakeTime * 1.5) + Math.sin(shakeTime * 2.4) * 0.5) * 0.14 * shakeMag;
+      shakeRoll = Math.sin(shakeTime * 1.8) * 0.040 * shakeMag;
+    }
+
     // First-Person Camera Perspective Mode
     if (cameraMode === 'first-person') {
       if (camera instanceof THREE.PerspectiveCamera && camera.near !== 0.05) {
@@ -394,6 +424,8 @@ export const ThirdPersonCamera: React.FC = () => {
       const targetPos = new THREE.Vector3(eyeX, eyeY, eyeZ);
       currentCameraPos.current.lerp(targetPos, 1.0 - Math.exp(-40.0 * dt));
       camera.position.copy(currentCameraPos.current);
+      camera.position.x += shakeX;
+      camera.position.y += shakeY;
 
       const lookTarget = new THREE.Vector3(
         eyeX + fwdX * 25.0,
@@ -401,6 +433,7 @@ export const ThirdPersonCamera: React.FC = () => {
         eyeZ + fwdZ * 25.0
       );
       camera.lookAt(lookTarget);
+      camera.rotation.z += shakeRoll;
       return;
     }
 
@@ -447,9 +480,12 @@ export const ThirdPersonCamera: React.FC = () => {
     const posBlend = 1.0 - Math.exp(-22.0 * dt);
     currentCameraPos.current.lerp(desiredPos, posBlend);
 
-    // Apply to camera
+    // Apply to camera with trauma shake impulse
     camera.position.copy(currentCameraPos.current);
+    camera.position.x += shakeX;
+    camera.position.y += shakeY;
     camera.lookAt(currentLookAt.current);
+    camera.rotation.z += shakeRoll;
   });
 
   return null;
