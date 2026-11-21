@@ -431,13 +431,38 @@ SUCCESS: ALL MULTIPLAYER REWORK & GAMEPLAY TESTS PASSED EMPIRICALLY!
   - Red Light active head scan: [step_29_shot_1.png](file:///C:/Users/Ritik%20Panjwani/.gemini/antigravity/brain/88552d64-bfd7-43e0-8b95-63b8772a5d70/browser_evidence/doll_cctv_and_sprint/step_29_shot_1.png)
   - Sprint pacing at 7.2 m/s: [step_31_shot_1.png](file:///C:/Users/Ritik%20Panjwani/.gemini/antigravity/brain/88552d64-bfd7-43e0-8b95-63b8772a5d70/browser_evidence/doll_cctv_and_sprint/step_31_shot_1.png)
 
-#### 6. User-Facing Elimination Reason Formatting
+#### 6. User-Facing Elimination Reason Formatting & Root Telemetry Sanitization
 - **Symptom / Flaw**: The game-over elimination dialog displayed raw, internal physics telemetry strings: `"Jumping detected during surveillance: 1.60 m/s (y=1.28m, disp=0.0cm)"`.
 - **Resolution**:
-  - Implemented `formatDisplayEliminationReason` in `client/src/components/ui/GameHUD.tsx`.
-  - Transforms raw developer telemetry and internal velocity dumps into polished, immersive, thematic player feedback:
-    - Jumping: `"Jumping while the doll is watching is strictly prohibited."`
-    - Moving: `"Movement was detected while the doll was watching."`
+  - Sanitized the root reason generation in `client/src/game-logic/movementDetector.ts` and `server/app/game/room.py`:
+    - Jump violation: `"Jumping detected during surveillance."`
+    - Velocity violation: `"Movement velocity detected during surveillance."`
+    - Displacement violation: `"Movement detected during surveillance."`
+    - Shadow violation: `"Moving shadow detected by surveillance."`
+  - Implemented `formatDisplayEliminationReason` in `client/src/components/ui/GameHUD.tsx` to provide immersive, thematic feedback on user-facing cards.
+  - Eliminated all raw coordinate/velocity telemetry dumps permanently.
+
+#### 7. Doll Pigtail Geometry Overhaul (Removal of Devil Horn Spikes)
+- **Symptom**: In both the arena 3D model and the CCTV picture-in-picture feed, the doll displayed two sharp black spikes pointing straight up above her shoulders like devil horns.
+- **Root Cause**: Three.js `ConeGeometry` places its pointed apex at $+Y$ by default. Without an inversion rotation, the cones pointed straight up into the air rather than hanging down from the purple scrunchies.
+- **Resolution**:
+  - Replaced inverted cones in `client/src/components/game/Doll.tsx` with natural hanging pigtails using `<capsuleGeometry args={[0.12, 0.60, 12, 16]} />` positioned at `[-0.08, -0.42, 0]` and `[0.08, -0.42, 0]` with subtle outward cant.
+  - Symmetrically replaced the cones in `client/src/components/ui/DollFaceCCTV.tsx` with `<capsuleGeometry args={[0.11, 0.54, 12, 16]} />`.
+  - The doll now renders authentic, smooth, naturally hanging twin pigtails from every camera perspective.
+
+#### 8. Sprint Speed Pacing & Mobile Dynamic FOV
+- **Pacing Tuning**: Further refined `SPRINT_SPEED` in `client/src/game-logic/gameConfig.ts` from `7.2 m/s` to `6.0 m/s` (and `WALK_SPEED` to `4.0 m/s`). This provides an athletic, controlled, tense sprint pace that eliminates overshooting and twitchiness while remaining comfortably within server anti-cheat envelopes.
+- **Mobile Touch Sprint Dynamic FOV**: In `client/src/components/game/ThirdPersonCamera.tsx`, updated dynamic FOV zoom condition (`56°` → `62°`) to include analog touch joystick input (`Math.abs(input.joystickX) > 0.1 || Math.abs(input.joystickY) > 0.1`), ensuring mobile players experience the exact same exhilarating visual sense of speed when sprinting.
+
+#### 9. Starting Line Circle Alignment & Camera Collision Cushion
+- **Starting Line Alignment**: Aligned starting circle coordinates in `client/src/components/game/Arena.tsx` to `GAME_CONFIG.START_Z` (`36.0m`). Player Contestant #456 now spawns standing directly inside their designated circle.
+- **Camera Boundary Cushion**: Extended `ARENA_INTERIOR.maxZ` in `ThirdPersonCamera.tsx` to `42.4m` (wall at `43.0m`), providing over 6.4 meters of camera clearance behind the player at spawn. Guaranteed minimum collision distance of 2.2m prevents camera clipping through the player's skull or torso at the start of matches.
+
+#### 10. Elimination Sequence Pacing & HUD Contextual Restraint
+- **Delayed Elimination Modal**: Added a 1250ms delay in `client/src/components/ui/GameHUD.tsx` before displaying the singleplayer game-over card on `PLAYER_ELIMINATED`. The player now clearly witnesses the sniper bullet tracer, hit sparks, impact recoil, and sand collapse before the menu fades in.
+- **Contextual Stamina Bar**: On desktop HUD, stamina smoothly fades in when depleted ($< 100\%$) and fades out when full, eliminating persistent clutter.
+- **Clutter Removal**: Removed redundant permanent `Motion: STATIONARY` card from the HUD.
+- **State Shockwave Banners**: Added cinematic edge vignette shockwaves and clean floating banners: `RED LIGHT • FREEZE!` (crimson pulse) and `GREEN LIGHT • ADVANCE!` (emerald glow).
     - Shadow exposure: `"Your movement was detected by the doll’s surveillance scanner."`
     - Time up: `"Trial time expired before reaching the finish line."`
   - Replaced the raw terminal monospace font with clean, readable medium typography.

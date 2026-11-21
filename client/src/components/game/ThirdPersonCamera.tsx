@@ -313,8 +313,14 @@ export const ThirdPersonCamera: React.FC = () => {
     // Keep store updated with current authoritative camera orientation
     setCameraRotation(currentYaw.current, currentPitch.current);
 
-    // Dynamic FOV Zoom during sprinting
-    const isMoving = input.forward || input.backward || input.left || input.right;
+    // Dynamic FOV Zoom during sprinting (supports both keyboard and mobile touch joystick)
+    const isMoving =
+      input.forward ||
+      input.backward ||
+      input.left ||
+      input.right ||
+      Math.abs(input.joystickX) > 0.1 ||
+      Math.abs(input.joystickY) > 0.1;
     const targetFov = input.sprint && isMoving ? 62 : 56;
     if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 6.0 * dt);

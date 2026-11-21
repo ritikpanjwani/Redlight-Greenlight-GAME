@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Skull,
   Timer,
-  Activity,
   Users,
   Eye,
   ChevronLeft,
@@ -36,7 +35,6 @@ export const GameHUD: React.FC = () => {
   const countdownSeconds = useGameStore((state) => state.countdownSeconds);
   const eliminationReason = useGameStore((state) => state.eliminationReason);
   const matchStats = useGameStore((state) => state.matchStats);
-  const playerMovingAlert = useGameStore((state) => state.playerMovingAlert);
   const playerName = useGameStore((state) => state.playerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const stamina = useGameStore((state) => state.stamina);
@@ -65,6 +63,42 @@ export const GameHUD: React.FC = () => {
   const [fps, setFps] = useState(60);
   const [showFullLeaderboard, setShowFullLeaderboard] = useState(false);
   const [isMobileView, setIsMobileView] = useState(false);
+  const [showEliminationModal, setShowEliminationModal] = useState(false);
+  const [phaseBanner, setPhaseBanner] = useState<'RED' | 'GREEN' | null>(null);
+
+  // Elimination modal delay for singleplayer so player witnesses sniper shot, sparks, and collapse
+  useEffect(() => {
+    let timer: number | null = null;
+    if (gameMode === 'singleplayer' && (gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP')) {
+      if (gamePhase === 'PLAYER_ELIMINATED') {
+        timer = window.setTimeout(() => setShowEliminationModal(true), 1250);
+      } else {
+        setShowEliminationModal(true);
+      }
+    } else {
+      setShowEliminationModal(false);
+    }
+    return () => {
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [gameMode, gamePhase]);
+
+  // Dynamic state shockwave & banner on Red Light / Green Light transitions
+  useEffect(() => {
+    let bannerTimer: number | null = null;
+    if (gamePhase === 'RED_LIGHT') {
+      setPhaseBanner('RED');
+      bannerTimer = window.setTimeout(() => setPhaseBanner(null), 1400);
+    } else if (gamePhase === 'GREEN_LIGHT') {
+      setPhaseBanner('GREEN');
+      bannerTimer = window.setTimeout(() => setPhaseBanner(null), 1200);
+    } else {
+      setPhaseBanner(null);
+    }
+    return () => {
+      if (bannerTimer) window.clearTimeout(bannerTimer);
+    };
+  }, [gamePhase]);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -193,6 +227,24 @@ export const GameHUD: React.FC = () => {
 
   return (
     <>
+      {/* Dynamic Transition Shockwave & Thematic Banners */}
+      {phaseBanner === 'RED' && (
+        <>
+          <div className="fixed inset-0 pointer-events-none z-30 shadow-[inset_0_0_120px_rgba(239,68,68,0.70)] animate-pulse" />
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 pointer-events-none z-40 px-6 py-2 bg-red-600/90 backdrop-blur-md rounded-full border-2 border-red-400 text-white font-black tracking-widest text-xs sm:text-sm uppercase shadow-[0_0_35px_rgba(239,68,68,0.85)] animate-in fade-in zoom-in-90 duration-150">
+            RED LIGHT • FREEZE!
+          </div>
+        </>
+      )}
+      {phaseBanner === 'GREEN' && (
+        <>
+          <div className="fixed inset-0 pointer-events-none z-30 shadow-[inset_0_0_80px_rgba(16,185,129,0.45)]" />
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 pointer-events-none z-40 px-6 py-2 bg-emerald-600/90 backdrop-blur-md rounded-full border-2 border-emerald-400 text-white font-black tracking-widest text-xs sm:text-sm uppercase shadow-[0_0_35px_rgba(16,185,129,0.8)] animate-in fade-in zoom-in-90 duration-150">
+            GREEN LIGHT • ADVANCE!
+          </div>
+        </>
+      )}
+
       {/* 0. Red Light Active Surveillance Border Pulse */}
       {gamePhase === 'RED_LIGHT' && (
         <div className="fixed inset-0 pointer-events-none z-20 shadow-[inset_0_0_80px_rgba(239,68,68,0.35)] border-2 border-red-500/25 transition-all duration-300 animate-pulse" />
@@ -366,9 +418,9 @@ export const GameHUD: React.FC = () => {
                   </div>
                 )}
 
-                {/* Stamina Bar with Low-Stamina Pulse Alert */}
-                {!isGhost && (
-                  <div className={`w-48 bg-neutral-950/85 border backdrop-blur-md p-2 rounded-xl shadow-lg transition-all duration-300 ${
+                {/* Contextual Stamina Bar: fades in when depleted, hides cleanly at 100% */}
+                {!isGhost && stamina < 99 && (
+                  <div className={`w-48 bg-neutral-950/85 border backdrop-blur-md p-2 rounded-xl shadow-lg transition-all duration-300 animate-in fade-in ${
                     stamina < 25
                       ? 'border-red-500 shadow-[0_0_15px_rgba(239,68,68,0.7)] animate-pulse'
                       : 'border-neutral-800'
@@ -393,30 +445,12 @@ export const GameHUD: React.FC = () => {
                   </div>
                 )}
 
-                {/* Movement Sensor Alert / Ghost Flight Status */}
-                {isGhost ? (
+                {/* Ghost Flight Status */}
+                {isGhost && (
                   <div className="flex items-center gap-2 bg-sky-950/85 border border-sky-700 backdrop-blur-md px-3 py-1 rounded-lg w-max shadow-md">
                     <Eye className="w-3 h-3 text-sky-400 animate-pulse" />
                     <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-300">
                       Status: <span className="font-bold text-sky-400">GHOST SPECTATOR</span>
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 bg-neutral-950/85 border border-neutral-800 backdrop-blur-md px-3 py-1 rounded-lg w-max">
-                    <Activity className={`w-3 h-3 ${playerMovingAlert ? 'text-amber-400 animate-pulse' : 'text-neutral-500'}`} />
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
-                      Motion:{' '}
-                      <span
-                        className={`font-bold ${
-                          playerMovingAlert
-                            ? gamePhase === 'RED_LIGHT'
-                              ? 'text-red-400 animate-pulse'
-                              : 'text-amber-400'
-                            : 'text-emerald-400'
-                        }`}
-                      >
-                        {playerMovingAlert ? 'MOVING' : 'STATIONARY'}
-                      </span>
                     </span>
                   </div>
                 )}
@@ -672,7 +706,7 @@ export const GameHUD: React.FC = () => {
       )}
 
       {/* 4. SINGLEPLAYER PLAYER ELIMINATED / TIME UP MODAL */}
-      {gameMode === 'singleplayer' && (gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP') && (
+      {gameMode === 'singleplayer' && showEliminationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
           <div className="relative w-full max-w-sm sm:max-w-md bg-neutral-900 border-2 border-red-600 rounded-3xl p-4 sm:p-6 text-center shadow-[0_0_70px_rgba(239,68,68,0.5)] max-h-[88dvh] overflow-y-auto">
             <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-red-600/20 border border-red-500/50 text-red-500 flex items-center justify-center mx-auto mb-2 sm:mb-3 animate-pulse">

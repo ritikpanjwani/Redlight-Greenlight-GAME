@@ -663,24 +663,15 @@ class GameRoom:
                     )
                 elif vis.visibility == VisibilityState.SHADOW_EXPOSED:
                     # Body was occluded, but ground shadow was exposed to doll surveillance!
-                    reason = (
-                        f"Moving shadow detected by surveillance while behind cover "
-                        f"({vis.shadow_exposed_reason or 'shadow exposed to surveillance'})"
-                    )
+                    reason = "Moving shadow detected by surveillance."
                     await self._eliminate_player(player, reason)
                     return
                 else:
                     # Directly visible or exposed outside cover
                     if is_vertical_violation and not is_horizontal_violation:
-                        reason = (
-                            f"Jumping detected during surveillance "
-                            f"(v_speed={implied_v_speed:.2f} m/s, v_disp={v_disp_from_arm:.3f}m, y={clamped_y:.2f}m)"
-                        )
+                        reason = "Jumping detected during surveillance."
                     else:
-                        reason = (
-                            f"Movement detected during surveillance "
-                            f"({h_speed:.2f} m/s, {h_disp_from_arm:.3f}m disp)"
-                        )
+                        reason = "Movement detected during surveillance."
                     await self._eliminate_player(player, reason)
                     return
 

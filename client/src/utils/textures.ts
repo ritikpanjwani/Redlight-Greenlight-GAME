@@ -45,57 +45,66 @@ export function disposeTextures(): void {
   refCounts.clear();
 }
 
-// Procedural vast sandy playground texture builder (Matching authentic Squid Game playground earth)
+// Procedural vast sandy playground texture builder (Rich organic desert earth without repetitive spots)
 function buildSandTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  const size = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    // Base pale dry golden-beige playground sand
-    ctx.fillStyle = '#dfc79b';
-    ctx.fillRect(0, 0, 512, 512);
+    const imgData = ctx.createImageData(size, size);
+    const data = imgData.data;
 
-    // Subtle gentle sand wind ripples
-    for (let y = 0; y < 512; y += 4) {
-      const alpha = (Math.sin(y * 0.06) * 0.5 + 0.5) * 0.045;
-      ctx.fillStyle = `rgba(175, 135, 85, ${alpha.toFixed(3)})`;
-      ctx.fillRect(0, y, 512, 4);
+    // Organic continuous harmonic noise function with seamless toroidal wrapping
+    const harmonicNoise = (x: number, y: number): number => {
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      // Multi-octave seamless harmonic waves
+      const n1 = Math.sin(u * 2 + Math.cos(v * 2)) * 0.5 + 0.5;
+      const n2 = Math.sin(u * 5 - v * 4) * 0.25 + 0.25;
+      const n3 = Math.cos(u * 9 + v * 7) * 0.125 + 0.125;
+      const ripple = Math.sin(v * 28 + Math.cos(u * 6) * 2.2) * 0.08;
+      return (n1 + n2 + n3 + ripple) / 1.45;
+    };
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const n = harmonicNoise(x, y);
+
+        // Micro-grain mineral jitter
+        const jitter = (Math.random() - 0.5) * 14;
+
+        // Warm golden desert sand palette: base #dfc79b with smooth tonal shifts
+        const r = Math.min(255, Math.max(0, 222 + (n - 0.5) * 36 + jitter));
+        const g = Math.min(255, Math.max(0, 198 + (n - 0.5) * 32 + jitter * 0.85));
+        const b = Math.min(255, Math.max(0, 154 + (n - 0.5) * 28 + jitter * 0.65));
+
+        data[idx] = Math.round(r);
+        data[idx + 1] = Math.round(g);
+        data[idx + 2] = Math.round(b);
+        data[idx + 3] = 255;
+      }
     }
 
-    // Varied subtle tonal sand patches
-    for (let i = 0; i < 1800; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const radius = Math.random() * 12 + 3;
-      const shades = ['#e8d5ae', '#d8be8d', '#ecdab5', '#cfb482', '#f2e1be', '#dabf8e'];
-      ctx.fillStyle = shades[Math.floor(Math.random() * shades.length)];
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.putImageData(imgData, 0, 0);
 
-    // Fine mineral grit and quartz specks
-    for (let i = 0; i < 7000; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const tones = [
-        'rgba(255, 248, 235, 0.55)', // Pale quartz speck
-        'rgba(145, 110, 65, 0.30)',  // Warm mineral grain
-        'rgba(225, 195, 145, 0.40)', // Golden granule
-        'rgba(120, 90, 50, 0.20)',   // Pebble grit
-      ];
-      ctx.fillStyle = tones[Math.floor(Math.random() * tones.length)];
-      ctx.fillRect(x, y, Math.random() * 2 + 1, Math.random() * 2 + 1);
+    // Subtle fine quartz granules
+    ctx.fillStyle = 'rgba(255, 252, 245, 0.22)';
+    for (let i = 0; i < 4000; i++) {
+      const qx = Math.random() * size;
+      const qy = Math.random() * size;
+      ctx.fillRect(qx, qy, 1, 1);
     }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  // Scaled for the extended 190m length and 68m breadth playing field: dense fine grain without stretching
-  texture.repeat.set(44, 110);
+  // Seamless density across 68m breadth and 214m length
+  texture.repeat.set(18, 48);
   return texture;
 }
 
@@ -549,32 +558,37 @@ function buildNormalMapFromCanvas(srcCanvas: HTMLCanvasElement, strength: number
 // 1. Sand Micro-Relief Normal Map
 function buildSandNormalMap(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  const size = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(0, 0, 512, 512);
+    const imgData = ctx.createImageData(size, size);
+    const data = imgData.data;
 
-    // Wind ripples height variation
-    for (let y = 0; y < 512; y += 4) {
-      const val = Math.floor(128 + Math.sin(y * 0.12) * 28 + Math.cos(y * 0.05) * 15);
-      ctx.fillStyle = `rgb(${val}, ${val}, ${val})`;
-      ctx.fillRect(0, y, 512, 4);
-    }
+    for (let y = 0; y < size; y++) {
+      const v = (y / size) * Math.PI * 2;
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * Math.PI * 2;
+        const idx = (y * size + x) * 4;
 
-    // Granular sand grain noise
-    for (let i = 0; i < 8000; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const brightness = Math.floor(Math.random() * 80) + 90;
-      ctx.fillStyle = `rgb(${brightness}, ${brightness}, ${brightness})`;
-      ctx.fillRect(x, y, Math.random() * 2 + 1, Math.random() * 2 + 1);
+        // Multi-frequency dune heightfield
+        const h1 = Math.sin(v * 28 + Math.cos(u * 6) * 2.0) * 22;
+        const h2 = Math.sin(u * 5 - v * 4) * 12;
+        const grain = (Math.random() - 0.5) * 8;
+        const h = Math.min(255, Math.max(0, Math.floor(128 + h1 + h2 + grain)));
+
+        data[idx] = h;
+        data[idx + 1] = h;
+        data[idx + 2] = h;
+        data[idx + 3] = 255;
+      }
     }
+    ctx.putImageData(imgData, 0, 0);
   }
 
-  const normalTex = buildNormalMapFromCanvas(canvas, 3.2);
-  normalTex.repeat.set(20, 80);
+  const normalTex = buildNormalMapFromCanvas(canvas, 2.6);
+  normalTex.repeat.set(18, 48);
   return normalTex;
 }
 
@@ -584,6 +598,34 @@ export function createSandNormalMap(): THREE.CanvasTexture {
 
 export function releaseSandNormalMap(): void {
   releaseTexture('sandNormal');
+}
+
+// 1.1 Soft Sunlit Atmospheric Particle Texture
+function buildSoftParticleTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.25, 'rgba(255, 245, 210, 0.85)');
+    grad.addColorStop(0.55, 'rgba(255, 230, 160, 0.35)');
+    grad.addColorStop(0.85, 'rgba(255, 215, 120, 0.08)');
+    grad.addColorStop(1, 'rgba(255, 200, 100, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  return tex;
+}
+
+export function createSoftParticleTexture(): THREE.CanvasTexture {
+  return acquireTexture('softParticle', buildSoftParticleTexture);
+}
+
+export function releaseSoftParticleTexture(): void {
+  releaseTexture('softParticle');
 }
 
 // 2. Authentic Contestant Tracksuit Fabric Texture (Neutral PBR Textile Weave)

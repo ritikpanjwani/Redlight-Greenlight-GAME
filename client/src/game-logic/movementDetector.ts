@@ -278,13 +278,13 @@ export class MovementDetector {
 
       let reason: string;
       if (vis.visibility === 'SHADOW_EXPOSED') {
-        reason = `Moving shadow detected by surveillance while behind cover (${(verticalSpeed || sample.speed).toFixed(2)} m/s)`;
+        reason = 'Moving shadow detected by surveillance.';
       } else if (isVerticalViolation && !isHorizontalViolation) {
-        reason = `Jumping detected during surveillance: ${(verticalSpeed || sample.speed).toFixed(2)} m/s (y=${sample.y.toFixed(2)}m, disp=${(vDispFromArm * 100).toFixed(1)}cm)`;
+        reason = 'Jumping detected during surveillance.';
       } else if (hasHorizontalVelocity) {
-        reason = `Movement velocity detected: ${sample.speed.toFixed(2)} m/s (Limit: ${GAME_CONFIG.MOVEMENT_VELOCITY_THRESHOLD} m/s)`;
+        reason = 'Movement velocity detected during surveillance.';
       } else {
-        reason = `Displacement detected: ${(horizontalDisplacement * 100).toFixed(1)} cm after doll locked eyes`;
+        reason = 'Movement detected during surveillance.';
       }
 
       return {

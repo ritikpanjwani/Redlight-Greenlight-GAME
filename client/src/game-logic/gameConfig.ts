@@ -76,8 +76,8 @@ export const GAME_CONFIG = {
   DOLL_Z: -164.0,
 
   // Player Physics
-  WALK_SPEED: 4.4,
-  SPRINT_SPEED: 7.2,
+  WALK_SPEED: 4.0,
+  SPRINT_SPEED: 6.0,
   JUMP_IMPULSE: 7.8,
   GRAVITY: 22.0,
   STAMINA_DRAIN_PER_SEC: 24.0,

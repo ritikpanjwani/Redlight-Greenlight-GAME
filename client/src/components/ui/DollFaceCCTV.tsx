@@ -269,26 +269,26 @@ const DollSurveillanceScene: React.FC = () => {
             <meshStandardMaterial color="#171717" roughness={0.5} />
           </mesh>
 
-          {/* Left Ponytail & Purple Scrunchie */}
+          {/* Left Ponytail & Purple Scrunchie (Hanging naturally down) */}
           <group position={[-0.72, 0.1, -0.12]}>
             <mesh rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[0.12, 0.05, 12, 18]} />
               <meshStandardMaterial color="#9333ea" roughness={0.4} />
             </mesh>
-            <mesh position={[-0.12, -0.55, 0]} rotation={[0, 0, 0.22]}>
-              <coneGeometry args={[0.2, 1.1, 14]} />
+            <mesh position={[-0.08, -0.38, 0]} rotation={[0, 0, 0.12]}>
+              <capsuleGeometry args={[0.11, 0.54, 12, 16]} />
               <meshStandardMaterial color="#171717" roughness={0.5} />
             </mesh>
           </group>
 
-          {/* Right Ponytail & Purple Scrunchie */}
+          {/* Right Ponytail & Purple Scrunchie (Hanging naturally down) */}
           <group position={[0.72, 0.1, -0.12]}>
             <mesh rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[0.12, 0.05, 12, 18]} />
               <meshStandardMaterial color="#9333ea" roughness={0.4} />
             </mesh>
-            <mesh position={[0.12, -0.55, 0]} rotation={[0, 0, -0.22]}>
-              <coneGeometry args={[0.2, 1.1, 14]} />
+            <mesh position={[0.08, -0.38, 0]} rotation={[0, 0, -0.12]}>
+              <capsuleGeometry args={[0.11, 0.54, 12, 16]} />
               <meshStandardMaterial color="#171717" roughness={0.5} />
             </mesh>
           </group>

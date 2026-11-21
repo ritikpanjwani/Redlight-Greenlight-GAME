@@ -25,33 +25,33 @@ export const LightingAndSky: React.FC = () => {
     <>
       <primitive object={lightTarget} />
 
-      {/* Cinematic Soft Atmosphere Fog matching the reference series horizon */}
-      <fog attach="fog" args={['#d0e2f2', 120, 360]} />
+      {/* Cinematic Soft Atmosphere Fog with warm horizon depth */}
+      <fog attach="fog" args={['#dce7f2', 130, 360]} />
 
-      {/* Atmospheric Sky Dome matching clear natural sunny blue sky */}
+      {/* Atmospheric Sky Dome */}
       <Sky
         distance={450000}
-        sunPosition={[15, 80, -20]}
-        inclination={0.52}
-        azimuth={0.22}
+        sunPosition={[22, 95, -20]}
+        inclination={0.54}
+        azimuth={0.24}
         mieCoefficient={0.002}
-        mieDirectionalG={0.82}
-        rayleigh={0.48}
-        turbidity={4.2}
+        mieDirectionalG={0.84}
+        rayleigh={0.52}
+        turbidity={3.8}
       />
 
       {/* Natural Ambient & Warm Sand Ground Bounce Fill */}
-      <ambientLight intensity={0.52} color="#ffffff" />
+      <ambientLight intensity={0.48} color="#ffffff" />
       <hemisphereLight
-        args={['#8ec5fc', '#ebd4b2', 0.72]}
+        args={['#93c5fd', '#ebd5b5', 0.82]}
       />
 
-      {/* Main Directional Natural Sunlight: High-noon summer angle matching Reference Panels 2 & 5 */}
+      {/* Main Directional Natural Sunlight: High-noon summer angle */}
       <directionalLight
-        position={[18, 92, -18]}
+        position={[20, 96, -20]}
         target={lightTarget}
-        intensity={2.35}
-        color="#fff9ef"
+        intensity={2.45}
+        color="#fffbf2"
         castShadow={shadows}
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
@@ -69,8 +69,8 @@ export const LightingAndSky: React.FC = () => {
       <directionalLight
         position={[-22, 54, 38]}
         target={lightTarget}
-        intensity={0.55}
-        color="#dceaff"
+        intensity={0.62}
+        color="#e2edfc"
       />
     </>
   );

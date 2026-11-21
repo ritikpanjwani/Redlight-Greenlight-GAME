@@ -630,12 +630,12 @@ export const Player: React.FC = () => {
       if (currentSpeed.current > 0.2) {
         // Continuous speed-normalized biomechanical gait cycle
         const speedNorm = Math.min(1.0, currentSpeed.current / GAME_CONFIG.SPRINT_SPEED);
-        const strideFrequency = 8.5 + speedNorm * 9.0;
+        const strideFrequency = 8.5 + speedNorm * 9.5;
         animTime.current += dt * strideFrequency;
 
         const legSwing = Math.sin(animTime.current);
-        const maxLegAngle = 0.48 + speedNorm * 0.38;
-        const maxArmAngle = 0.45 + speedNorm * 0.45;
+        const maxLegAngle = 0.52 + speedNorm * 0.42;
+        const maxArmAngle = 0.50 + speedNorm * 0.48;
 
         // Alternating leg swing: ONLY on X axis, Y/Z remain 0 so feet stay flat and ground-aligned
         if (leftLegRef.current) {
@@ -645,51 +645,54 @@ export const Player: React.FC = () => {
           rightLegRef.current.rotation.set(-legSwing * maxLegAngle, 0, 0);
         }
 
-        // Natural arm counter-swing with velocity-dependent inward elbow flexion
-        const armFlex = 0.12 + speedNorm * 0.28;
+        // Natural athletic arm counter-swing with bent elbows & inward hand angle
+        const armFlex = 0.32 + speedNorm * 0.40;
         if (leftArmRef.current) {
-          leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, -armFlex);
+          leftArmRef.current.rotation.set(-legSwing * maxArmAngle + 0.15, 0.08, -armFlex);
         }
         if (rightArmRef.current) {
-          rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, armFlex);
+          rightArmRef.current.rotation.set(legSwing * maxArmAngle + 0.15, -0.08, armFlex);
         }
 
-        // Forward torso lean into motion, with subtle turn banking & shoulder counter-yaw
+        // Forward torso lean into motion, with dynamic turn banking & shoulder counter-yaw
         if (torsoRef.current) {
-          const targetForwardLean = 0.07 + speedNorm * 0.16;
+          const targetForwardLean = 0.12 + speedNorm * 0.22;
           torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 12 * dt);
           torsoRef.current.rotation.y = Math.sin(animTime.current) * (0.02 + speedNorm * 0.04);
 
-          // Subtle upper-body banking into sharp turns
+          // Upper-body banking into sharp turns
           let turnDiff = targetRotation.current - currentRotation.current;
           while (turnDiff > Math.PI) turnDiff -= Math.PI * 2;
           while (turnDiff < -Math.PI) turnDiff += Math.PI * 2;
-          const targetBank = THREE.MathUtils.clamp(-turnDiff * 0.14, -0.10, 0.10);
+          const targetBank = THREE.MathUtils.clamp(-turnDiff * 0.22, -0.16, 0.16);
           torsoRef.current.rotation.z = THREE.MathUtils.lerp(torsoRef.current.rotation.z, targetBank, 10 * dt);
 
           // Dynamic running vertical bounce
-          torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * (0.05 + speedNorm * 0.05);
+          torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * (0.04 + speedNorm * 0.06);
         }
       } else {
-        // Idle animation: breathing bob & subtle arm sway
-        animTime.current += dt * 3.0;
-        const breathBob = Math.sin(animTime.current) * 0.03;
+        // Natural resting idle: breathing cycle, athletic ready posture, and relaxed bent elbows
+        animTime.current += dt * 2.4;
+        const breathCycle = Math.sin(animTime.current * 2.2);
+        const breathBob = breathCycle * 0.018;
 
         // Feet strictly aligned flat to ground
         if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
         if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
 
-        // Subtle gentle idle arm swaying
+        // Relaxed resting arms: elbows bent ~10° forward, hands rotated inward toward thighs
+        const armSway = Math.sin(animTime.current * 1.6) * 0.03;
         if (leftArmRef.current) {
-          leftArmRef.current.rotation.set(Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
+          leftArmRef.current.rotation.set(0.14 + armSway, 0.08, -0.16);
         }
         if (rightArmRef.current) {
-          rightArmRef.current.rotation.set(-Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
+          rightArmRef.current.rotation.set(0.14 - armSway, -0.08, 0.16);
         }
 
-        // Fully upright torso with breathing bob; X and Z lean decay cleanly to 0
+        // Alert upright torso with subtle chest expansion breathing
         if (torsoRef.current) {
-          torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0, 14 * dt);
+          const targetChestLean = 0.04 + breathCycle * 0.012;
+          torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetChestLean, 10 * dt);
           torsoRef.current.rotation.y = 0;
           torsoRef.current.rotation.z = THREE.MathUtils.lerp(torsoRef.current.rotation.z, 0, 14 * dt);
           torsoRef.current.position.y = 1.05 + breathBob;
@@ -847,19 +850,15 @@ export const Player: React.FC = () => {
           </group>
         )}
 
-        {/* Dynamic Player Shadow Disk on Ground (Fades with altitude in Ghost Mode) */}
-        {!isGhost ? (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-            <circleGeometry args={[0.55, 24]} />
-            <meshBasicMaterial color="#000000" opacity={0.42} transparent />
-          </mesh>
-        ) : (
+        {/* Ghost Mode Altitude Indicator (Only when airborne in Ghost Mode) */}
+        {isGhost && (
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -position.current.y + 0.02, 0]}>
             <circleGeometry args={[Math.max(0.15, 0.55 - position.current.y * 0.02), 20]} />
             <meshBasicMaterial
-              color="#000000"
-              opacity={Math.max(0, 0.28 - position.current.y * 0.012)}
+              color="#0284c7"
+              opacity={Math.max(0, 0.22 - position.current.y * 0.010)}
               transparent
+              depthWrite={false}
             />
           </mesh>
         )}

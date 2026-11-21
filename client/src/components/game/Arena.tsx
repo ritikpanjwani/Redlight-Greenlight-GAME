@@ -453,7 +453,7 @@ export const Arena: React.FC = () => {
 
       {/* 16 Contestant Staging Circles (Panel 1 reference: crisp white numbered circles) */}
       {startingCircles.map((c) => (
-        <group key={c.num} position={[c.x, 0.025, 37.8]}>
+        <group key={c.num} position={[c.x, 0.025, 36.0]}>
           {/* Outer circle perimeter ring */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <ringGeometry args={[1.05, 1.25, 32]} />
@@ -501,15 +501,79 @@ export const Arena: React.FC = () => {
         </mesh>
       </group>
 
-      {/* 9. Authentic Squid Game Finish Line (Z = -154, exactly 190m from Start Z = 36) */}
-      {/* Scarlet & White Finish Line Ribbon spanning full 68m breadth */}
-      <mesh position={[0, 0.02, -154]} receiveShadow>
-        <planeGeometry args={[67.5, 1.4]} />
-        <meshStandardMaterial
-          map={finishTexture}
-          roughness={0.6}
-        />
-      </mesh>
+      {/* 9. Grand High-Visibility Finish Line (Z = -154, exactly 190m from Start Z = 36) */}
+      <group position={[0, 0, -154]}>
+        {/* Main Checkered Finish Line Ground Strip */}
+        <mesh position={[0, 0.02, 0]} receiveShadow>
+          <planeGeometry args={[67.5, 1.8]} />
+          <meshStandardMaterial
+            map={finishTexture}
+            roughness={0.5}
+            emissive="#ffffff"
+            emissiveIntensity={0.15}
+          />
+        </mesh>
+
+        {/* Luminous Green Neon Safety Threshold Strip */}
+        <mesh position={[0, 0.025, -1.0]} receiveShadow>
+          <planeGeometry args={[67.5, 0.25]} />
+          <meshStandardMaterial
+            color="#10b981"
+            emissive="#10b981"
+            emissiveIntensity={1.2}
+            roughness={0.3}
+          />
+        </mesh>
+        <mesh position={[0, 0.025, 1.0]} receiveShadow>
+          <planeGeometry args={[67.5, 0.25]} />
+          <meshStandardMaterial
+            color="#ef4444"
+            emissive="#ef4444"
+            emissiveIntensity={0.8}
+            roughness={0.3}
+          />
+        </mesh>
+
+        {/* Left Finish Pylon Tower (West Wall) */}
+        <group position={[-33.2, 0, 0]}>
+          <mesh position={[0, 4.0, 0]} castShadow>
+            <cylinderGeometry args={[0.35, 0.45, 8.0, 12]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.4} metalness={0.8} />
+          </mesh>
+          <mesh position={[0, 8.2, 0]}>
+            <sphereGeometry args={[0.45, 16, 16]} />
+            <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={2.5} />
+          </mesh>
+          <pointLight position={[0, 8.5, 0]} color="#10b981" intensity={3.5} distance={15} />
+        </group>
+
+        {/* Right Finish Pylon Tower (East Wall) */}
+        <group position={[33.2, 0, 0]}>
+          <mesh position={[0, 4.0, 0]} castShadow>
+            <cylinderGeometry args={[0.35, 0.45, 8.0, 12]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.4} metalness={0.8} />
+          </mesh>
+          <mesh position={[0, 8.2, 0]}>
+            <sphereGeometry args={[0.45, 16, 16]} />
+            <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={2.5} />
+          </mesh>
+          <pointLight position={[0, 8.5, 0]} color="#10b981" intensity={3.5} distance={15} />
+        </group>
+
+        {/* 3D Floating Finish Overhead Text */}
+        <Text
+          position={[0, 4.8, 0]}
+          fontSize={1.4}
+          color="#10b981"
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.08}
+          outlineColor="#022c22"
+          letterSpacing={0.12}
+        >
+          FINISH LINE • SURVIVE
+        </Text>
+      </group>
     </group>
   );
 };

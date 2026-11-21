@@ -1,11 +1,20 @@
-import React, { useRef, useMemo } from 'react';
+import React, { useRef, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { createSoftParticleTexture, releaseSoftParticleTexture } from '../../utils/textures';
 
-const DUST_COUNT = 320;
+const DUST_COUNT = 280;
 
 export const AtmosphericDust: React.FC = () => {
   const pointsRef = useRef<THREE.Points>(null);
+
+  const particleTexture = useMemo(() => createSoftParticleTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      releaseSoftParticleTexture();
+    };
+  }, []);
 
   const [positions, initialData] = useMemo(() => {
     const pos = new Float32Array(DUST_COUNT * 3);
@@ -63,10 +72,11 @@ export const AtmosphericDust: React.FC = () => {
         />
       </bufferGeometry>
       <pointsMaterial
-        size={0.14}
-        color="#fff1d6"
+        map={particleTexture}
+        size={0.28}
+        color="#ffe2b3"
         transparent
-        opacity={0.52}
+        opacity={0.65}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
       />

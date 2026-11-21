@@ -495,28 +495,30 @@ export const Doll: React.FC = () => {
             <meshStandardMaterial color="#171717" roughness={0.5} />
           </mesh>
 
-          {/* Left Side Ponytail / Pigtail with Purple Bobble Scrunchie (Panel 1 & 7 Reference) */}
+          {/* Left Side Ponytail / Pigtail with Purple Bobble Scrunchie (Hanging naturally down) */}
           <group position={[-0.78, 0.1, -0.15]}>
             {/* Purple Scrunchie Bobble */}
             <mesh rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[0.14, 0.06, 12, 18]} />
               <meshStandardMaterial color="#9333ea" roughness={0.4} />
             </mesh>
-            {/* Tapering Black Hair Ponytail */}
-            <mesh position={[-0.15, -0.65, 0]} rotation={[0, 0, 0.22]} castShadow>
-              <coneGeometry args={[0.22, 1.25, 14]} />
+            {/* Natural Hanging Black Hair Ponytail */}
+            <mesh position={[-0.08, -0.42, 0]} rotation={[0, 0, 0.12]} castShadow>
+              <capsuleGeometry args={[0.12, 0.60, 12, 16]} />
               <meshStandardMaterial color="#171717" roughness={0.5} />
             </mesh>
           </group>
 
-          {/* Right Side Ponytail / Pigtail with Purple Bobble Scrunchie (Panel 1 & 7 Reference) */}
+          {/* Right Side Ponytail / Pigtail with Purple Bobble Scrunchie (Hanging naturally down) */}
           <group position={[0.78, 0.1, -0.15]}>
+            {/* Purple Scrunchie Bobble */}
             <mesh rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[0.14, 0.06, 12, 18]} />
               <meshStandardMaterial color="#9333ea" roughness={0.4} />
             </mesh>
-            <mesh position={[0.15, -0.65, 0]} rotation={[0, 0, -0.22]} castShadow>
-              <coneGeometry args={[0.22, 1.25, 14]} />
+            {/* Natural Hanging Black Hair Ponytail */}
+            <mesh position={[0.08, -0.42, 0]} rotation={[0, 0, -0.12]} castShadow>
+              <capsuleGeometry args={[0.12, 0.60, 12, 16]} />
               <meshStandardMaterial color="#171717" roughness={0.5} />
             </mesh>
           </group>

@@ -166,41 +166,51 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
       }
     } else if (player.speed > 0.2) {
       // Continuous speed-normalized gait cycle matching local player
-      const speedNorm = Math.min(1.0, player.speed / 10.4);
-      const strideFrequency = 8.5 + speedNorm * 9.0;
+      const speedNorm = Math.min(1.0, player.speed / 7.2);
+      const strideFrequency = 8.5 + speedNorm * 9.5;
       animTime.current += dt * strideFrequency;
 
       const legSwing = Math.sin(animTime.current);
-      const maxLegAngle = 0.48 + speedNorm * 0.38;
-      const maxArmAngle = 0.45 + speedNorm * 0.45;
+      const maxLegAngle = 0.52 + speedNorm * 0.42;
+      const maxArmAngle = 0.50 + speedNorm * 0.48;
 
       if (leftLegRef.current) leftLegRef.current.rotation.set(legSwing * maxLegAngle, 0, 0);
       if (rightLegRef.current) rightLegRef.current.rotation.set(-legSwing * maxLegAngle, 0, 0);
 
-      const armFlex = 0.12 + speedNorm * 0.28;
-      if (leftArmRef.current) leftArmRef.current.rotation.set(-legSwing * maxArmAngle, 0, -armFlex);
-      if (rightArmRef.current) rightArmRef.current.rotation.set(legSwing * maxArmAngle, 0, armFlex);
+      // Natural athletic arm counter-swing with bent elbows
+      const armFlex = 0.32 + speedNorm * 0.40;
+      if (leftArmRef.current) leftArmRef.current.rotation.set(-legSwing * maxArmAngle + 0.15, 0.08, -armFlex);
+      if (rightArmRef.current) rightArmRef.current.rotation.set(legSwing * maxArmAngle + 0.15, -0.08, armFlex);
 
       if (torsoRef.current) {
-        const targetForwardLean = 0.07 + speedNorm * 0.16;
+        const targetForwardLean = 0.12 + speedNorm * 0.22;
         torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetForwardLean, 12 * dt);
         torsoRef.current.rotation.y = Math.sin(animTime.current) * (0.02 + speedNorm * 0.04);
         torsoRef.current.rotation.z = 0;
-        torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * (0.05 + speedNorm * 0.05);
+        torsoRef.current.position.y = 1.05 + Math.abs(Math.sin(animTime.current)) * (0.04 + speedNorm * 0.06);
       }
     } else {
-      // Idle breathing cycle
-      animTime.current += dt * 3.0;
-      const breathBob = Math.sin(animTime.current) * 0.03;
+      // Natural resting idle: breathing cycle, athletic ready posture, and relaxed bent elbows
+      animTime.current += dt * 2.4;
+      const breathCycle = Math.sin(animTime.current * 2.2);
+      const breathBob = breathCycle * 0.018;
 
       if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
       if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
 
-      if (leftArmRef.current) leftArmRef.current.rotation.set(Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
-      if (rightArmRef.current) rightArmRef.current.rotation.set(-Math.sin(animTime.current * 0.5) * 0.08, 0, 0);
+      const armSway = Math.sin(animTime.current * 1.6) * 0.03;
+      if (leftArmRef.current) {
+        leftArmRef.current.rotation.set(0.14 + armSway, 0.08, -0.16);
+      }
+      if (rightArmRef.current) {
+        rightArmRef.current.rotation.set(0.14 - armSway, -0.08, 0.16);
+      }
 
       if (torsoRef.current) {
-        torsoRef.current.rotation.set(0, 0, 0);
+        const targetChestLean = 0.04 + breathCycle * 0.012;
+        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, targetChestLean, 10 * dt);
+        torsoRef.current.rotation.y = 0;
+        torsoRef.current.rotation.z = 0;
         torsoRef.current.position.y = 1.05 + breathBob;
       }
     }
@@ -295,19 +305,15 @@ export const RemotePlayer: React.FC<RemotePlayerProps> = ({ player }) => {
         )}
       </group>
 
-      {/* Dynamic Player Shadow Disk on Ground (fades with altitude in Ghost Mode) */}
-      {!isGhost ? (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-          <circleGeometry args={[0.55, 24]} />
-          <meshBasicMaterial color="#000000" opacity={0.42} transparent />
-        </mesh>
-      ) : (
+      {/* Ghost Mode Altitude Indicator (Only when airborne in Ghost Mode) */}
+      {isGhost && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -player.position[1] + 0.02, 0]}>
           <circleGeometry args={[Math.max(0.15, 0.55 - player.position[1] * 0.02), 20]} />
           <meshBasicMaterial
-            color="#000000"
-            opacity={Math.max(0, 0.28 - player.position[1] * 0.012)}
+            color="#0284c7"
+            opacity={Math.max(0, 0.22 - player.position[1] * 0.010)}
             transparent
+            depthWrite={false}
           />
         </mesh>
       )}
