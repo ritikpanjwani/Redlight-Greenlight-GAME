@@ -17,6 +17,7 @@ class SoundManager {
 
   // Gunshot concurrency & stamina audio tracking (AUDIO-002, GAME-004)
   private recentGunshotTimestamps: number[] = [];
+  private cachedNoiseBuffer: AudioBuffer | null = null;
   private lastBreathingSoundTime: number = 0;
 
   // Volume state
@@ -885,15 +886,17 @@ class SoundManager {
 
     // 1. Supersonic rifle crack: High-frequency noise burst transient (0.08s)
     try {
-      const bufferSize = Math.floor(this.ctx.sampleRate * 0.1);
-      const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-      const output = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        output[i] = Math.random() * 2 - 1;
+      if (!this.cachedNoiseBuffer || this.cachedNoiseBuffer.sampleRate !== this.ctx.sampleRate) {
+        const bufferSize = Math.floor(this.ctx.sampleRate * 0.1);
+        this.cachedNoiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const output = this.cachedNoiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
       }
 
       const whiteNoise = this.ctx.createBufferSource();
-      whiteNoise.buffer = noiseBuffer;
+      whiteNoise.buffer = this.cachedNoiseBuffer;
 
       // Bandpass filter centered at 2800 Hz to simulate high-velocity supersonic crack
       const bandpass = this.ctx.createBiquadFilter();

@@ -399,6 +399,7 @@ export const WinnersPodium: React.FC = () => {
 
   // Confetti particles reference
   const confettiMeshRef = useRef<THREE.InstancedMesh>(null);
+  const dummyRef = useRef(new THREE.Object3D());
   const confettiCount = 140;
 
   const confettiData = useMemo(() => {
@@ -445,10 +446,15 @@ export const WinnersPodium: React.FC = () => {
     return PODIUM_SLOTS.map((slot) => (slot.rank === 1 ? fallbackPlayer : null));
   }, [multiplayerResults, playerName, playerNumber, gamePhase]);
 
-  // Update animated celebratory confetti
+  const isPodiumActive =
+    gamePhase === 'MATCH_OVER' ||
+    gamePhase === 'TIME_UP' ||
+    (gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON');
+
+  // Update animated celebratory confetti (zero-allocations, runs only when podium active)
   useFrame((state, delta) => {
-    if (!confettiMeshRef.current) return;
-    const dummy = new THREE.Object3D();
+    if (!isPodiumActive || !confettiMeshRef.current) return;
+    const dummy = dummyRef.current;
     const time = state.clock.getElapsedTime();
 
     for (let i = 0; i < confettiCount; i++) {
@@ -470,17 +476,8 @@ export const WinnersPodium: React.FC = () => {
     confettiMeshRef.current.instanceMatrix.needsUpdate = true;
   });
 
-  const isPodiumActive =
-    gamePhase === 'MATCH_OVER' ||
-    gamePhase === 'TIME_UP' ||
-    (gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON');
-
-  if (!isPodiumActive) {
-    return null;
-  }
-
   return (
-    <group position={[0, 0, 0]}>
+    <group position={[0, 0, 0]} visible={isPodiumActive}>
       {/* 1. Ceremonial Grand Stage Floor (Length 14m, Depth 7m) */}
       <mesh position={[0, 0.12, -158]} receiveShadow castShadow>
         <boxGeometry args={[14.0, 0.24, 7.0]} />
@@ -574,18 +571,20 @@ export const WinnersPodium: React.FC = () => {
               {slot.badgeLabel}
             </Text>
 
-            {/* Special Spotlights & Aura for Rank 1 Winner */}
+            {/* Special Volumetric Spotlight Beam & Aura for Rank 1 Winner (Zero dynamic lights / shader recompiles) */}
             {slot.rank === 1 && (
               <>
-                <spotLight
-                  position={[0, 10, 0]}
-                  target-position={[slot.x, slot.height, slot.z]}
-                  intensity={7.0}
-                  color="#fbbf24"
-                  angle={0.4}
-                  penumbra={0.7}
-                  castShadow
-                />
+                <mesh position={[0, slot.height + 2.5, 0]} rotation={[Math.PI, 0, 0]}>
+                  <coneGeometry args={[1.5, 5.0, 24, 1, true]} />
+                  <meshBasicMaterial
+                    color="#fbbf24"
+                    transparent
+                    opacity={0.16}
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
+                    blending={THREE.AdditiveBlending}
+                  />
+                </mesh>
                 {/* Golden circular floor aura */}
                 <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
                   <circleGeometry args={[1.5, 32]} />

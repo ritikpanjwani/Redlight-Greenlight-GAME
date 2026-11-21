@@ -812,13 +812,13 @@ export const Player: React.FC = () => {
 
   const ghostMatProps = isGhost
     ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.45, depthWrite: false }
-    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
+    : { transparent: true, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
   const ghostSkinProps = isGhost
     ? { transparent: true, opacity: 0.52, emissive: '#38bdf8', emissiveIntensity: 0.35, depthWrite: false }
-    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
+    : { transparent: true, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
   const ghostWhiteProps = isGhost
     ? { transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.5, depthWrite: false }
-    : { transparent: false, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
+    : { transparent: true, opacity: 1.0, emissive: '#000000', emissiveIntensity: 0.0, depthWrite: true };
 
   return (
     <>
