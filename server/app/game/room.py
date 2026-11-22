@@ -72,8 +72,8 @@ MAX_TELEPORT_DISTANCE = 8.0  # meters in single update; any displacement > 8m is
 STAMINA_DRAIN_PER_SEC = 24.0
 STAMINA_RECOVER_PER_SEC = 16.0
 MAX_ALLOWED_SPEED = MAX_SPRINT_SPEED  # Backward-compatible alias
-ELIMINATION_SPEED_THRESHOLD = 0.15
-ELIMINATION_DISPLACEMENT_THRESHOLD = 0.04
+ELIMINATION_SPEED_THRESHOLD = 0.35
+ELIMINATION_DISPLACEMENT_THRESHOLD = 0.15
 
 SURVIVOR_NUMBERS = [456, 218, 67, 1, 199, 101, 212, 240, 69, 70, 322, 96]
 TEMPO_PRESETS = [0.75, 1.0, 1.25, 1.50, 1.75]
@@ -615,6 +615,12 @@ class GameRoom:
         clamped_z = max(ARENA_MIN_Z, min(ARENA_MAX_Z, new_z))
         clamped_y = max(0.0, min(3.0, new_y))
 
+        # While in RED LIGHT before surveillance arms (doll turn 0.30s + grace period 0.15s),
+        # continuously update red_armed_position to player's final stopping position.
+        # This prevents delayed braking packets from being falsely flagged as movement after arming.
+        if self.game_phase == "RED_LIGHT" and (not self.detection_armed or (self.detection_armed_time > 0.0 and now < self.detection_armed_time)):
+            player.red_armed_position = [clamped_x, clamped_y, clamped_z]
+
         # Check movement violation during armed RED LIGHT
         # Sequence rule: Detection is only armed strictly between detection_armed_time (scanning_start + 150ms)
         # and surveillance_end_time (scanning_start + watching_duration).
@@ -636,21 +642,28 @@ class GameRoom:
             v_step_dist = abs(clamped_y - prev_pos[1])
             implied_v_speed = v_step_dist / dt if dt > 0.001 else 0.0
 
+            # Intent & movement classification:
+            # Player is considered horizontally moving if they report moving/running intent OR speed > 0.35m/s
+            has_move_intent = payload.is_moving or payload.is_running or h_speed > ELIMINATION_SPEED_THRESHOLD
+
             # Jump indicators distinguishing intentional jumping from physics settling:
             # - Client-reported jump flag: payload.is_jumping
-            # - Upward takeoff / vertical rise from baseline exceeding settling threshold (> 0.05m)
-            # - Airborne motion above ground level (clamped_y > 0.08m) with vertical velocity
-            # - Rapid step displacement (> 0.04m) with high implied vertical speed (> 0.25 m/s)
+            # - Upward takeoff / vertical rise from baseline exceeding settling threshold (> 0.15m)
+            # - Airborne motion above ground level (clamped_y > 0.10m) with vertical velocity
+            # - Rapid step displacement (> 0.08m) with high implied vertical speed (> 0.35 m/s)
             is_jumping_action = (
                 payload.is_jumping
-                or (v_disp_from_arm > 0.05 and (clamped_y > 0.06 or implied_v_speed > 0.20))
-                or (v_step_dist > 0.04 and implied_v_speed > 0.25)
-                or (clamped_y > 0.08 and (not payload.is_grounded or implied_v_speed > 0.15))
+                or (v_disp_from_arm > 0.15 and (clamped_y > 0.10 or implied_v_speed > 0.30))
+                or (v_step_dist > 0.08 and implied_v_speed > 0.35)
+                or (clamped_y > 0.10 and (not payload.is_grounded or implied_v_speed > 0.25))
             )
 
+            # Horizontal violation: requires noticeable displacement (> 0.15m) AND movement intent/speed,
+            # OR severe displacement (> 0.35m) even without reporting speed (anti-cheat).
+            # Stationary players (< 0.15m, speed = 0) are strictly protected.
             is_horizontal_violation = (
-                h_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD
-                or h_speed > ELIMINATION_SPEED_THRESHOLD
+                (h_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD and has_move_intent)
+                or h_disp_from_arm > 0.35
             )
             is_vertical_violation = is_jumping_action and (
                 v_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD
@@ -1084,6 +1097,11 @@ class GameRoom:
                 t.cancel()
         self.ghost_tasks.clear()
 
+        # Prune any disconnected players before returning to lobby (PREVENT GHOST AVATARS IN REMATCH)
+        for pid, player in list(self.players.items()):
+            if not player.is_connected:
+                self.remove_player(pid)
+
         for player in self.players.values():
             player.reset_for_lobby()
 
@@ -1143,7 +1161,17 @@ class GameRoom:
                     if not p.is_connected and p.disconnected_at and (now - p.disconnected_at > 20.0):
                         if p.status == PlayerStatus.ALIVE:
                             await self._eliminate_player(p, "Disconnected from arena (timeout)")
-                        p.disconnected_at = None
+                        # Immediately remove timed-out player so ghost avatars do not linger
+                        pid = p.id
+                        new_host = self.remove_player(pid)
+                        await self.broadcast({
+                            "type": WebSocketAction.PLAYER_LEFT,
+                            "payload": {
+                                "player_id": pid,
+                                "new_host_id": new_host,
+                                "room_state": self.get_room_state_update().model_dump(),
+                            },
+                        })
 
                 # Check if all players have disconnected from room
                 if len(self.players) > 0 and all(not p.is_connected for p in self.players.values()):

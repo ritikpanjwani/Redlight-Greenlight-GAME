@@ -96,18 +96,21 @@ async def preview_create_room(req: CreateRoomRequest):
 
 @router.post("/rooms/join")
 async def preview_join_room(req: JoinRoomRequest):
-    """Validates room join code request."""
+    """Validates room join code request before connection."""
     code = req.room_code.strip().upper()
     if len(code) < 4:
-        raise HTTPException(status_code=400, detail="Room code is too short")
+        raise HTTPException(status_code=400, detail="Please enter a valid room code.")
 
     room = room_manager.get_room(code)
-    if room:
-        if room.is_full:
-            raise HTTPException(status_code=400, detail=f"Room '{code}' is full (maximum {room.max_players} players)")
-        status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
-        if status_val != "lobby":
-            raise HTTPException(status_code=400, detail=f"Match is already in progress in room '{code}'")
+    if not room:
+        raise HTTPException(status_code=404, detail="Room doesn't exist.")
+
+    if room.is_full:
+        raise HTTPException(status_code=400, detail="Room is full.")
+
+    status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
+    if status_val != "lobby":
+        raise HTTPException(status_code=400, detail="Match is already in progress.")
 
     return {
         "success": True,
@@ -264,20 +267,43 @@ async def websocket_endpoint(websocket: WebSocket):
                         exclude_id=player.id,
                     )
                 except ValueError as ve:
-                    logger.warning(f"Validation failure in join_room: {ve}")
+                    err_text = str(ve)
+                    if "does not exist" in err_text or "not exist" in err_text:
+                        display_msg = "Room doesn't exist."
+                    elif "is full" in err_text:
+                        display_msg = "Room is full."
+                    elif "already in progress" in err_text:
+                        display_msg = "Match is already in progress."
+                    elif "Player name" in err_text:
+                        display_msg = err_text
+                    else:
+                        display_msg = err_text
+
+                    err_code = "INVALID_PLAYER_NAME" if "Player name" in err_text else "JOIN_ROOM_FAILED"
+                    logger.warning(f"Validation failure in join_room: {display_msg} (code={err_code})")
                     await manager.send_personal_message(
                         {
                             "type": WebSocketAction.ERROR,
-                            "payload": {"message": str(ve), "code": "INVALID_PLAYER_NAME" if "Player name" in str(ve) else "JOIN_ROOM_FAILED"},
+                            "payload": {"message": display_msg, "code": err_code},
                         },
                         websocket,
                     )
                 except Exception as e:
-                    logger.warning(f"Failed to join room '{room_code}': {e}")
+                    err_text = str(e)
+                    if "does not exist" in err_text or "not exist" in err_text:
+                        display_msg = "Room doesn't exist."
+                    elif "is full" in err_text:
+                        display_msg = "Room is full."
+                    elif "already in progress" in err_text:
+                        display_msg = "Match is already in progress."
+                    else:
+                        display_msg = "Unable to join room. Please check the code and try again."
+
+                    logger.warning(f"Failed to join room '{room_code}': {display_msg} ({e})")
                     await manager.send_personal_message(
                         {
                             "type": WebSocketAction.ERROR,
-                            "payload": {"message": str(e), "code": "JOIN_ROOM_FAILED"},
+                            "payload": {"message": display_msg, "code": "JOIN_ROOM_FAILED"},
                         },
                         websocket,
                     )

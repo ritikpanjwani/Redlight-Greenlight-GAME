@@ -407,11 +407,23 @@ export const useGameStore = create<GameState>((set, get) => ({
           elim++;
         }
       }
+
+      // Preserve array reference if alive contestants list has not changed (prevents 20Hz GameHUD re-renders)
+      let sameTargets = state.aliveSpectateTargets.length === targets.length;
+      if (sameTargets) {
+        for (let i = 0; i < targets.length; i++) {
+          if (state.aliveSpectateTargets[i].id !== targets[i].id) {
+            sameTargets = false;
+            break;
+          }
+        }
+      }
+
       return {
         remotePlayers: nextRemotes,
         remoteAliveCount: alive,
         remoteElimCount: elim,
-        aliveSpectateTargets: targets,
+        aliveSpectateTargets: sameTargets ? state.aliveSpectateTargets : targets,
       };
     }),
   isSpectating: false,

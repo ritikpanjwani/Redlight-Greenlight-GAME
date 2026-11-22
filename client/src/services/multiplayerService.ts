@@ -13,6 +13,11 @@ export class MultiplayerService {
   private sequence = 0;
   private scanTimerId: number | null = null;
   private stopScanTimerId: number | null = null;
+  private joinPromiseResolvers: {
+    resolve: () => void;
+    reject: (err: Error) => void;
+    timerId: number;
+  } | null = null;
 
   public init() {
     if (this.isInitialized) return;
@@ -64,13 +69,27 @@ export class MultiplayerService {
     const store = useGameStore.getState();
     store.setPlayerName(playerName);
 
-    socketClient.send({
-      type: 'CREATE_ROOM',
-      payload: {
-        player_name: playerName,
-        max_players: maxPlayers,
-        is_public: isPublic,
-      },
+    return new Promise<void>((resolve, reject) => {
+      if (this.joinPromiseResolvers) {
+        clearTimeout(this.joinPromiseResolvers.timerId);
+        this.joinPromiseResolvers = null;
+      }
+      const timerId = window.setTimeout(() => {
+        if (this.joinPromiseResolvers) {
+          this.joinPromiseResolvers.reject(new Error('Connection timed out while creating room.'));
+          this.joinPromiseResolvers = null;
+        }
+      }, 8000);
+      this.joinPromiseResolvers = { resolve, reject, timerId };
+
+      socketClient.send({
+        type: 'CREATE_ROOM',
+        payload: {
+          player_name: playerName,
+          max_players: maxPlayers,
+          is_public: isPublic,
+        },
+      });
     });
   }
 
@@ -79,12 +98,26 @@ export class MultiplayerService {
     const store = useGameStore.getState();
     store.setPlayerName(playerName);
 
-    socketClient.send({
-      type: 'JOIN_ROOM',
-      payload: {
-        room_code: roomCode.trim().toUpperCase(),
-        player_name: playerName,
-      },
+    return new Promise<void>((resolve, reject) => {
+      if (this.joinPromiseResolvers) {
+        clearTimeout(this.joinPromiseResolvers.timerId);
+        this.joinPromiseResolvers = null;
+      }
+      const timerId = window.setTimeout(() => {
+        if (this.joinPromiseResolvers) {
+          this.joinPromiseResolvers.reject(new Error('Connection timed out while joining room.'));
+          this.joinPromiseResolvers = null;
+        }
+      }, 8000);
+      this.joinPromiseResolvers = { resolve, reject, timerId };
+
+      socketClient.send({
+        type: 'JOIN_ROOM',
+        payload: {
+          room_code: roomCode.trim().toUpperCase(),
+          player_name: playerName,
+        },
+      });
     });
   }
 
@@ -269,6 +302,11 @@ export class MultiplayerService {
 
     switch (type) {
       case 'ROOM_JOINED': {
+        if (this.joinPromiseResolvers) {
+          clearTimeout(this.joinPromiseResolvers.timerId);
+          this.joinPromiseResolvers.resolve();
+          this.joinPromiseResolvers = null;
+        }
         store.setGameMode('multiplayer');
         store.setMyPlayerId(payload.player_id);
         store.setIsHost(payload.is_host);
@@ -701,7 +739,13 @@ export class MultiplayerService {
 
 
       case 'ERROR': {
-        console.warn('[Multiplayer Error]', payload.message);
+        const errorMsg = payload.message || "Room doesn't exist.";
+        console.warn('[Multiplayer Error]', errorMsg);
+        if (this.joinPromiseResolvers) {
+          clearTimeout(this.joinPromiseResolvers.timerId);
+          this.joinPromiseResolvers.reject(new Error(errorMsg));
+          this.joinPromiseResolvers = null;
+        }
         break;
       }
     }

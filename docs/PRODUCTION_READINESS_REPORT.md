@@ -15,9 +15,9 @@ All core gameplay systems, state lifecycles, authoritative surveillance loops, m
 ### Key Verification Metrics
 | Verification Vector | Target | Actual Result | Status |
 |---|---|---|---|
-| **Backend Test Suite (pytest)** | 100% Pass | **98 / 98 Passed** (19.39s) | **PASS** |
-| **Frontend Test Suite (node --test)** | 100% Pass | **100 / 100 Passed** (501ms) | **PASS** |
-| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.72s) | **PASS** |
+| **Backend Test Suite (pytest)** | 100% Pass | **105 / 105 Passed** (19.08s) | **PASS** |
+| **Frontend Test Suite (node --test)** | 100% Pass | **104 / 104 Passed** (426ms) | **PASS** |
+| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.10s) | **PASS** |
 | **Dependency Security (npm audit)** | 0 Vulnerabilities | **0 Vulnerabilities Found** | **PASS** |
 | **Secret Scanning (git grep)** | 0 Secrets | **0 Hardcoded Credentials** | **PASS** |
 | **Multiplayer Rematch Lifecycle** | 5 Consecutive Matches | **5 Consecutive Matches Passed** | **PASS** |
@@ -279,3 +279,48 @@ When deployed to public hosting providers (e.g. `*.vercel.app`, `*.netlify.app`,
    - Replaced raw error strings with clear diagnostic cards explaining server cold-starts.
    - Added functional **Retry Discovery** button with loading spinner.
    - Added prominent **+ Host Room** button so players can create their own room immediately if discovery is unavailable.
+
+---
+
+## 7. Critical Multiplayer Architecture & Elimination Precision Audit
+
+### 1. Ghost Players & Duplicate Character Elimination
+* **Root Cause**:
+  1. In `server/app/game/manager.py`, `handle_disconnect()` retained all players when `status == "in_progress"`, even if they were already eliminated or ghosts.
+  2. The server's 20Hz snapshot loop (`snapshots = [p.to_snapshot_dict() for p in self.players.values()]`) continued broadcasting disconnected players in every packet.
+  3. Clients populated `remotePlayers` from snapshots, causing eliminated/disconnected players to remain standing indefinitely.
+  4. Upon rejoining, the player received a new ID while the old avatar remained, producing duplicate characters.
+* **Resolution**:
+  - `handle_disconnect()` now distinguishes player status: actively `ALIVE` players receive a 20s reconnection grace window, while `ELIMINATED`, `GHOST`, or `FINISHED` contestants are immediately deleted via `self._leave_player_unlocked(player_id)` and broadcast via `PLAYER_LEFT`.
+  - Disconnect timeout in `room.py` now removes timed-out contestants and broadcasts `PLAYER_LEFT` rather than leaving them in memory.
+  - `reset_to_lobby()` explicitly prunes all disconnected players before new matches.
+  - `join_room()` purges any stale/disconnected entries with the same name before rejoining.
+
+### 2. Elimination Precision & False Red Light Protection
+* **Root Cause**:
+  1. `ELIMINATION_DISPLACEMENT_THRESHOLD` was set to an unrealistically strict 0.04m (4cm), causing capsule collision separation and packet jitter to eliminate motionless players.
+  2. `ELIMINATION_SPEED_THRESHOLD` was 0.15 m/s, triggering on speed lerp deceleration tails even after keys were released.
+  3. `player.red_armed_position` was previously set only once at the arming tick; delayed braking packets arriving during the 0.45s doll turn/grace period were flagged as movement.
+* **Resolution**:
+  - Calibrated `ELIMINATION_SPEED_THRESHOLD = 0.35` m/s and `ELIMINATION_DISPLACEMENT_THRESHOLD = 0.15` m.
+  - During the 0.45s doll turn + grace period, `handle_player_transform` continuously updates `player.red_armed_position` to track the player's true stopping point before surveillance activates.
+  - Movement violation now requires intentional movement (`payload.is_moving` or `speed > 0.35m/s`) alongside displacement, or major anti-cheat displacement (> 0.35m).
+  - In `Player.tsx`, deceleration snaps speed to 0 when keys are released and speed falls below 0.15 m/s; capsule separation is disabled during Red Light when stationary.
+
+### 3. Multiplayer Latency & React Main-Thread Optimization
+* **Root Cause**:
+  1. `useGameStore` previously generated a fresh `aliveSpectateTargets` array on every snapshot (20Hz), triggering 20 re-renders per second of the 960-line `GameHUD` component.
+  2. `<RemotePlayers />` was subscribed to `remotePlayers` directly, causing fiber reconciliation of all contestant meshes 20 times a second.
+* **Resolution**:
+  - `aliveSpectateTargets` array reference is preserved when contestant IDs are unchanged, eliminating 20Hz HUD re-renders.
+  - `<RemotePlayers />` memoizes rendered components by contestant IDs and lifecycle statuses (`id:status:is_frozen`). Position updates are offloaded entirely to `useFrame` at 60 FPS, eliminating React reconciliation lag.
+
+### 4. Invalid Room Code Handling
+* **Root Cause**:
+  1. `/api/rooms/join` returned `success: True` even when rooms did not exist.
+  2. `multiplayerService.joinRoom()` was fire-and-forget without Promise rejection on WebSocket `ERROR`, leaving the client on an infinite loading spinner.
+* **Resolution**:
+  - `/api/rooms/join` validates existence and returns HTTP 404 `"Room doesn't exist."`, 400 `"Room is full."`, or 400 `"Match is already in progress."`.
+  - WebSocket gateway maps errors to user-facing messages.
+  - `joinRoom()` returns a Promise that resolves on `ROOM_JOINED`, rejects on `ERROR`, and has an 8-second timeout guard.
+  - `RoomModals.tsx` pre-validates via HTTP and catches rejections, displaying clear error cards with zero infinite loading.

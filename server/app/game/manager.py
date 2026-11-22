@@ -71,6 +71,16 @@ class RoomManager:
             if status_val != "lobby":
                 raise ValueError(f"Match is already in progress in room '{code}'")
 
+            # Clean up any stale or disconnected player with same websocket or matching name (PREVENT DUPLICATE AVATARS)
+            stale_pids = [
+                pid for pid, p in list(room.players.items())
+                if (not p.is_connected) or (p.name.lower() == valid_name.lower() and not p.is_connected)
+            ]
+            for stale_id in stale_pids:
+                logger.info(f"Removing stale disconnected player {stale_id} before new player rejoining")
+                room.remove_player(stale_id)
+                self.player_to_room.pop(stale_id, None)
+
             player_id = f"p_{uuid.uuid4().hex[:8]}"
             player = room.add_player(player_id=player_id, name=valid_name, websocket=websocket)
 
@@ -166,15 +176,16 @@ class RoomManager:
                 return
 
             status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
-            if status_val == "in_progress":
-                # Match in progress: allow 20-second grace period for player reconnection
+            from server.app.schemas.protocol import PlayerStatus
+            if status_val == "in_progress" and player and player.status == PlayerStatus.ALIVE:
+                # Match in progress: allow 20-second grace period for ALIVE player reconnection
                 room.mark_player_disconnected(player_id)
                 await room.broadcast({
                     "type": WebSocketAction.ROOM_STATE_UPDATE,
                     "payload": room.get_room_state_update().model_dump(),
                 })
             else:
-                # Lobby, countdown, or ended: clean up player immediately
+                # Eliminated, ghost, finished, or lobby/countdown: clean up player immediately
                 await self._leave_player_unlocked(player_id)
 
     async def reconnect_player(

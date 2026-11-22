@@ -43,10 +43,24 @@ def test_room_preview_endpoints():
     assert create_res.json()["success"] is True
     assert len(create_res.json()["room_code"]) == 6
 
-    # Test join room preview with valid format
-    join_res = client.post("/api/rooms/join", json={"room_code": create_res.json()["room_code"], "player_name": "TestPlayer"})
-    assert join_res.status_code == 200
-    assert join_res.json()["success"] is True
+    # Test join nonexistent room returns 404 Room doesn't exist
+    nonexistent_code = create_res.json()["room_code"]
+    join_res_404 = client.post("/api/rooms/join", json={"room_code": nonexistent_code, "player_name": "TestPlayer"})
+    assert join_res_404.status_code == 404
+    assert "Room doesn't exist" in join_res_404.json()["detail"]
+
+    # Test join valid existing room returns 200
+    from server.app.game.manager import room_manager
+    from server.app.game.room import GameRoom
+    test_room = GameRoom(room_code=nonexistent_code, host_id="test_host", max_players=10)
+    test_room.add_player("test_host", "HostUser", None)
+    room_manager.rooms[nonexistent_code] = test_room
+    try:
+        join_res = client.post("/api/rooms/join", json={"room_code": nonexistent_code, "player_name": "TestPlayer"})
+        assert join_res.status_code == 200
+        assert join_res.json()["success"] is True
+    finally:
+        room_manager.rooms.pop(nonexistent_code, None)
 
 
 def test_websocket_connection():

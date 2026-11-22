@@ -363,6 +363,10 @@ export const Player: React.FC = () => {
 
     // Smooth speed acceleration / deceleration
     currentSpeed.current = THREE.MathUtils.lerp(currentSpeed.current, targetMoveSpeed, 14 * dt);
+    // Sharp snap to zero when stopping to prevent lingering speed telemetry from causing false Red Light eliminations
+    if (!hasMoveInput && currentSpeed.current < 0.15) {
+      currentSpeed.current = 0;
+    }
     setSpeed(currentSpeed.current);
     setIsMoving(currentSpeed.current > 0.2);
     setIsRunning(canSprint && currentSpeed.current > 4.6);
@@ -417,20 +421,25 @@ export const Player: React.FC = () => {
     }
 
     // 6. Arena Boundary Collisions & Player Collision Separation (PHYS-002, GAME-003)
+    // Only apply capsule separation during active movement or when not in Red Light.
+    // Stationary players during Red Light are strictly locked in place against accidental nudges.
     if (gameMode === 'multiplayer') {
-      const remotes = useGameStore.getState().remotePlayers;
-      if (remotes) {
-        for (const remote of Object.values(remotes)) {
-          if (remote.status === 'eliminated' || remote.status === 'ghost') continue;
-          const rdx = position.current.x - remote.position[0];
-          const rdz = position.current.z - remote.position[2];
-          const distSq = rdx * rdx + rdz * rdz;
-          const minSep = 0.8; // 0.8m capsule separation radius
-          if (distSq < minSep * minSep && distSq > 0.0001) {
-            const rDist = Math.sqrt(distSq);
-            const push = (minSep - rDist) * 0.5;
-            position.current.x += (rdx / rDist) * push;
-            position.current.z += (rdz / rDist) * push;
+      const isRedLightStationary = gamePhase === 'RED_LIGHT' && !hasMoveInput;
+      if (!isRedLightStationary) {
+        const remotes = useGameStore.getState().remotePlayers;
+        if (remotes) {
+          for (const remote of Object.values(remotes)) {
+            if (remote.status === 'eliminated' || remote.status === 'ghost') continue;
+            const rdx = position.current.x - remote.position[0];
+            const rdz = position.current.z - remote.position[2];
+            const distSq = rdx * rdx + rdz * rdz;
+            const minSep = 0.8; // 0.8m capsule separation radius
+            if (distSq < minSep * minSep && distSq > 0.0001) {
+              const rDist = Math.sqrt(distSq);
+              const push = (minSep - rDist) * 0.5;
+              position.current.x += (rdx / rDist) * push;
+              position.current.z += (rdz / rDist) * push;
+            }
           }
         }
       }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { multiplayerService } from '../../services/multiplayerService';
-import { fetchAvailableRooms } from '../../services/api';
+import { fetchAvailableRooms, requestJoinRoom } from '../../services/api';
 import { validateGuestName } from '../../utils/nameValidator';
 import type { RoomPreview } from '../../types';
 import {
@@ -110,10 +110,13 @@ export const RoomModals: React.FC = () => {
     setPlayerName(checked.name);
 
     try {
+      // 1. Authoritative backend validation before joining (RULE 4)
+      await requestJoinRoom(code, checked.name);
+      // 2. Establish WebSocket session and complete join
       await multiplayerService.joinRoom(code, checked.name);
       // Socket event ROOM_JOINED will close modal and open lobby
     } catch (e: any) {
-      setJoinError(e.message || 'Unable to join room. Check the code and try again.');
+      setJoinError(e.message || "Room doesn't exist.");
       setJoinLoading(false);
     }
   };
