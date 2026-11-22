@@ -193,6 +193,20 @@ export const GameHUD: React.FC = () => {
     }
   };
 
+  const handleReturnToLobby = () => {
+    soundManager.unlockAudio();
+    const store = useGameStore.getState();
+    store.setIsGhost(false);
+    store.setIsSpectating(false);
+    store.setGhostNotification(null);
+    if (gameMode === 'multiplayer') {
+      multiplayerService.returnToLobby();
+    } else {
+      gameEngine.cleanup();
+      setScreen('landing');
+    }
+  };
+
   const handleExitToMenu = () => {
     const store = useGameStore.getState();
     store.setIsGhost(false);
@@ -870,13 +884,34 @@ export const GameHUD: React.FC = () => {
 
           {/* Bottom Floating Action Bar: Rematch / Return to Lobby & Leaderboard Toggle */}
           <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-neutral-950/95 border border-neutral-700/80 px-3.5 sm:px-5 py-2 sm:py-3 rounded-2xl shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">
-            {isHost && (
+            {gameMode === 'multiplayer' && (
+              <button
+                onClick={handleReturnToLobby}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider text-black bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 active:scale-95 transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-lg shadow-emerald-950/40"
+              >
+                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>Return to Lobby</span>
+              </button>
+            )}
+
+            {isHost && gameMode === 'multiplayer' && (
+              <button
+                onClick={handleRestart}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-200 bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer border border-neutral-700"
+                title="Reset room directly to lobby for rematch"
+              >
+                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>Reset Room</span>
+              </button>
+            )}
+
+            {gameMode === 'singleplayer' && (
               <button
                 onClick={handleRestart}
                 className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider text-black bg-gradient-to-r from-red-500 to-amber-500 hover:brightness-110 active:scale-95 transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-lg shadow-red-950/40"
               >
                 <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Start Rematch</span>
+                <span>Play Again</span>
               </button>
             )}
 
@@ -885,7 +920,7 @@ export const GameHUD: React.FC = () => {
               className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-200 bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 sm:gap-2"
             >
               <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-neutral-400" />
-              <span>Leave Room</span>
+              <span>{gameMode === 'multiplayer' ? 'Leave Room' : 'Main Menu'}</span>
             </button>
 
             {multiplayerResults?.leaderboard && multiplayerResults.leaderboard.length > 0 && (

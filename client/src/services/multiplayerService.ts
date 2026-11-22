@@ -11,6 +11,7 @@ export class MultiplayerService {
   private lastTransformSentTime = 0;
   private transformThrottleMs = 45; // ~22Hz client update rate
   private sequence = 0;
+  private matchGeneration = 0;
   private scanTimerId: number | null = null;
   private stopScanTimerId: number | null = null;
   private joinPromiseResolvers: {
@@ -64,7 +65,7 @@ export class MultiplayerService {
     this.isInitialized = false;
   }
 
-  public async createRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = true): Promise<void> {
+  public async createRoom(playerName: string, maxPlayers: number = 12, isPublic: boolean = false): Promise<void> {
     await socketClient.ensureConnected();
     const store = useGameStore.getState();
     store.setPlayerName(playerName);
@@ -220,6 +221,45 @@ export class MultiplayerService {
     }
   }
 
+  public returnToLobby() {
+    const store = useGameStore.getState();
+    // 1. Reset client match states and return to lobby screen
+    store.setScreen('lobby');
+    store.setGamePhase('WAITING');
+    store.setIsSpectating(false);
+    store.setIsGhost(false);
+    store.setGhostNotification(null);
+    store.setSpectateTargetId(null);
+    store.setHasFinished(false);
+    store.setStamina(100);
+    store.setSpeed(0);
+    store.setEliminationReason(null);
+    store.setMultiplayerResults(null);
+    store.setActiveModal('none');
+    store.setIsFrozen(false, 0);
+    store.setFreezeCooldownUntil(0);
+    store.setCanFreezeTarget(null);
+
+    // 2. Clear any active scanning timers
+    if (this.scanTimerId) {
+      clearTimeout(this.scanTimerId);
+      this.scanTimerId = null;
+    }
+    if (this.stopScanTimerId) {
+      clearTimeout(this.stopScanTimerId);
+      this.stopScanTimerId = null;
+    }
+    soundManager.stopAll();
+
+    // 3. Notify backend that player has returned to lobby
+    if (socketClient.isConnected) {
+      socketClient.send({
+        type: 'RETURN_TO_LOBBY',
+        payload: {},
+      });
+    }
+  }
+
   public requestRematch() {
     socketClient.send({
       type: 'REMATCH_REQUEST',
@@ -291,6 +331,7 @@ export class MultiplayerService {
         is_grounded: isGrounded,
         timestamp: now,
         sequence: this.sequence,
+        match_generation: this.matchGeneration,
       },
     });
   }
@@ -307,6 +348,9 @@ export class MultiplayerService {
           this.joinPromiseResolvers.resolve();
           this.joinPromiseResolvers = null;
         }
+        if (payload.match_generation !== undefined) {
+          this.matchGeneration = payload.match_generation;
+        }
         store.setGameMode('multiplayer');
         store.setMyPlayerId(payload.player_id);
         store.setIsHost(payload.is_host);
@@ -318,6 +362,9 @@ export class MultiplayerService {
       }
 
       case 'RECONNECTED': {
+        if (payload.match_generation !== undefined) {
+          this.matchGeneration = payload.match_generation;
+        }
         store.setGameMode('multiplayer');
         store.setMyPlayerId(payload.player_id);
         store.setIsHost(payload.is_host);
@@ -384,7 +431,8 @@ export class MultiplayerService {
             }
 
             const localScanStart = localNow + timeToScan;
-            movementDetector.startScanning(localScanStart, watchingDur, GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS);
+            const gracePer = payload.grace_period !== undefined ? payload.grace_period : 0.0;
+            movementDetector.startScanning(localScanStart, watchingDur, gracePer);
           }
         }
 
@@ -396,6 +444,9 @@ export class MultiplayerService {
         // Discard stale room updates if player has left to landing screen
         if (!store.multiplayerRoom || store.screen === 'landing') {
           break;
+        }
+        if (payload.match_generation !== undefined) {
+          this.matchGeneration = payload.match_generation;
         }
         store.setMultiplayerRoom(payload);
         if (payload.host_id === store.myPlayerId) {
@@ -440,6 +491,9 @@ export class MultiplayerService {
       case 'MATCH_STARTING': {
         this.sequence = 0;
         this.lastTransformSentTime = 0;
+        if (payload.match_generation !== undefined) {
+          this.matchGeneration = payload.match_generation;
+        }
         store.setGameMode('multiplayer');
         store.setScreen('playing');
         store.setGamePhase('COUNTDOWN');
@@ -465,6 +519,9 @@ export class MultiplayerService {
       }
 
       case 'MATCH_PHASE_CHANGE': {
+        if (payload.match_generation !== undefined) {
+          this.matchGeneration = payload.match_generation;
+        }
         const nextPhase = payload.phase;
         store.setGamePhase(nextPhase);
 
@@ -489,8 +546,8 @@ export class MultiplayerService {
           const redLightStartLocal = performance.now();
           store.setRedLightTurnStartTime(redLightStartLocal);
           
-          const turnDur = payload.turn_duration || GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s (300ms)
-          const gracePer = payload.grace_period || GAME_CONFIG.POST_TURN_GRACE_PERIOD_SECONDS; // 0.15s (150ms)
+          const turnDur = payload.turn_duration ?? GAME_CONFIG.DOLL_TURN_DURATION_SECONDS; // 0.30s (300ms)
+          const gracePer = payload.grace_period !== undefined ? payload.grace_period : 0.0; // 0.0s in multiplayer: scanning sound and detection arm simultaneously
           const watchingDur = payload.watching_duration || 2.75;
           store.setRedLightWatchingDuration(watchingDur);
 
@@ -667,6 +724,9 @@ export class MultiplayerService {
       case 'ROOM_RESET': {
         this.sequence = 0;
         this.lastTransformSentTime = 0;
+        if (payload.match_generation !== undefined) {
+          this.matchGeneration = payload.match_generation;
+        }
         if (this.scanTimerId !== null) {
           window.clearTimeout(this.scanTimerId);
           this.scanTimerId = null;
@@ -703,7 +763,7 @@ export class MultiplayerService {
           store.setIsFrozen(true, payload.frozen_until);
         }
         if (payload.attacker_id === myId) {
-          store.setFreezeCooldownUntil(performance.now() + 8000);
+          store.setFreezeCooldownUntil(performance.now() + 15000);
         }
         store.setRemotePlayers((prev) => {
           if (!prev[payload.target_id]) return prev;

@@ -251,6 +251,7 @@ class GameRoom:
         self.surveillance_end_time = 0.0
         self.watching_duration = 2.75
         self.detection_armed = False
+        self.match_generation = 0
 
         # Freeze Ability Management (Replacing Grab & Throw)
         self.freeze_tasks: Dict[str, asyncio.Task] = {}
@@ -433,6 +434,7 @@ class GameRoom:
             surveillance_end_time=round(self.surveillance_end_time, 3) if self.surveillance_end_time else None,
             detection_armed=self.detection_armed,
             scanning_active=scanning_active,
+            match_generation=self.match_generation,
         )
 
     def set_room_visibility(self, initiating_player_id: str, is_public: bool):
@@ -467,18 +469,51 @@ class GameRoom:
             })
         )
 
+    def player_return_to_lobby(self, player_id: str):
+        """Allows individual players to return to the room lobby after a match (RULE 2)."""
+        player = self.players.get(player_id)
+        if not player:
+            return
+
+        # Reset player state back to lobby waiting state
+        player.reset_for_lobby()
+
+        # If the host returns to lobby and match was finished, room status transitions to LOBBY
+        if player.is_host or self.status == RoomStatus.FINISHED:
+            self.status = RoomStatus.LOBBY
+            self.game_phase = "WAITING"
+            self.match_time_remaining = MATCH_DURATION_SECONDS
+            self.finished_count = 0
+            self.detection_armed = False
+
+        self.schedule_task(
+            self.broadcast({
+                "type": WebSocketAction.ROOM_STATE_UPDATE,
+                "payload": self.get_room_state_update().model_dump(),
+            })
+        )
+
     async def start_match(self, initiating_player_id: str) -> bool:
-        """Host initiates match start. Requires >= 2 players and ALL non-host participants marked READY (PHASE-2)."""
+        """Host initiates match start. Requires >= 2 players, ALL participants returned to lobby,
+        and ALL non-host participants marked READY (RULE 2).
+        """
         if initiating_player_id != self.host_id:
             raise PermissionError("Only the room host can start the match")
         if len(self.players) < 2:
             raise ValueError(f"At least 2 players are required to start a trial (current: {len(self.players)}/2)")
+
+        # Verify all players have returned to the lobby (none left viewing results)
+        not_in_lobby = [p.name for p in self.players.values() if p.status != PlayerStatus.WAITING]
+        if not_in_lobby:
+            raise ValueError(f"All contestants must return to the lobby before starting the next trial. Waiting on: {', '.join(not_in_lobby)}")
+
         not_ready = [p.name for p in self.players.values() if p.id != self.host_id and not p.is_ready]
         if not_ready:
             raise ValueError(f"All contestants must be Ready before trial starts. Waiting on: {', '.join(not_ready)}")
         if self.status != RoomStatus.LOBBY:
             raise ValueError("Match is already in progress or completed")
 
+        self.match_generation += 1
         self.status = RoomStatus.COUNTDOWN
         self.game_phase = "COUNTDOWN"
         self.countdown_seconds = PRE_GAME_COUNTDOWN_SECONDS
@@ -793,7 +828,7 @@ class GameRoom:
 
         # Authoritative Execution
         FREEZE_DURATION = 4.0
-        FREEZE_COOLDOWN = 8.0
+        FREEZE_COOLDOWN = 15.0
 
         # Cancel any previous freeze task on target before creating a new one
         if target.id in self.freeze_tasks:
@@ -988,40 +1023,52 @@ class GameRoom:
         self.status = RoomStatus.FINISHED
         self.game_phase = "MATCH_OVER"
 
-        # Resolve all remaining ALIVE players on match end (e.g. TIME_EXPIRED) (GAME-001)
+        def get_elim_dist(p: RoomPlayer) -> float:
+            if p.elimination_distance is not None:
+                return p.elimination_distance
+            return round(max(0.0, START_Z - p.position[2]), 1)
+
+        # Three-tier ranking order (RULE 6):
+        # 1. Finishers ordered by finish time.
+        # 2. Unfinished players at timeout ranked by progress (who survived until timeout).
+        # 3. Previously eliminated players ranked by progress before elimination.
+        # Preserve distinction between timeout eliminations and earlier eliminations.
+        finishers = sorted(
+            [p for p in self.players.values() if p.status == PlayerStatus.FINISHED],
+            key=lambda p: (p.finish_time if p.finish_time is not None else 999.0, p.number, p.id),
+        )
+
+        timeout_players = []
+        earlier_eliminations = []
+
         for p in self.players.values():
+            if p.status == PlayerStatus.FINISHED:
+                continue
             if p.status == PlayerStatus.ALIVE:
                 p.status = PlayerStatus.ELIMINATED
                 p.elimination_reason = "Time expired"
                 p.speed = 0.0
                 p.is_moving = False
                 p.elimination_position = list(p.position)
-                p.elimination_distance = round(max(0.0, START_Z - p.position[2]), 1)
+                p.elimination_distance = get_elim_dist(p)
+                timeout_players.append(p)
+            else:
+                earlier_eliminations.append(p)
 
-        # Construct server-authoritative leaderboard & podium rankings:
-        # Rule 1: Players who crossed the finish line rank above players who did not.
-        # Rule 2: Among finishers, rank by fastest completion time (with number, id tie-breaker).
-        finishers = sorted(
-            [p for p in self.players.values() if p.status == PlayerStatus.FINISHED],
-            key=lambda p: (p.finish_time if p.finish_time is not None else 999.0, p.number, p.id),
+        timeout_sorted = sorted(
+            timeout_players,
+            key=lambda p: (-get_elim_dist(p), p.number, p.id),
         )
 
-        def get_elim_dist(p: RoomPlayer) -> float:
-            if p.elimination_distance is not None:
-                return p.elimination_distance
-            return round(max(0.0, START_Z - p.position[2]), 1)
-
-        # Rule 3: Among unfinished players, rank by greatest distance travelled (start Z=36.0 -> finish Z=-154.0).
-        # Larger elimination_distance = closer to finish line = greater distance travelled.
-        # Rule 4: Consistent tie-breaker for equal results (p.number, p.id).
-        unfinished = sorted(
-            [p for p in self.players.values() if p.status != PlayerStatus.FINISHED],
+        earlier_sorted = sorted(
+            earlier_eliminations,
             key=lambda p: (-get_elim_dist(p), p.number, p.id),
         )
 
         leaderboard: List[LeaderboardEntry] = []
         current_rank = 1
 
+        # 1. Finishers ordered by finish time
         for p in finishers:
             dist_traveled = round(max(0.0, START_Z - p.position[2]), 1)
             p.finish_rank = current_rank
@@ -1038,8 +1085,10 @@ class GameRoom:
             )
             current_rank += 1
 
-        for p in unfinished:
+        # 2. Unfinished players at timeout ranked by progress
+        for p in timeout_sorted:
             dist_traveled = get_elim_dist(p)
+            p.finish_rank = current_rank
             leaderboard.append(
                 LeaderboardEntry(
                     rank=current_rank,
@@ -1048,19 +1097,37 @@ class GameRoom:
                     number=p.number,
                     status=PlayerStatus.ELIMINATED,
                     distance_traveled=dist_traveled,
-                    elimination_reason=p.elimination_reason or ("Time expired" if reason == "TIME_EXPIRED" else "Eliminated"),
+                    elimination_reason="Time expired",
                 )
             )
             current_rank += 1
 
+        # 3. Previously eliminated players ranked by progress before elimination
+        for p in earlier_sorted:
+            dist_traveled = get_elim_dist(p)
+            p.finish_rank = current_rank
+            leaderboard.append(
+                LeaderboardEntry(
+                    rank=current_rank,
+                    player_id=p.id,
+                    name=p.name,
+                    number=p.number,
+                    status=PlayerStatus.ELIMINATED,
+                    distance_traveled=dist_traveled,
+                    elimination_reason=p.elimination_reason or "Eliminated",
+                )
+            )
+            current_rank += 1
+
+        total_eliminated = len(timeout_sorted) + len(earlier_sorted)
         payload = MatchEndedPayload(
             reason=reason,
             leaderboard=leaderboard,
             winners_count=len(finishers),
-            eliminated_count=len(unfinished),
+            eliminated_count=total_eliminated,
         )
 
-        logger.info(f"[Room {self.room_code}] Match ENDED ({reason}). Winners: {len(finishers)}, Eliminated: {len(unfinished)}, Participants: {len(leaderboard)}")
+        logger.info(f"[Room {self.room_code}] Match ENDED ({reason}). Winners: {len(finishers)}, Eliminated: {total_eliminated}, Participants: {len(leaderboard)}")
 
         self.leaderboard = leaderboard
         self.schedule_task(
@@ -1191,22 +1258,21 @@ class GameRoom:
                         await self._transition_to_red_light()
                 elif self.game_phase == "RED_LIGHT":
                     # Sequence rule:
-                    # 1. Detection remains DISABLED before scanning starts (now < self.scanning_start_time)
-                    # 2. Detection remains DISABLED during the first 150ms of scanning (now < self.detection_armed_time)
-                    # 3. Detection activates at t = 0.45s (now >= self.detection_armed_time)
+                    # 1. Detection remains DISABLED while doll is turning (now < self.scanning_start_time)
+                    # 2. Scanning sound and detection activate simultaneously when turn completes (Rule 3)
                     if not self.detection_armed and now >= self.detection_armed_time and now < self.surveillance_end_time:
                         if now < self.phase_ends_at:
                             self.detection_armed = True
-                            # Record starting positions at the exact moment surveillance arms (t = 0.45s)
+                            # Record starting positions at the exact moment surveillance arms
                             for p in self.players.values():
                                 if p.status == PlayerStatus.ALIVE:
                                     p.red_armed_position = list(p.position)
 
-                    # 4. Detection disables immediately when surveillance ends (now >= self.surveillance_end_time)
+                    # 3. Detection disables immediately when surveillance ends (now >= self.surveillance_end_time)
                     if self.detection_armed and now >= self.surveillance_end_time:
                         self.detection_armed = False
 
-                    # 5. Next Green Light starts only after the doll finishes turning away (now >= self.phase_ends_at)
+                    # 4. Next Green Light starts only after the doll finishes turning away (now >= self.phase_ends_at)
                     if now >= self.phase_ends_at:
                         self.detection_armed = False
                         await self._transition_to_green_light()
@@ -1222,6 +1288,7 @@ class GameRoom:
                             "snapshots": snapshots,
                             "match_time_remaining": round(self.match_time_remaining, 1),
                             "game_phase": self.game_phase,
+                            "match_generation": self.match_generation,
                         },
                     })
 
@@ -1266,8 +1333,9 @@ class GameRoom:
             playback_rate=phrase2_rate,
             turn_duration=DOLL_TURN_DURATION_SECONDS,
             watching_duration=round(random.uniform(DOLL_WATCHING_MIN_SECONDS, DOLL_WATCHING_MAX_SECONDS), 3),
-            grace_period=POST_TURN_GRACE_PERIOD_SECONDS,
+            grace_period=0.0,
             server_time=time.time(),
+            match_generation=self.match_generation,
         )
 
         logger.debug(f"[Room {self.room_code}] Green light started ({duration:.2f}s, single play, rate={phrase2_rate})")
@@ -1294,13 +1362,12 @@ class GameRoom:
 
         # Sequence rule:
         # 1. Red Light begins at t=0.00s. Doll turns towards players over 0.30s.
-        # 2. Scanning sound starts immediately at t=0.30s when turn completes.
-        # 3. Movement detection remains DISABLED for exactly 0.15s after scanning starts.
-        # 4. Movement detection activates at t=0.45s (scanning_start + 150ms).
-        # 5. Surveillance continues for 2.5–3.0s measured from scanning start.
-        # 6. Detection disables immediately when surveillance ends (t = scanning_start + watching_duration).
+        # 2. Scanning sound and authoritative movement detection begin simultaneously when turn completes (t=0.30s).
+        # 3. No arbitrary 0.15s delay (Rule 3).
+        # 4. Surveillance continues for 2.5–3.0s measured from scanning start.
+        # 5. Detection disables immediately when surveillance ends (t = scanning_start + watching_duration).
         self.scanning_start_time = self.red_light_turn_start + DOLL_TURN_DURATION_SECONDS
-        self.detection_armed_time = self.scanning_start_time + POST_TURN_GRACE_PERIOD_SECONDS
+        self.detection_armed_time = self.scanning_start_time
         self.surveillance_end_time = self.scanning_start_time + self.watching_duration
 
         # Total Red Light period = 0.30s (turn) + watching_duration (2.5–3.0s) + 0.40s (turn away)
@@ -1314,11 +1381,12 @@ class GameRoom:
             playback_rate=self.playback_rate,
             turn_duration=DOLL_TURN_DURATION_SECONDS,
             watching_duration=round(watching_duration, 3),
-            grace_period=POST_TURN_GRACE_PERIOD_SECONDS,
+            grace_period=0.0,
             server_time=now,
             scanning_start_time=round(self.scanning_start_time, 3),
             detection_armed_time=round(self.detection_armed_time, 3),
             surveillance_end_time=round(self.surveillance_end_time, 3),
+            match_generation=self.match_generation,
         )
 
         logger.debug(f"[Room {self.room_code}] Red light started (turn={DOLL_TURN_DURATION_SECONDS}s, scan_start={self.scanning_start_time:.2f}, armed={self.detection_armed_time:.2f}, watch={watching_duration:.2f}s, total={total_duration:.2f}s)")

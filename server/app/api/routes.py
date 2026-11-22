@@ -195,7 +195,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     max_players = 12
                 try:
                     player_name = validate_player_name(raw_name)
-                    is_public = bool(payload.get("is_public", True))
+                    is_public = bool(payload.get("is_public", False))
                     room, player = await room_manager.create_room(
                         player_name=player_name, websocket=websocket, max_players=max_players, is_public=is_public
                     )
@@ -450,13 +450,23 @@ async def websocket_endpoint(websocket: WebSocket):
                                 websocket,
                             )
 
+            elif msg_type in (WebSocketAction.RETURN_TO_LOBBY, "RETURN_TO_LOBBY", "PLAYER_RETURN_TO_LOBBY"):
+                player_id = room_manager.get_player_id_by_ws(websocket)
+                if player_id:
+                    room = room_manager.get_room_by_player_id(player_id)
+                    if room:
+                        room.player_return_to_lobby(player_id)
+
             elif msg_type in ("REMATCH_REQUEST", "RESET_TO_LOBBY", "RESET_ROOM"):
                 player_id = room_manager.get_player_id_by_ws(websocket)
                 if player_id:
                     room = room_manager.get_room_by_player_id(player_id)
                     if room:
                         try:
-                            room.reset_to_lobby(player_id)
+                            if player_id == room.host_id:
+                                room.reset_to_lobby(player_id)
+                            else:
+                                room.player_return_to_lobby(player_id)
                         except Exception as e:
                             logger.warning(f"Reset error in room {room.room_code}: {e}")
                             await manager.send_personal_message(

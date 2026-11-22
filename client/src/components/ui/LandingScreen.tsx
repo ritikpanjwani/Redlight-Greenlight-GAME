@@ -5,7 +5,7 @@ import { socketClient } from '../../services/socket';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { soundManager } from '../../game-logic/audioManager';
 import { validateGuestName, generateSuggestedGuestName } from '../../utils/nameValidator';
-import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, Dices, User, Users } from 'lucide-react';
+import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, WifiOff, Dices, User, Users, ArrowLeft, Gamepad2, Globe } from 'lucide-react';
 
 export const LandingScreen: React.FC = () => {
   const setScreen = useGameStore((state) => state.setScreen);
@@ -17,6 +17,7 @@ export const LandingScreen: React.FC = () => {
   const setServerStatus = useGameStore((state) => state.setServerStatus);
 
   const [nameError, setNameError] = useState<string | null>(null);
+  const [navStep, setNavStep] = useState<'main' | 'choose_mode' | 'multiplayer_options'>('main');
 
   useEffect(() => {
     // Initial health check to FastAPI backend
@@ -231,57 +232,174 @@ export const LandingScreen: React.FC = () => {
           )}
         </div>
 
-        {/* Action Buttons */}
-        <div className="mt-3 sm:mt-5 flex flex-col sm:flex-row gap-3 sm:gap-4 w-full max-w-md justify-center">
-          {/* Main Play Button */}
-          <button
-            onClick={handleStartGame}
-            className="group relative flex-1 flex items-center justify-center gap-2.5 sm:gap-3 px-6 py-3 sm:py-3.5 rounded-xl font-black text-base sm:text-lg uppercase tracking-wider text-neutral-950 bg-emerald-500 hover:bg-emerald-400 shadow-[0_4px_20px_rgba(16,185,129,0.35)] hover:shadow-[0_4px_30px_rgba(16,185,129,0.5)] active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
-          >
-            <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
-            <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current transition-transform group-hover:scale-110" />
-            <span>ENTER ARENA</span>
-          </button>
-        </div>
+        {/* Hierarchical Navigation Flow (Architecture Section 1) */}
+        {navStep === 'main' && (
+          <div className="mt-4 sm:mt-6 flex flex-col gap-3 w-full max-w-md animate-in fade-in duration-200">
+            {/* Primary PLAY Button */}
+            <button
+              onClick={() => {
+                soundManager.unlockAudio();
+                if (!ensureValidName()) return;
+                setNavStep('choose_mode');
+              }}
+              className="group relative w-full flex items-center justify-center gap-2.5 sm:gap-3 px-6 py-4 rounded-xl font-black text-lg sm:text-xl uppercase tracking-wider text-neutral-950 bg-emerald-500 hover:bg-emerald-400 shadow-[0_4px_25px_rgba(16,185,129,0.4)] hover:shadow-[0_4px_35px_rgba(16,185,129,0.6)] active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
+            >
+              <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
+              <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current transition-transform group-hover:scale-110" />
+              <span>PLAY</span>
+            </button>
 
-        {/* Secondary Lobby Buttons */}
-        <div className="mt-2.5 sm:mt-3.5 flex flex-wrap gap-2 sm:gap-3 w-full max-w-md justify-center">
-          <button
-            onClick={handleOpenCreateRoom}
-            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
-          >
-            <PlusCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
-            <span>Create Room</span>
-          </button>
+            {/* Secondary Controls: Settings & How to Play */}
+            <div className="flex gap-2.5 w-full">
+              <button
+                onClick={() => setActiveModal('settings')}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 text-xs sm:text-sm font-semibold text-neutral-200 transition-all cursor-pointer"
+              >
+                <SettingsIcon className="w-4 h-4 text-neutral-400" />
+                <span>Settings</span>
+              </button>
+              <button
+                onClick={() => setActiveModal('howToPlay')}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 text-xs sm:text-sm font-semibold text-neutral-200 transition-all cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4 text-amber-400" />
+                <span>How to Play</span>
+              </button>
+            </div>
+          </div>
+        )}
 
-          <button
-            onClick={() => {
-              soundManager.unlockAudio();
-              if (!ensureValidName()) return;
-              setActiveModal('browseRooms');
-            }}
-            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
-          >
-            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400" />
-            <span>Browse Rooms</span>
-          </button>
+        {navStep === 'choose_mode' && (
+          <div className="mt-4 sm:mt-6 flex flex-col gap-3 w-full max-w-md animate-in fade-in duration-200">
+            <div className="flex items-center justify-between px-1 mb-1">
+              <span className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold">
+                Choose Game Mode
+              </span>
+              <button
+                onClick={() => setNavStep('main')}
+                className="text-xs font-mono text-neutral-400 hover:text-white flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Back
+              </button>
+            </div>
 
-          <button
-            onClick={handleOpenJoinRoom}
-            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
-          >
-            <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-400" />
-            <span>Join with Code</span>
-          </button>
+            {/* Singleplayer Option */}
+            <button
+              onClick={handleStartGame}
+              className="flex items-center justify-between p-4 rounded-xl border border-neutral-700/80 bg-neutral-900/90 hover:border-emerald-500/80 hover:bg-emerald-950/20 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform">
+                  <Gamepad2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-white group-hover:text-emerald-300 transition-colors uppercase tracking-wide">
+                    Singleplayer
+                  </h3>
+                  <p className="text-xs text-neutral-400">Solo trial against surveillance doll • Instant launch</p>
+                </div>
+              </div>
+              <Play className="w-4 h-4 text-neutral-500 group-hover:text-emerald-400 group-hover:translate-x-1 transition-all" />
+            </button>
 
-          <button
-            onClick={() => setActiveModal('howToPlay')}
-            className="flex-1 min-w-[110px] sm:min-w-[120px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:py-2.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 hover:border-neutral-600 text-xs sm:text-sm font-semibold text-neutral-200 transition-all active:scale-95 cursor-pointer"
-          >
-            <HelpCircle className="w-4 h-4 text-amber-400" />
-            <span>How to Play</span>
-          </button>
-        </div>
+            {/* Multiplayer Option */}
+            <button
+              onClick={() => {
+                soundManager.unlockAudio();
+                if (!ensureValidName()) return;
+                setNavStep('multiplayer_options');
+              }}
+              className="flex items-center justify-between p-4 rounded-xl border border-neutral-700/80 bg-neutral-900/90 hover:border-rose-500/80 hover:bg-rose-950/20 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 group-hover:scale-105 transition-transform">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-white group-hover:text-rose-300 transition-colors uppercase tracking-wide">
+                    Multiplayer
+                  </h3>
+                  <p className="text-xs text-neutral-400">2-12 Contestants • Real-time synchronized lobby</p>
+                </div>
+              </div>
+              <Users className="w-4 h-4 text-neutral-500 group-hover:text-rose-400 group-hover:translate-x-1 transition-all" />
+            </button>
+          </div>
+        )}
+
+        {navStep === 'multiplayer_options' && (
+          <div className="mt-4 sm:mt-6 flex flex-col gap-3 w-full max-w-md animate-in fade-in duration-200">
+            <div className="flex items-center justify-between px-1 mb-1">
+              <span className="text-xs font-mono uppercase tracking-wider text-rose-400 font-bold">
+                Multiplayer Options
+              </span>
+              <button
+                onClick={() => setNavStep('choose_mode')}
+                className="text-xs font-mono text-neutral-400 hover:text-white flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Back
+              </button>
+            </div>
+
+            {/* Create Room Button */}
+            <button
+              onClick={handleOpenCreateRoom}
+              className="flex items-center justify-between p-3.5 rounded-xl border border-neutral-700/80 bg-neutral-900/90 hover:border-emerald-500 hover:bg-emerald-950/20 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <PlusCircle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-white group-hover:text-emerald-300 uppercase tracking-wide">
+                    Create Room
+                  </h3>
+                  <p className="text-[11px] text-neutral-400">Host a match • Private by default with Public option</p>
+                </div>
+              </div>
+            </button>
+
+            {/* Join by Code Button */}
+            <button
+              onClick={handleOpenJoinRoom}
+              className="flex items-center justify-between p-3.5 rounded-xl border border-neutral-700/80 bg-neutral-900/90 hover:border-blue-500 hover:bg-blue-950/20 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                  <LogIn className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-white group-hover:text-blue-300 uppercase tracking-wide">
+                    Join by Code
+                  </h3>
+                  <p className="text-[11px] text-neutral-400">Enter a 6-character room code to join instantly</p>
+                </div>
+              </div>
+            </button>
+
+            {/* Browse Public Rooms Button */}
+            <button
+              onClick={() => {
+                soundManager.unlockAudio();
+                if (!ensureValidName()) return;
+                setActiveModal('browseRooms');
+              }}
+              className="flex items-center justify-between p-3.5 rounded-xl border border-neutral-700/80 bg-neutral-900/90 hover:border-cyan-500 hover:bg-cyan-950/20 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                  <Globe className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-white group-hover:text-cyan-300 uppercase tracking-wide">
+                    Browse Public Rooms
+                  </h3>
+                  <p className="text-[11px] text-neutral-400">Discover and join active public survival lobbies</p>
+                </div>
+              </div>
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Clean Minimalist Footer */}

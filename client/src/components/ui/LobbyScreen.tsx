@@ -58,9 +58,12 @@ export const LobbyScreen: React.FC = () => {
 
   // Host never needs to mark themselves ready.
   // All non-host participants must be Ready. Minimum 2 total players required.
+  // All remaining participants must be back in the lobby before starting the next match.
   const nonHostPlayers = players.filter((p) => p.id !== multiplayerRoom.host_id);
   const notReadyNonHosts = nonHostPlayers.filter((p) => !p.is_ready);
-  const allReady = players.length >= 2 && notReadyNonHosts.length === 0;
+  const notInLobbyPlayers = players.filter((p) => p.status && p.status !== 'waiting');
+  const allBackInLobby = notInLobbyPlayers.length === 0;
+  const allReady = players.length >= 2 && notReadyNonHosts.length === 0 && allBackInLobby;
   const canStart = isHost && allReady;
 
   const handleCopyCode = () => {
@@ -404,9 +407,16 @@ export const LobbyScreen: React.FC = () => {
                         <CircleAlert className="w-4 h-4 shrink-0" />
                         {players.length < 2
                           ? `Need at least 2 contestants to start trial (${players.length}/2)`
+                          : notInLobbyPlayers.length > 0
+                          ? `Waiting for contestants to return to lobby`
                           : `Waiting for contestants to be Ready (${nonHostPlayers.length - notReadyNonHosts.length}/${nonHostPlayers.length} Ready)`}
                       </div>
-                      {players.length >= 2 && notReadyNonHosts.length > 0 && (
+                      {players.length >= 2 && notInLobbyPlayers.length > 0 && (
+                        <span className="text-[11px] text-amber-300/80">
+                          In results: {notInLobbyPlayers.map((p) => p.name).join(', ')}
+                        </span>
+                      )}
+                      {players.length >= 2 && notInLobbyPlayers.length === 0 && notReadyNonHosts.length > 0 && (
                         <span className="text-[11px] text-amber-300/80">
                           Waiting on: {notReadyNonHosts.map((p) => p.name).join(', ')}
                         </span>

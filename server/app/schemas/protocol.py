@@ -18,6 +18,7 @@ class WebSocketAction(str, Enum):
     SET_READY = "SET_READY"
     START_MATCH = "START_MATCH"
     UPDATE_NAME = "UPDATE_NAME"
+    RETURN_TO_LOBBY = "RETURN_TO_LOBBY"
 
     # Room Events (Server -> Client)
     ROOM_JOINED = "ROOM_JOINED"
@@ -90,6 +91,7 @@ class RoomStateUpdate(BaseModel):
     surveillance_end_time: Optional[float] = None
     detection_armed: bool = False
     scanning_active: bool = False
+    match_generation: int = 0
 
 
 class PlayerTransformPayload(BaseModel):
@@ -102,6 +104,7 @@ class PlayerTransformPayload(BaseModel):
     is_grounded: bool = True
     timestamp: float = 0.0
     sequence: int = 0
+    match_generation: Optional[int] = None
 
 
 class PlayerSnapshotItem(BaseModel):
@@ -118,6 +121,7 @@ class PlayerSnapshotItem(BaseModel):
     status: PlayerStatus
     is_frozen: bool = False
     finish_rank: Optional[int] = None
+    match_generation: int = 0
 
 
 class MatchPhaseChangePayload(BaseModel):
@@ -127,11 +131,12 @@ class MatchPhaseChangePayload(BaseModel):
     playback_rate: float = 1.0
     turn_duration: float = 0.30  # Fast 0.30s mechanical turn towards contestants
     watching_duration: float = 2.75  # Randomized watching surveillance window (2.5 - 3.0s)
-    grace_period: float = 0.15  # 150ms settling grace period starting when scanning begins
+    grace_period: float = 0.0  # Scanning audio & movement detection start simultaneously (no 0.15s delay)
     server_time: float
     scanning_start_time: Optional[float] = None
     detection_armed_time: Optional[float] = None
     surveillance_end_time: Optional[float] = None
+    match_generation: int = 0
 
 
 class PlayerEliminatedPayload(BaseModel):

@@ -27,7 +27,7 @@ export const RoomModals: React.FC = () => {
 
   // Create room state
   const [maxPlayers, setMaxPlayers] = useState(12);
-  const [isPublic, setIsPublic] = useState(true);
+  const [isPublic, setIsPublic] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
