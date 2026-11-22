@@ -10,15 +10,33 @@ import { Play, PlusCircle, LogIn, HelpCircle, Settings as SettingsIcon, Wifi, Wi
 
 export const LandingScreen: React.FC = () => {
   const setScreen = useGameStore((state) => state.setScreen);
+  const activeModal = useGameStore((state) => state.activeModal);
   const setActiveModal = useGameStore((state) => state.setActiveModal);
   const playerName = useGameStore((state) => state.playerName);
   const setPlayerName = useGameStore((state) => state.setPlayerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
   const serverStatus = useGameStore((state) => state.serverStatus);
   const setServerStatus = useGameStore((state) => state.setServerStatus);
+  const navStep = useGameStore((state) => state.landingNavStep);
+  const setNavStep = useGameStore((state) => state.setLandingNavStep);
 
   const [nameError, setNameError] = useState<string | null>(null);
-  const [navStep, setNavStep] = useState<'main' | 'choose_mode' | 'multiplayer_options'>('main');
+
+  // Global keyboard escape navigation for menu hierarchy
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (activeModal !== 'none') return;
+        if (navStep === 'multiplayer_options') {
+          setNavStep('choose_mode');
+        } else if (navStep === 'choose_mode') {
+          setNavStep('main');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeModal, navStep, setNavStep]);
 
   useEffect(() => {
     // Initial health check to FastAPI backend
@@ -272,16 +290,19 @@ export const LandingScreen: React.FC = () => {
 
         {navStep === 'choose_mode' && (
           <div className="mt-4 sm:mt-6 flex flex-col gap-3 w-full max-w-md animate-in fade-in duration-200">
-            <div className="flex items-center justify-between px-1 mb-1">
-              <span className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold">
-                Choose Game Mode
-              </span>
+            {/* Top-left back navigation header */}
+            <div className="flex items-center justify-between w-full pb-1 mb-0.5">
               <button
                 onClick={() => setNavStep('main')}
-                className="text-xs font-mono text-neutral-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 text-xs font-mono font-semibold text-neutral-300 hover:text-white transition-all active:scale-95 cursor-pointer group shadow-sm"
+                title="Back to Main Menu (Esc)"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back
+                <ArrowLeft className="w-3.5 h-3.5 text-neutral-400 group-hover:text-emerald-400 group-hover:-translate-x-0.5 transition-all" />
+                <span>Back</span>
               </button>
+              <span className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold">
+                Choose Mode
+              </span>
             </div>
 
             {/* Singleplayer Option */}
@@ -330,16 +351,19 @@ export const LandingScreen: React.FC = () => {
 
         {navStep === 'multiplayer_options' && (
           <div className="mt-4 sm:mt-6 flex flex-col gap-3 w-full max-w-md animate-in fade-in duration-200">
-            <div className="flex items-center justify-between px-1 mb-1">
+            {/* Top-left back navigation header */}
+            <div className="flex items-center justify-between w-full pb-1 mb-0.5">
+              <button
+                onClick={() => setNavStep('choose_mode')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-700/80 bg-neutral-900/90 hover:bg-neutral-800 text-xs font-mono font-semibold text-neutral-300 hover:text-white transition-all active:scale-95 cursor-pointer group shadow-sm"
+                title="Back to Game Modes (Esc)"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-neutral-400 group-hover:text-rose-400 group-hover:-translate-x-0.5 transition-all" />
+                <span>Back</span>
+              </button>
               <span className="text-xs font-mono uppercase tracking-wider text-rose-400 font-bold">
                 Multiplayer Options
               </span>
-              <button
-                onClick={() => setNavStep('choose_mode')}
-                className="text-xs font-mono text-neutral-400 hover:text-white flex items-center gap-1 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back
-              </button>
             </div>
 
             {/* Create Room Button */}

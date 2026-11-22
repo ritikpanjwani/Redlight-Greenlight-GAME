@@ -44,6 +44,10 @@ interface GameState {
   setScreen: (screen: GameScreen) => void;
   activeModal: ActiveModal;
   setActiveModal: (modal: ActiveModal) => void;
+  landingNavStep: 'main' | 'choose_mode' | 'multiplayer_options';
+  setLandingNavStep: (step: 'main' | 'choose_mode' | 'multiplayer_options') => void;
+  showLeaveConfirm: boolean;
+  setShowLeaveConfirm: (show: boolean) => void;
 
   // Phase & Match Loop (Phase 2)
   gamePhase: GamePhase;
@@ -107,6 +111,7 @@ interface GameState {
   settings: GameSettings;
   updateSettings: (newSettings: Partial<GameSettings>) => void;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
+  resetSettingsToDefault: () => void;
 
   // Server & Network
   serverStatus: ServerStatus;
@@ -187,6 +192,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   setScreen: (screen) => set({ screen }),
   activeModal: 'none',
   setActiveModal: (activeModal) => set({ activeModal }),
+  landingNavStep: 'main',
+  setLandingNavStep: (landingNavStep) => set({ landingNavStep }),
+  showLeaveConfirm: false,
+  setShowLeaveConfirm: (showLeaveConfirm) => set({ showLeaveConfirm }),
 
   // Phase 2 Game Loop State
   gamePhase: 'WAITING',
@@ -343,6 +352,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         },
       };
     }),
+  resetSettingsToDefault: () => set({ settings: { ...defaultSettings } }),
 
   serverStatus: {
     connected: false,
@@ -382,6 +392,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       canFreezeTarget: null,
       freezeCooldownUntil: 0,
       playerVisibility: 'DIRECTLY_VISIBLE',
+      showLeaveConfirm: false,
     }),
   myPlayerId: null,
   setMyPlayerId: (myPlayerId) => set({ myPlayerId }),

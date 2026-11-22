@@ -31,6 +31,9 @@ export interface GameSettings {
   musicVolume: number;
   showFps: boolean;
   touchControls: boolean;
+  highContrast?: boolean;
+  reducedMotion?: boolean;
+  visualAudioCues?: boolean;
 }
 
 export interface PlayerState {

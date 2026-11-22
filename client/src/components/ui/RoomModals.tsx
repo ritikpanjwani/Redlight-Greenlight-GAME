@@ -9,6 +9,7 @@ import {
   Users,
   Shield,
   ArrowRight,
+  ArrowLeft,
   RefreshCw,
   KeyRound,
   User,
@@ -21,6 +22,7 @@ export const RoomModals: React.FC = () => {
   const setActiveModal = useGameStore((state) => state.setActiveModal);
   const playerName = useGameStore((state) => state.playerName);
   const setPlayerName = useGameStore((state) => state.setPlayerName);
+  const setLandingNavStep = useGameStore((state) => state.setLandingNavStep);
 
   // Common user name state
   const [nameInput, setNameInput] = useState(playerName || 'Contestant 456');
@@ -40,6 +42,34 @@ export const RoomModals: React.FC = () => {
   const [availableRooms, setAvailableRooms] = useState<RoomPreview[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [roomsError, setRoomsError] = useState<string | null>(null);
+
+  const handleBack = () => {
+    setActiveModal('none');
+    setLandingNavStep('multiplayer_options');
+    setCreateError(null);
+    setJoinError(null);
+    setRoomsError(null);
+  };
+
+  const handleClose = () => {
+    setActiveModal('none');
+    setLandingNavStep('multiplayer_options');
+    setCreateError(null);
+    setJoinError(null);
+    setRoomsError(null);
+  };
+
+  // Keyboard Escape navigation
+  useEffect(() => {
+    if (activeModal !== 'createRoom' && activeModal !== 'joinRoom' && activeModal !== 'browseRooms') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleBack();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeModal]);
 
   useEffect(() => {
     if (activeModal === 'joinRoom' || activeModal === 'browseRooms') {
@@ -128,28 +158,36 @@ export const RoomModals: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-lg bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl p-5 sm:p-6 text-neutral-100 max-h-[90dvh] overflow-y-auto">
-        {/* Close Button */}
-        <button
-          onClick={() => {
-            setActiveModal('none');
-            setCreateError(null);
-            setJoinError(null);
-          }}
-          className="absolute top-5 right-5 p-1.5 rounded-lg border border-neutral-800 bg-neutral-800/60 hover:bg-neutral-700 text-neutral-400 hover:text-white transition-all"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
         {activeModal === 'createRoom' ? (
           <div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-500">
-                <Shield className="w-5 h-5" />
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-neutral-800">
+              <div className="flex items-center gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-neutral-700/80 bg-neutral-800/80 hover:bg-neutral-700 text-xs font-mono font-semibold text-neutral-300 hover:text-white transition-all active:scale-95 cursor-pointer shadow-sm group"
+                  title="Back to Multiplayer Options (Esc)"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-neutral-400 group-hover:text-red-400 group-hover:-translate-x-0.5 transition-all" />
+                  <span className="hidden sm:inline">Back</span>
+                </button>
+                <div className="w-9 h-9 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-500 shrink-0">
+                  <Shield className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white">Create Survival Room</h3>
+                  <p className="text-[11px] text-neutral-400">Host an authoritative multiplayer match</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-xl font-black uppercase tracking-wide text-white">Create Survival Room</h3>
-                <p className="text-xs text-neutral-400">Host an authoritative multiplayer match</p>
-              </div>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="p-2 rounded-lg border border-neutral-800 bg-neutral-800/60 hover:bg-neutral-700 text-neutral-400 hover:text-white transition-all active:scale-95 cursor-pointer"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
             <div className="space-y-4">
@@ -241,14 +279,34 @@ export const RoomModals: React.FC = () => {
           </div>
         ) : activeModal === 'joinRoom' ? (
           <div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
-                <KeyRound className="w-5 h-5" />
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-neutral-800">
+              <div className="flex items-center gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-neutral-700/80 bg-neutral-800/80 hover:bg-neutral-700 text-xs font-mono font-semibold text-neutral-300 hover:text-white transition-all active:scale-95 cursor-pointer shadow-sm group"
+                  title="Back to Multiplayer Options (Esc)"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-neutral-400 group-hover:text-blue-400 group-hover:-translate-x-0.5 transition-all" />
+                  <span className="hidden sm:inline">Back</span>
+                </button>
+                <div className="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-400 shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white">Join Private Room</h3>
+                  <p className="text-[11px] text-neutral-400">Enter a 6-character room code to connect</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-xl font-black uppercase tracking-wide text-white">Join Private Room</h3>
-                <p className="text-xs text-neutral-400">Enter a 6-digit room code to connect</p>
-              </div>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="p-2 rounded-lg border border-neutral-800 bg-neutral-800/60 hover:bg-neutral-700 text-neutral-400 hover:text-white transition-all active:scale-95 cursor-pointer"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
             <div className="space-y-4">
@@ -270,7 +328,7 @@ export const RoomModals: React.FC = () => {
               {/* Room Code */}
               <div>
                 <label className="block text-xs font-mono text-neutral-400 uppercase mb-1.5 flex items-center gap-1.5">
-                  <Hash className="w-3.5 h-3.5 text-neutral-400" /> Enter 6-Digit Room Code
+                  <Hash className="w-3.5 h-3.5 text-neutral-400" /> Enter 6-Character Room Code
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -316,24 +374,46 @@ export const RoomModals: React.FC = () => {
         ) : (
           /* BROWSE PUBLIC ROOMS MODAL */
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-                  <Users className="w-5 h-5" />
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-neutral-800">
+              <div className="flex items-center gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-neutral-700/80 bg-neutral-800/80 hover:bg-neutral-700 text-xs font-mono font-semibold text-neutral-300 hover:text-white transition-all active:scale-95 cursor-pointer shadow-sm group"
+                  title="Back to Multiplayer Options (Esc)"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-neutral-400 group-hover:text-emerald-400 group-hover:-translate-x-0.5 transition-all" />
+                  <span className="hidden sm:inline">Back</span>
+                </button>
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                  <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xl font-black uppercase tracking-wide text-white">Public Rooms</h3>
-                  <p className="text-xs text-neutral-400">Discover and join open matches with 1 click</p>
+                  <h3 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white">Public Rooms</h3>
+                  <p className="text-[11px] text-neutral-400">Discover and join open matches with 1 click</p>
                 </div>
               </div>
-              <button
-                onClick={loadRooms}
-                disabled={loadingRooms}
-                className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-mono text-emerald-400 flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingRooms ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadRooms}
+                  disabled={loadingRooms}
+                  className="px-3 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-700 text-xs font-mono text-emerald-400 flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95"
+                  title="Refresh Public Rooms List"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingRooms ? 'animate-spin' : ''}`} />
+                  <span className="hidden sm:inline">Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="p-2 rounded-lg border border-neutral-800 bg-neutral-800/60 hover:bg-neutral-700 text-neutral-400 hover:text-white transition-all active:scale-95 cursor-pointer"
+                  title="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="space-y-4">

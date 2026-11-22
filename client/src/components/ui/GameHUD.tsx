@@ -68,6 +68,22 @@ export const GameHUD: React.FC = () => {
   const [isMobileView, setIsMobileView] = useState(false);
   const [showEliminationModal, setShowEliminationModal] = useState(false);
   const [phaseBanner, setPhaseBanner] = useState<'RED' | 'GREEN' | null>(null);
+  const [showLeaveConfirmModal, setShowLeaveConfirmModal] = useState(false);
+
+  // Keyboard Escape navigation during active match
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showLeaveConfirmModal) {
+          setShowLeaveConfirmModal(false);
+        } else if (screen === 'paused') {
+          setScreen('playing');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showLeaveConfirmModal, screen, setScreen]);
 
   // Elimination modal delay for singleplayer so player witnesses sniper shot, sparks, and collapse
   useEffect(() => {
@@ -208,14 +224,32 @@ export const GameHUD: React.FC = () => {
     }
   };
 
-  const handleExitToMenu = () => {
+  const handleExitToMenu = (skipConfirm: boolean | React.MouseEvent = false) => {
+    // If mid-match and not yet finished or time up, request confirmation to prevent accidental forfeits
+    const isMidMatch =
+      gamePhase !== 'MATCH_OVER' &&
+      gamePhase !== 'TIME_UP' &&
+      gamePhase !== 'PLAYER_WON';
+
+    if (isMidMatch && skipConfirm !== true) {
+      setShowLeaveConfirmModal(true);
+      return;
+    }
+
+    performExitToMenu();
+  };
+
+  const performExitToMenu = () => {
+    setShowLeaveConfirmModal(false);
     const store = useGameStore.getState();
     store.setIsGhost(false);
     store.setIsSpectating(false);
     store.setGhostNotification(null);
     if (gameMode === 'multiplayer') {
+      store.setLandingNavStep('multiplayer_options');
       multiplayerService.leaveRoom();
     } else {
+      store.setLandingNavStep('choose_mode');
       gameEngine.cleanup();
     }
     store.resetMultiplayerState();
@@ -816,10 +850,10 @@ export const GameHUD: React.FC = () => {
               </button>
 
               <button
-                onClick={handleExitToMenu}
-                className="w-full py-2 sm:py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer"
+                onClick={() => handleExitToMenu(true)}
+                className="w-full py-2 sm:py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 hover:text-white bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer font-mono"
               >
-                Return to Lobby
+                Main Menu
               </button>
             </div>
           </div>
@@ -852,10 +886,10 @@ export const GameHUD: React.FC = () => {
               </button>
 
               <button
-                onClick={handleExitToMenu}
-                className="w-full py-2 sm:py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer"
+                onClick={() => handleExitToMenu(true)}
+                className="w-full py-2 sm:py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-neutral-400 hover:text-white bg-neutral-800 hover:bg-neutral-700 active:scale-98 transition-all cursor-pointer font-mono"
               >
-                Return to Lobby
+                Main Menu
               </button>
             </div>
           </div>
@@ -992,6 +1026,44 @@ export const GameHUD: React.FC = () => {
             </div>
           )}
         </>
+      )}
+
+      {/* 7. ACTIVE GAMEPLAY LEAVE CONFIRMATION MODAL */}
+      {showLeaveConfirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-sm bg-neutral-900 border-2 border-red-600/70 rounded-3xl p-5 sm:p-6 text-center shadow-[0_0_50px_rgba(239,68,68,0.4)]">
+            <div className="w-12 h-12 rounded-2xl bg-red-600/20 border border-red-500/50 text-red-500 flex items-center justify-center mx-auto mb-3">
+              <LogOut className="w-6 h-6" />
+            </div>
+
+            <span className="text-[10px] font-mono uppercase tracking-widest text-red-500 font-bold block mb-1">
+              FORFEIT WARNING
+            </span>
+            <h3 className="text-xl font-black uppercase text-white tracking-tight mb-2">
+              Leave Active Match?
+            </h3>
+            <p className="text-xs text-neutral-300 mb-5 font-mono leading-relaxed">
+              Exiting now will forfeit your survival progress and instantly eliminate your contestant from this round.
+            </p>
+
+            <div className="flex gap-2.5 font-mono text-xs">
+              <button
+                type="button"
+                onClick={() => setShowLeaveConfirmModal(false)}
+                className="flex-1 py-3 rounded-xl font-bold uppercase tracking-wider text-neutral-200 bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition-all cursor-pointer border border-neutral-700"
+              >
+                Stay in Match
+              </button>
+              <button
+                type="button"
+                onClick={performExitToMenu}
+                className="flex-1 py-3 rounded-xl font-bold uppercase tracking-wider text-white bg-red-600 hover:bg-red-500 active:scale-95 transition-all cursor-pointer shadow-lg shadow-red-950/50"
+              >
+                Confirm Leave
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
