@@ -4,6 +4,7 @@ import logging
 import math
 import random
 import time
+import uuid
 from typing import Dict, Optional, List, Tuple, Any, Callable
 from fastapi import WebSocket
 
@@ -86,6 +87,7 @@ class RoomPlayer:
         self.number = number
         self.websocket = websocket
         self.is_host = is_host
+        self.reconnect_token = uuid.uuid4().hex
         # Host is inherently ready; non-host players default to Not Ready (PHASE-2)
         self.is_ready = True if is_host else False
         self.is_connected = True
@@ -370,17 +372,40 @@ class GameRoom:
                     t.cancel()
             logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) disconnected (status={player.status.value})")
 
-    def reconnect_player(self, player_id: str, new_websocket: WebSocket) -> Optional[RoomPlayer]:
-        """Rebinds reconnected player's websocket while preserving their exact match status."""
+    def reconnect_player(self, player_id: str, new_websocket: WebSocket, reconnect_token: Optional[str] = None) -> Optional[RoomPlayer]:
+        """Rebinds reconnected player's websocket while preserving their exact match status and freeze duration."""
         player = self.players.get(player_id)
         if not player:
             return None
+        if reconnect_token and player.reconnect_token and player.reconnect_token != reconnect_token:
+            logger.warning(f"[Room {self.room_code}] Reconnect token mismatch for player {player_id}")
+            raise ValueError("Invalid reconnection token.")
+
         player.websocket = new_websocket
         player.is_connected = True
         player.disconnected_at = None
         player.last_update_server_time = time.time()
         player.last_transform_server_time = time.time()
         player.burst_credit = MAX_BURST_CREDIT
+
+        # Restore freeze state & reschedule unfreeze task if player reconnected while frozen
+        now = time.time()
+        if player.is_frozen:
+            if player.frozen_until > now:
+                rem_freeze = player.frozen_until - now
+                async def delayed_unfreeze():
+                    await asyncio.sleep(rem_freeze)
+                    if player.is_frozen and time.time() >= player.frozen_until - 0.05:
+                        await self._unfreeze_player(player)
+
+                t = self.schedule_task(delayed_unfreeze())
+                if t:
+                    self.freeze_tasks[player.id] = t
+            else:
+                player.is_frozen = False
+                player.frozen_until = 0.0
+                player.frozen_position = None
+
         logger.info(f"[Room {self.room_code}] Player {player.name} ({player.id}) reconnected (status={player.status.value})")
         return player
 
@@ -650,6 +675,46 @@ class GameRoom:
         clamped_z = max(ARENA_MIN_Z, min(ARENA_MAX_Z, new_z))
         clamped_y = max(0.0, min(3.0, new_y))
 
+        # Server-authoritative player-to-player collision and body-blocking (capsule radius = 0.4m, min separation = 0.8m)
+        PLAYER_RADIUS = 0.4
+        MIN_SEP = PLAYER_RADIUS * 2.0  # 0.8m
+        for other in self.players.values():
+            if other.id == player.id:
+                continue
+            # Non-colliding states: ghosts, finished safe-zone contestants, and eliminated corpses
+            if other.is_ghost or other.status in (PlayerStatus.GHOST, PlayerStatus.ELIMINATED, PlayerStatus.FINISHED):
+                continue
+            if player.status == PlayerStatus.FINISHED:
+                continue
+
+            cdx = clamped_x - other.position[0]
+            cdz = clamped_z - other.position[2]
+            dist_sq = cdx * cdx + cdz * cdz
+            if 0.0001 < dist_sq < (MIN_SEP * MIN_SEP):
+                dist = math.sqrt(dist_sq)
+                overlap = MIN_SEP - dist
+                nx = cdx / dist
+                nz = cdz / dist
+
+                # Body blocking and push resolution
+                if not other.is_moving and (payload.is_moving or payload.is_running or payload.speed > 0.2):
+                    # Moving player is body blocked (takes 60% separation force back)
+                    clamped_x += nx * (overlap * 0.6)
+                    clamped_z += nz * (overlap * 0.6)
+                    # Stationary other receives involuntary physical displacement (40%)
+                    other.position[0] -= nx * (overlap * 0.4)
+                    other.position[2] -= nz * (overlap * 0.4)
+                    other.last_involuntary_displacement_time = now
+                    other.pushed_by = player.id
+                    # Synchronize red-light baseline so involuntary push doesn't eliminate the stationary player
+                    other.red_armed_position[0] = other.position[0]
+                    other.red_armed_position[2] = other.position[2]
+                else:
+                    clamped_x += nx * (overlap * 0.5)
+                    clamped_z += nz * (overlap * 0.5)
+                    other.position[0] -= nx * (overlap * 0.5)
+                    other.position[2] -= nz * (overlap * 0.5)
+
         # While in RED LIGHT before surveillance arms (doll turn 0.30s + grace period 0.15s),
         # continuously update red_armed_position to player's final stopping position.
         # This prevents delayed braking packets from being falsely flagged as movement after arming.
@@ -681,6 +746,13 @@ class GameRoom:
             # Player is considered horizontally moving if they report moving/running intent OR speed > 0.35m/s
             has_move_intent = payload.is_moving or payload.is_running or h_speed > ELIMINATION_SPEED_THRESHOLD
 
+            # Involuntary displacement protection: A stationary player pushed by someone else during Red Light must not be eliminated
+            is_involuntarily_pushed = (
+                not has_move_intent
+                and getattr(player, "last_involuntary_displacement_time", 0.0) > 0.0
+                and (now - player.last_involuntary_displacement_time < 0.6)
+            )
+
             # Jump indicators distinguishing intentional jumping from physics settling:
             # - Client-reported jump flag: payload.is_jumping
             # - Upward takeoff / vertical rise from baseline exceeding settling threshold (> 0.15m)
@@ -695,10 +767,13 @@ class GameRoom:
 
             # Horizontal violation: requires noticeable displacement (> 0.15m) AND movement intent/speed,
             # OR severe displacement (> 0.35m) even without reporting speed (anti-cheat).
-            # Stationary players (< 0.15m, speed = 0) are strictly protected.
+            # Stationary players (< 0.15m, speed = 0) and pushed stationary players are strictly protected.
             is_horizontal_violation = (
-                (h_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD and has_move_intent)
-                or h_disp_from_arm > 0.35
+                not is_involuntarily_pushed
+                and (
+                    (h_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD and has_move_intent)
+                    or h_disp_from_arm > 0.35
+                )
             )
             is_vertical_violation = is_jumping_action and (
                 v_disp_from_arm > ELIMINATION_DISPLACEMENT_THRESHOLD
@@ -799,8 +874,8 @@ class GameRoom:
         if status_val not in ("in_progress", "countdown"):
             return
 
-        # 1. Proximity check (2.8m radius)
-        FREEZE_RADIUS = 2.8
+        # 1. Proximity check (strictly 2.2m radius)
+        FREEZE_RADIUS = 2.2
         dx = attacker.position[0] - target.position[0]
         dy = attacker.position[1] - target.position[1]
         dz = attacker.position[2] - target.position[2]

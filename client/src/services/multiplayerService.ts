@@ -12,6 +12,7 @@ export class MultiplayerService {
   private transformThrottleMs = 45; // ~22Hz client update rate
   private sequence = 0;
   private matchGeneration = 0;
+  private reconnectToken: string | null = null;
   private scanTimerId: number | null = null;
   private stopScanTimerId: number | null = null;
   private joinPromiseResolvers: {
@@ -34,14 +35,18 @@ export class MultiplayerService {
       store.setServerStatus({ connected: state === 'connected', pingMs: ping });
 
       if (state === 'connected') {
-        // Auto-reconnect if previously in room
+        // Auto-reconnect if previously in room with secure reconnect token
         const roomCode = store.multiplayerRoom?.room_code;
         const myPlayerId = store.myPlayerId;
         if (roomCode && myPlayerId) {
           console.log('[MultiplayerService] Attempting automatic reconnection to room', roomCode);
           socketClient.send({
             type: 'RECONNECT_ROOM',
-            payload: { room_code: roomCode, player_id: myPlayerId },
+            payload: {
+              room_code: roomCode,
+              player_id: myPlayerId,
+              reconnect_token: this.reconnectToken,
+            },
           });
         }
       }
@@ -157,26 +162,6 @@ export class MultiplayerService {
     }
   }
 
-  // Phase 3: Grab and Throw Actions
-  public sendGrabRequest(targetId: string): void {
-    if (!socketClient.isConnected) return;
-    socketClient.send({
-      type: 'GRAB_REQUEST',
-      payload: { target_id: targetId },
-    });
-  }
-
-  public sendThrowRequest(interactionId: string, throwDirection?: [number, number, number]): void {
-    if (!socketClient.isConnected) return;
-    socketClient.send({
-      type: 'THROW_REQUEST',
-      payload: {
-        interaction_id: interactionId,
-        throw_direction: throwDirection,
-      },
-    });
-  }
-
   public startMatch() {
     socketClient.send({
       type: 'START_MATCH',
@@ -185,6 +170,7 @@ export class MultiplayerService {
   }
 
   public leaveRoom() {
+    this.reconnectToken = null;
     const store = useGameStore.getState();
     // 1. Immediately switch UI to landing screen (instant responsiveness)
     store.setScreen('landing');
@@ -348,6 +334,9 @@ export class MultiplayerService {
           this.joinPromiseResolvers.resolve();
           this.joinPromiseResolvers = null;
         }
+        if (payload.reconnect_token) {
+          this.reconnectToken = payload.reconnect_token;
+        }
         if (payload.match_generation !== undefined) {
           this.matchGeneration = payload.match_generation;
         }
@@ -362,6 +351,9 @@ export class MultiplayerService {
       }
 
       case 'RECONNECTED': {
+        if (payload.reconnect_token) {
+          this.reconnectToken = payload.reconnect_token;
+        }
         if (payload.match_generation !== undefined) {
           this.matchGeneration = payload.match_generation;
         }
@@ -378,6 +370,14 @@ export class MultiplayerService {
         } else if (payload.status === 'finished') {
           store.setHasFinished(true);
         }
+
+        // Restore freeze status upon reconnection
+        if (payload.is_frozen && payload.frozen_until) {
+          store.setIsFrozen(true, payload.frozen_until);
+        } else {
+          store.setIsFrozen(false, 0);
+        }
+
         if (payload.room_state.status === 'in_progress') {
           store.setScreen('playing');
         } else {

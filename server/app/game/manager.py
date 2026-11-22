@@ -71,13 +71,13 @@ class RoomManager:
             if status_val != "lobby":
                 raise ValueError(f"Match is already in progress in room '{code}'")
 
-            # Clean up any stale or disconnected player with same websocket or matching name (PREVENT DUPLICATE AVATARS)
+            # Clean up stale disconnected session if player is reconnecting on same dead socket
             stale_pids = [
                 pid for pid, p in list(room.players.items())
-                if (not p.is_connected) or (p.name.lower() == valid_name.lower() and not p.is_connected)
+                if not p.is_connected and p.websocket == websocket
             ]
             for stale_id in stale_pids:
-                logger.info(f"Removing stale disconnected player {stale_id} before new player rejoining")
+                logger.info(f"Removing stale disconnected player {stale_id} with same socket before new player rejoining")
                 room.remove_player(stale_id)
                 self.player_to_room.pop(stale_id, None)
 
@@ -176,20 +176,20 @@ class RoomManager:
                 return
 
             status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
-            from server.app.schemas.protocol import PlayerStatus
-            if status_val == "in_progress" and player and player.status == PlayerStatus.ALIVE:
-                # Match in progress: allow 20-second grace period for ALIVE player reconnection
+            if status_val == "in_progress" and player:
+                # Match in progress: allow 20-second grace period for ALL player states
+                # (Alive, Frozen, Eliminated, Ghost, Finished)
                 room.mark_player_disconnected(player_id)
                 await room.broadcast({
                     "type": WebSocketAction.ROOM_STATE_UPDATE,
                     "payload": room.get_room_state_update().model_dump(),
                 })
             else:
-                # Eliminated, ghost, finished, or lobby/countdown: clean up player immediately
+                # Lobby, finished room, or explicitly left: clean up player immediately
                 await self._leave_player_unlocked(player_id)
 
     async def reconnect_player(
-        self, room_code: str, player_id: str, websocket: WebSocket
+        self, room_code: str, player_id: str, websocket: WebSocket, reconnect_token: Optional[str] = None
     ) -> Tuple[GameRoom, RoomPlayer]:
         async with self._lock:
             code = room_code.strip().upper()
@@ -197,7 +197,7 @@ class RoomManager:
             if not room:
                 raise ValueError(f"Room '{code}' does not exist or has expired")
 
-            player = room.reconnect_player(player_id, websocket)
+            player = room.reconnect_player(player_id, websocket, reconnect_token=reconnect_token)
             if not player:
                 raise ValueError(f"Contestant ID '{player_id}' is not in room '{code}'")
 
@@ -208,7 +208,7 @@ class RoomManager:
             await room.broadcast({
                 "type": WebSocketAction.ROOM_STATE_UPDATE,
                 "payload": room.get_room_state_update().model_dump(),
-            })
+            }, exclude_id=player.id)
 
             return room, player
 

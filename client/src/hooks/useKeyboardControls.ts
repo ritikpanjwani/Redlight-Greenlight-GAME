@@ -60,7 +60,7 @@ export function useKeyboardControls() {
           break;
         case 'KeyE':
         case 'KeyF': {
-          setInput({ freeze: true, grab: true });
+          setInput({ freeze: true });
           const store = useGameStore.getState();
           if (store.canFreezeTarget && performance.now() >= store.freezeCooldownUntil && !store.isFrozen) {
             multiplayerService.sendFreezeRequest(store.canFreezeTarget.targetId);
@@ -111,7 +111,7 @@ export function useKeyboardControls() {
           break;
         case 'KeyE':
         case 'KeyF':
-          setInput({ freeze: false, grab: false, throw: false });
+          setInput({ freeze: false });
           break;
         default:
           break;
@@ -130,8 +130,6 @@ export function useKeyboardControls() {
         flyUp: false,
         flyDown: false,
         freeze: false,
-        grab: false,
-        throw: false,
       });
     };
 

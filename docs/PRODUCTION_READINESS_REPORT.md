@@ -15,15 +15,18 @@ All core gameplay systems, state lifecycles, authoritative surveillance loops, m
 ### Key Verification Metrics
 | Verification Vector | Target | Actual Result | Status |
 |---|---|---|---|
-| **Backend Test Suite (pytest)** | 100% Pass | **105 / 105 Passed** (19.08s) | **PASS** |
-| **Frontend Test Suite (node --test)** | 100% Pass | **104 / 104 Passed** (426ms) | **PASS** |
-| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.10s) | **PASS** |
+| **Backend Test Suite (pytest)** | 100% Pass | **109 / 109 Passed** (20.27s) | **PASS** |
+| **Frontend Test Suite (node --test)** | 100% Pass | **104 / 104 Passed** (392ms) | **PASS** |
+| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.02s) | **PASS** |
 | **Dependency Security (npm audit)** | 0 Vulnerabilities | **0 Vulnerabilities Found** | **PASS** |
 | **Secret Scanning (git grep)** | 0 Secrets | **0 Hardcoded Credentials** | **PASS** |
-| **Multiplayer Rematch Lifecycle** | 5 Consecutive Matches | **5 Consecutive Matches Passed** | **PASS** |
+| **Multiplayer Rematch Lifecycle** | Consecutive Matches | **Multi-match rematches verified** | **PASS** |
+| **Reconnection Token Authentication** | Secure UUIDv4 token | **20s window across all player states** | **PASS** |
+| **Involuntary Collision Protection** | Spared stationary players | **Server-authoritative 0.8m body blocking** | **PASS** |
+| **Duplicate Display Names** | Distinct player_id | **Fully supported without collision** | **PASS** |
 | **Authoritative Speed Clamping** | 7.2 m/s sprint / 4.4 m/s walk | **Enforced & Clamped** | **PASS** |
-| **Elimination UX Messaging** | Clean In-Game Copy | **Overhauled (No debug strings)** | **PASS** |
-| **Automaton CCTV PiP Monitor** | Head Rotation & Active Sweep | **Synchronized & Verified** | **PASS** |
+| **Tactical Freeze Tuning** | <= 2.2m radius, 15s cooldown | **Authoritative validation & restore** | **PASS** |
+| **Hitch-Free Three.js Shaders** | Pre-mounted visual shells | **Visible toggles for ghost/frost** | **PASS** |
 
 ---
 
@@ -92,9 +95,9 @@ When traffic exceeds 500 concurrent rooms:
 
 ## 5. Deployment Verification Checklist
 
-- [x] All 95 backend tests passing (`pytest server/tests/`)
-- [x] All 93 client tests passing (`node --test client/src/tests/*.test.mjs`)
-- [x] Client production build passing with 0 TypeScript/Vite errors (1.05s)
+- [x] All 109 backend tests passing (`pytest server/tests/`)
+- [x] All 104 client tests passing (`node --test client/src/tests/*.test.mjs`)
+- [x] Client production build passing with 0 TypeScript/Vite errors (1.02s)
 - [x] Dependency vulnerability audit clean (0 vulnerabilities via `npm audit`)
 - [x] Zero hardcoded secrets, API keys, or private tokens in tracked files
 - [x] Dockerfile and docker-compose configurations operational

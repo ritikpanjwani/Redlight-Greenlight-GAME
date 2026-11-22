@@ -205,6 +205,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             "payload": {
                                 "room_code": room.room_code,
                                 "player_id": player.id,
+                                "reconnect_token": player.reconnect_token,
                                 "is_host": True,
                                 "player_name": player.name,
                                 "player_number": player.number,
@@ -247,6 +248,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             "payload": {
                                 "room_code": room.room_code,
                                 "player_id": player.id,
+                                "reconnect_token": player.reconnect_token,
                                 "is_host": player.is_host,
                                 "player_name": player.name,
                                 "player_number": player.number,
@@ -311,10 +313,14 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg_type == "RECONNECT_ROOM" or msg_type == WebSocketAction.RECONNECT_ROOM:
                 room_code = str(payload.get("room_code") or "").strip().upper()
                 player_id = str(payload.get("player_id") or "").strip()
+                reconnect_token = str(payload.get("reconnect_token") or "").strip() or None
 
                 try:
-                    room, player = await room_manager.reconnect_player(room_code, player_id, websocket)
+                    room, player = await room_manager.reconnect_player(
+                        room_code, player_id, websocket, reconnect_token=reconnect_token
+                    )
                     room_state_update = room.get_room_state_update()
+                    now = time.time()
                     await manager.send_personal_message(
                         {
                             "type": WebSocketAction.RECONNECTED,
@@ -322,11 +328,15 @@ async def websocket_endpoint(websocket: WebSocket):
                                 "player_id": player.id,
                                 "player_name": player.name,
                                 "player_number": player.number,
+                                "reconnect_token": player.reconnect_token,
                                 "is_host": player.is_host,
-                                "status": player.status.value,
+                                "status": (PlayerStatus.GHOST if player.is_ghost else player.status).value,
+                                "is_frozen": player.is_frozen,
+                                "frozen_until": round(player.frozen_until, 3) if player.is_frozen else 0.0,
+                                "frozen_remaining_seconds": max(0.0, round(player.frozen_until - now, 2)) if player.is_frozen else 0.0,
                                 "game_phase": room.game_phase,
                                 "match_time_remaining": round(room.match_time_remaining, 1),
-                                "server_time": time.time(),
+                                "server_time": now,
                                 "phase_elapsed_seconds": room_state_update.phase_elapsed_seconds,
                                 "room_state": room_state_update.model_dump(),
                             },

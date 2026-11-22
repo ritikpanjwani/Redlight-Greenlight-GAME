@@ -113,7 +113,6 @@ export interface RemotePlayerState {
   status: MultiplayerPlayerStatus;
   finish_rank?: number | null;
   is_frozen?: boolean;
-  interaction_role?: 'attacker' | 'target' | 'stumbling' | null;
 }
 
 export interface LeaderboardItem {

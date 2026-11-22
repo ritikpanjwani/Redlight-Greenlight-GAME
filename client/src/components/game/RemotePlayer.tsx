@@ -149,36 +149,6 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
       if (rightArmRef.current) rightArmRef.current.rotation.set(2.4, 0, 0);
       if (leftLegRef.current) leftLegRef.current.rotation.set(0, 0, 0);
       if (rightLegRef.current) rightLegRef.current.rotation.set(0, 0, 0);
-    } else if (currentPlayerData.interaction_role === 'attacker') {
-      // Attacker holding contestant forward posture
-      if (leftArmRef.current) leftArmRef.current.rotation.set(-1.4, 0.2, 0);
-      if (rightArmRef.current) rightArmRef.current.rotation.set(-1.4, -0.2, 0);
-      if (torsoRef.current) {
-        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.25, 12 * dt);
-        torsoRef.current.rotation.y = 0;
-        torsoRef.current.rotation.z = 0;
-      }
-    } else if (currentPlayerData.interaction_role === 'target') {
-      // Restrained target posture
-      const struggle = Math.sin(clock.getElapsedTime() * 16) * 0.05;
-      if (leftArmRef.current) leftArmRef.current.rotation.set(0.65, 0.25, -0.2);
-      if (rightArmRef.current) rightArmRef.current.rotation.set(0.65, -0.25, 0.2);
-      if (torsoRef.current) {
-        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, -0.15 + struggle, 12 * dt);
-      }
-      if (headRef.current) {
-        headRef.current.rotation.y = Math.sin(clock.getElapsedTime() * 12) * 0.2;
-      }
-    } else if (currentPlayerData.interaction_role === 'stumbling') {
-      // Stumbling off-balance posture
-      const t = clock.getElapsedTime();
-      if (leftArmRef.current) leftArmRef.current.rotation.set(-1.1 + Math.sin(t * 22) * 0.6, 0.4, 0.3);
-      if (rightArmRef.current) rightArmRef.current.rotation.set(0.5 + Math.cos(t * 22) * 0.6, -0.4, -0.3);
-      if (leftLegRef.current) leftLegRef.current.rotation.set(Math.sin(t * 25) * 0.7, 0, 0);
-      if (rightLegRef.current) rightLegRef.current.rotation.set(-Math.sin(t * 25) * 0.7, 0, 0);
-      if (torsoRef.current) {
-        torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0.45, 16 * dt);
-      }
     } else if (currentPlayerData.speed > 0.2) {
       // Continuous speed-normalized gait cycle matching local player
       const speedNorm = Math.min(1.0, currentPlayerData.speed / 7.2);
@@ -321,92 +291,90 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
         )}
       </group>
 
-      {/* Ghost Mode Altitude Indicator (Only when airborne in Ghost Mode) */}
-      {isGhost && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -player.position[1] + 0.02, 0]}>
-          <circleGeometry args={[Math.max(0.15, 0.55 - player.position[1] * 0.02), 20]} />
+      {/* Ghost Mode Altitude Indicator (Pre-mounted for 0ms hitch) */}
+      <mesh
+        visible={isGhost}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -player.position[1] + 0.02, 0]}
+      >
+        <circleGeometry args={[Math.max(0.15, 0.55 - player.position[1] * 0.02), 20]} />
+        <meshBasicMaterial
+          color="#0284c7"
+          opacity={Math.max(0, 0.22 - player.position[1] * 0.010)}
+          transparent
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Outer Translucent Spectral Aura Shell for Ghost (Pre-mounted for 0ms hitch) */}
+      <group position={[0, 1.0, 0]} visible={isGhost}>
+        <mesh>
+          <capsuleGeometry args={[0.42, 0.95, 14, 14]} />
           <meshBasicMaterial
-            color="#0284c7"
-            opacity={Math.max(0, 0.22 - player.position[1] * 0.010)}
+            color="#38bdf8"
             transparent
+            opacity={0.16}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+        {/* Orbiting spectral particles */}
+        {[0, 1, 2, 3, 4, 5].map((idx) => {
+          const angle = (idx / 6) * Math.PI * 2;
+          const r = 0.55 + (idx % 2) * 0.15;
+          const y = -0.3 + (idx * 0.18);
+          return (
+            <mesh
+              key={idx}
+              position={[
+                Math.cos(angle + animTime.current * 1.8) * r,
+                y + Math.sin(animTime.current * 2.2 + idx) * 0.08,
+                Math.sin(angle + animTime.current * 1.8) * r,
+              ]}
+            >
+              <sphereGeometry args={[0.03, 8, 8]} />
+              <meshBasicMaterial
+                color="#67e8f9"
+                transparent
+                opacity={0.75}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
+            </mesh>
+          );
+        })}
+      </group>
+
+      {/* Authoritative Icy Frost Shell when Frozen (Pre-mounted for 0ms hitch) */}
+      <group position={[0, 0.95, 0]} visible={Boolean(player.is_frozen)}>
+        <mesh>
+          <capsuleGeometry args={[0.44, 1.1, 14, 14]} />
+          <meshStandardMaterial
+            color="#67e8f9"
+            emissive="#0891b2"
+            emissiveIntensity={0.55}
+            roughness={0.1}
+            metalness={0.25}
+            transparent
+            opacity={0.65}
             depthWrite={false}
           />
         </mesh>
-      )}
-
-      {/* Outer Translucent Spectral Aura Shell for Ghost */}
-      {isGhost && (
-        <group position={[0, 1.0, 0]}>
-          <mesh>
-            <capsuleGeometry args={[0.42, 0.95, 14, 14]} />
-            <meshBasicMaterial
-              color="#38bdf8"
-              transparent
-              opacity={0.16}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
-          </mesh>
-          {/* Orbiting spectral particles */}
-          {[0, 1, 2, 3, 4, 5].map((idx) => {
-            const angle = (idx / 6) * Math.PI * 2;
-            const r = 0.55 + (idx % 2) * 0.15;
-            const y = -0.3 + (idx * 0.18);
-            return (
-              <mesh
-                key={idx}
-                position={[
-                  Math.cos(angle + animTime.current * 1.8) * r,
-                  y + Math.sin(animTime.current * 2.2 + idx) * 0.08,
-                  Math.sin(angle + animTime.current * 1.8) * r,
-                ]}
-              >
-                <sphereGeometry args={[0.03, 8, 8]} />
-                <meshBasicMaterial
-                  color="#67e8f9"
-                  transparent
-                  opacity={0.75}
-                  depthWrite={false}
-                  blending={THREE.AdditiveBlending}
-                />
-              </mesh>
-            );
-          })}
-        </group>
-      )}
-
-      {/* Authoritative Icy Frost Shell when Frozen */}
-      {player.is_frozen && (
-        <group position={[0, 0.95, 0]}>
-          <mesh>
-            <capsuleGeometry args={[0.44, 1.1, 14, 14]} />
-            <meshStandardMaterial
-              color="#67e8f9"
-              emissive="#0891b2"
-              emissiveIntensity={0.55}
-              roughness={0.1}
-              metalness={0.25}
-              transparent
-              opacity={0.65}
-              depthWrite={false}
-            />
-          </mesh>
-          {/* Ice crystal spikes */}
-          {[0, 1, 2, 3, 4, 5].map((i) => {
-            const ang = (i / 6) * Math.PI * 2;
-            return (
-              <mesh
-                key={i}
-                position={[Math.cos(ang) * 0.42, -0.2 + (i % 3) * 0.35, Math.sin(ang) * 0.42]}
-                rotation={[0.2, ang, 0.3]}
-              >
-                <coneGeometry args={[0.08, 0.45, 4]} />
-                <meshStandardMaterial color="#cffafe" roughness={0.1} transparent opacity={0.75} />
-              </mesh>
-            );
-          })}
-        </group>
-      )}
+        {/* Ice crystal spikes */}
+        {[0, 1, 2, 3, 4, 5].map((i) => {
+          const ang = (i / 6) * Math.PI * 2;
+          return (
+            <mesh
+              key={i}
+              position={[Math.cos(ang) * 0.42, -0.2 + (i % 3) * 0.35, Math.sin(ang) * 0.42]}
+              rotation={[0.2, ang, 0.3]}
+            >
+              <coneGeometry args={[0.08, 0.45, 4]} />
+              <meshStandardMaterial color="#cffafe" roughness={0.1} transparent opacity={0.75} />
+            </mesh>
+          );
+        })}
+      </group>
 
 
       {/* Rotating Body Hierarchy */}
@@ -698,7 +666,6 @@ export const RemotePlayer = React.memo<RemotePlayerProps>(RemotePlayerComponent,
     p1.is_moving === p2.is_moving &&
     p1.is_running === p2.is_running &&
     p1.is_jumping === p2.is_jumping &&
-    p1.interaction_role === p2.interaction_role &&
     p1.name === p2.name &&
     p1.number === p2.number &&
     p1.finish_rank === p2.finish_rank

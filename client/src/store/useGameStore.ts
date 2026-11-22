@@ -20,14 +20,6 @@ import type { VisibilityState } from '../game-logic/coverSystem.ts';
 import { GAME_CONFIG } from '../game-logic/gameConfig.ts';
 import { detectDeviceCapabilities } from '../utils/deviceDetection.ts';
 
-export interface ActiveInteractionState {
-  id: string;
-  role: 'attacker' | 'target';
-  otherPlayerId: string;
-  otherPlayerName?: string;
-  expiresAt: number;
-}
-
 interface MoveInput {
   forward: boolean;
   backward: boolean;
@@ -38,8 +30,6 @@ interface MoveInput {
   flyUp: boolean;
   flyDown: boolean;
   freeze: boolean;
-  grab: boolean;
-  throw: boolean;
   // Mobile virtual joystick vector (-1 to 1)
   joystickX: number;
   joystickY: number;
@@ -172,15 +162,6 @@ interface GameState {
   canFreezeTarget: { targetId: string; targetName: string } | null;
   setCanFreezeTarget: (target: { targetId: string; targetName: string } | null) => void;
 
-  // Legacy Grab & Throw System (preserved for backward compatibility)
-  activeInteraction: ActiveInteractionState | null;
-  setActiveInteraction: (interaction: ActiveInteractionState | null) => void;
-  canGrabTarget: { targetId: string; targetName: string } | null;
-  setCanGrabTarget: (target: { targetId: string; targetName: string } | null) => void;
-  grabCooldownUntil: number;
-  setGrabCooldownUntil: (time: number) => void;
-  stumbleUntil: number;
-  setStumbleUntil: (time: number) => void;
 }
 
 const initialProfile = detectDeviceCapabilities();
@@ -290,8 +271,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     flyUp: false,
     flyDown: false,
     freeze: false,
-    grab: false,
-    throw: false,
     joystickX: 0,
     joystickY: 0,
     cameraDeltaX: 0,
@@ -313,8 +292,6 @@ export const useGameStore = create<GameState>((set, get) => ({
         flyUp: false,
         flyDown: false,
         freeze: false,
-        grab: false,
-        throw: false,
         joystickX: 0,
         joystickY: 0,
         cameraDeltaX: 0,
@@ -485,14 +462,4 @@ export const useGameStore = create<GameState>((set, get) => ({
   setFreezeCooldownUntil: (freezeCooldownUntil) => set({ freezeCooldownUntil }),
   canFreezeTarget: null,
   setCanFreezeTarget: (canFreezeTarget) => set({ canFreezeTarget }),
-
-  // Multiplayer Grab & Throw
-  activeInteraction: null,
-  setActiveInteraction: (activeInteraction) => set({ activeInteraction }),
-  canGrabTarget: null,
-  setCanGrabTarget: (canGrabTarget) => set({ canGrabTarget }),
-  grabCooldownUntil: 0,
-  setGrabCooldownUntil: (grabCooldownUntil) => set({ grabCooldownUntil }),
-  stumbleUntil: 0,
-  setStumbleUntil: (stumbleUntil) => set({ stumbleUntil }),
 }));

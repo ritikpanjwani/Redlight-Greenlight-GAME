@@ -42,16 +42,16 @@ def create_mock_player(room: GameRoom, player_id: str, name: str, number: int, p
 
 
 def test_01_valid_rear_freeze_accepted():
-    """Valid rear freeze within 2.8m radius is accepted: 4s duration, 8s cooldown."""
+    """Valid rear freeze within 2.2m radius is accepted: 4s duration, 15s cooldown."""
     async def run():
         room = GameRoom("FRZ_01", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        # Attacker at (2.0, 0, 10.0), facing downfield towards -Z (rotation = math.pi)
+        # Attacker at (2.0, 0, 9.8), facing downfield towards -Z (rotation = math.pi)
         # Target at (2.0, 0, 8.0), facing downfield towards -Z (rotation = math.pi)
-        # Attacker is behind target, distance = 2.0m <= 2.8m
-        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.0, 0.0, 10.0), rot=math.pi)
+        # Attacker is behind target, distance = 1.8m <= 2.2m
+        p1 = create_mock_player(room, "p1", "Attacker", 1, (2.0, 0.0, 9.8), rot=math.pi)
         p2 = create_mock_player(room, "p2", "Target", 2, (2.0, 0.0, 8.0), rot=math.pi)
 
         now = time.time()
@@ -59,7 +59,7 @@ def test_01_valid_rear_freeze_accepted():
 
         assert p2.is_frozen is True
         assert p2.frozen_until >= now + 3.9
-        assert p1.freeze_cooldown_until >= now + 7.9
+        assert p1.freeze_cooldown_until >= now + 14.9
         assert any("PLAYER_FROZEN" in m for m in p1.websocket.sent_messages)
 
         room.cleanup()
@@ -91,15 +91,15 @@ def test_02_invalid_front_freeze_rejected():
 
 
 def test_03_out_of_range_freeze_rejected():
-    """Target further than 2.8m is rejected."""
+    """Target further than 2.2m is rejected."""
     async def run():
         room = GameRoom("FRZ_03", "p1")
         room.status = RoomStatus.IN_PROGRESS
         room.game_phase = "GREEN_LIGHT"
 
-        # Attacker at (2.0, 0, 10.0), target at (2.0, 0, 6.5) -> distance = 3.5m > 2.8m
+        # Attacker at (2.0, 0, 10.0), target at (2.0, 0, 7.5) -> distance = 2.5m > 2.2m
         p1 = create_mock_player(room, "p1", "Attacker", 1, (2.0, 0.0, 10.0), rot=math.pi)
-        p2 = create_mock_player(room, "p2", "Target", 2, (2.0, 0.0, 6.5), rot=math.pi)
+        p2 = create_mock_player(room, "p2", "Target", 2, (2.0, 0.0, 7.5), rot=math.pi)
 
         await room.handle_freeze_request("p1", "p2")
 
@@ -111,7 +111,7 @@ def test_03_out_of_range_freeze_rejected():
 
 
 def test_04_cooldown_enforcement():
-    """Attacker cannot freeze again during 8.0s cooldown."""
+    """Attacker cannot freeze again during 15.0s cooldown."""
     async def run():
         room = GameRoom("FRZ_04", "p1")
         room.status = RoomStatus.IN_PROGRESS
