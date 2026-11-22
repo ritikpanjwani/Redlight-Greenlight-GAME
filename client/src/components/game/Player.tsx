@@ -91,6 +91,7 @@ export const Player: React.FC = () => {
   const dustNextIdxRef = useRef(0);
   const eliminationPos = useRef<[number, number, number] | null>(null);
   const eliminationTimeRef = useRef<number | null>(null);
+  const bloodPoolGroupRef = useRef<THREE.Group>(null);
 
   // Sync internal ref when store player position resets (e.g. restart)
   useEffect(() => {
@@ -102,6 +103,9 @@ export const Player: React.FC = () => {
 
       eliminationPos.current = null;
       eliminationTimeRef.current = null;
+      if (bloodPoolGroupRef.current) {
+        bloodPoolGroupRef.current.visible = false;
+      }
       const initPos = useGameStore.getState().playerPosition;
       position.current.set(initPos[0], initPos[1], initPos[2]);
       velocityY.current = 0;
@@ -161,6 +165,10 @@ export const Player: React.FC = () => {
     if (isGhost) {
       if (!eliminationPos.current) {
         eliminationPos.current = [position.current.x, 0.025, position.current.z];
+        if (bloodPoolGroupRef.current) {
+          bloodPoolGroupRef.current.position.set(position.current.x, 0.025, position.current.z);
+          bloodPoolGroupRef.current.visible = true;
+        }
       }
 
       animTime.current += dt * 3.0;
@@ -550,6 +558,10 @@ export const Player: React.FC = () => {
         eliminationTimeRef.current = performance.now();
         if (!eliminationPos.current) {
           eliminationPos.current = [position.current.x, 0.025, position.current.z];
+          if (bloodPoolGroupRef.current) {
+            bloodPoolGroupRef.current.position.set(position.current.x, 0.025, position.current.z);
+            bloodPoolGroupRef.current.visible = true;
+          }
         }
       }
 
@@ -822,22 +834,24 @@ export const Player: React.FC = () => {
 
   return (
     <>
-      {/* Elimination Blood Pool on Sand pinned to ground at elimination coordinate */}
-      {(gamePhase === 'PLAYER_ELIMINATED' || isGhost) && eliminationPos.current && (
-        <group position={eliminationPos.current}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[2.5, 2.5]} />
-            <meshStandardMaterial
-              map={bloodSplatterTexture}
-              transparent
-              opacity={0.94}
-              roughness={0.12}
-              metalness={0.08}
-              depthWrite={false}
-            />
-          </mesh>
-        </group>
-      )}
+      {/* Elimination Blood Pool on Sand pinned to ground at elimination coordinate (Pre-mounted for 0ms hitch) */}
+      <group
+        ref={bloodPoolGroupRef}
+        position={eliminationPos.current || [0, -100, 0]}
+        visible={Boolean((gamePhase === 'PLAYER_ELIMINATED' || isGhost) && eliminationPos.current)}
+      >
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[2.5, 2.5]} />
+          <meshStandardMaterial
+            map={bloodSplatterTexture}
+            transparent
+            opacity={0.94}
+            roughness={0.12}
+            metalness={0.08}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
 
       <group ref={playerRootRef} position={[0, 0, GAME_CONFIG.START_Z]}>
         {/* Overhead Floating Nametag in Multiplayer */}

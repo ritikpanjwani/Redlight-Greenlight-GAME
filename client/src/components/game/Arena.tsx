@@ -51,9 +51,56 @@ const ArenaCountdownClock: React.FC<{ concreteTexture: THREE.CanvasTexture }> = 
   );
 });
 
-export const Arena: React.FC = () => {
-  const gamePhase = useGameStore((state) => state.gamePhase);
+const ArenaTrafficLightUnit: React.FC<{ position: [number, number, number] }> = React.memo(({ position }) => {
+  const isRed = useGameStore(
+    (state) =>
+      state.gamePhase === 'RED_LIGHT' ||
+      state.gamePhase === 'PLAYER_ELIMINATED' ||
+      state.gamePhase === 'TIME_UP'
+  );
+  const isGreen = useGameStore((state) => state.gamePhase === 'GREEN_LIGHT');
 
+  return (
+    <group position={position}>
+      <mesh position={[0, 4.5, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.18, 0.18, 9, 12]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, 7.5, 0]} castShadow>
+        <boxGeometry args={[1.0, 2.4, 0.6]} />
+        <meshStandardMaterial color="#18181b" roughness={0.4} metalness={0.6} />
+      </mesh>
+      <mesh position={[0, 8.15, 0.32]} rotation={[0.2, 0, 0]}>
+        <cylinderGeometry args={[0.42, 0.42, 0.35, 16, 1, true, -Math.PI / 2, Math.PI]} />
+        <meshStandardMaterial color="#18181b" roughness={0.5} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 6.95, 0.32]} rotation={[0.2, 0, 0]}>
+        <cylinderGeometry args={[0.42, 0.42, 0.35, 16, 1, true, -Math.PI / 2, Math.PI]} />
+        <meshStandardMaterial color="#18181b" roughness={0.5} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 8.1, 0.31]}>
+        <circleGeometry args={[0.34, 24]} />
+        <meshStandardMaterial
+          color={isRed ? '#ff2222' : '#450a0a'}
+          emissive={isRed ? '#ef4444' : '#000000'}
+          emissiveIntensity={isRed ? 4.0 : 0}
+          roughness={0.1}
+        />
+      </mesh>
+      <mesh position={[0, 6.9, 0.31]}>
+        <circleGeometry args={[0.34, 24]} />
+        <meshStandardMaterial
+          color={isGreen ? '#10b981' : '#064e3b'}
+          emissive={isGreen ? '#10b981' : '#000000'}
+          emissiveIntensity={isGreen ? 4.0 : 0}
+          roughness={0.1}
+        />
+      </mesh>
+    </group>
+  );
+});
+
+export const Arena: React.FC = () => {
   // Safe procedural texture lifecycle management with reference counting (GRAPH-002)
   const sandTexture = useMemo(() => createSandTexture(), []);
   const sandNormalMap = useMemo(() => createSandNormalMap(), []);
@@ -330,81 +377,8 @@ export const Arena: React.FC = () => {
       <ArenaCountdownClock concreteTexture={concreteTexture} />
 
       {/* 6. Authentic Signal Traffic Light Boxes on Steel Posts (Panel 6 Reference) */}
-      {/* West Boundary Traffic Light */}
-      <group position={[-31.0, 0, -135]}>
-        <mesh position={[0, 4.5, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.18, 0.18, 9, 12]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 7.5, 0]} castShadow>
-          <boxGeometry args={[1.0, 2.4, 0.6]} />
-          <meshStandardMaterial color="#18181b" roughness={0.4} metalness={0.6} />
-        </mesh>
-        <mesh position={[0, 8.15, 0.32]} rotation={[0.2, 0, 0]}>
-          <cylinderGeometry args={[0.42, 0.42, 0.35, 16, 1, true, -Math.PI / 2, Math.PI]} />
-          <meshStandardMaterial color="#18181b" roughness={0.5} side={THREE.DoubleSide} />
-        </mesh>
-        <mesh position={[0, 6.95, 0.32]} rotation={[0.2, 0, 0]}>
-          <cylinderGeometry args={[0.42, 0.42, 0.35, 16, 1, true, -Math.PI / 2, Math.PI]} />
-          <meshStandardMaterial color="#18181b" roughness={0.5} side={THREE.DoubleSide} />
-        </mesh>
-        <mesh position={[0, 8.1, 0.31]}>
-          <circleGeometry args={[0.34, 24]} />
-          <meshStandardMaterial
-            color={gamePhase === 'RED_LIGHT' || gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP' ? '#ff2222' : '#450a0a'}
-            emissive={gamePhase === 'RED_LIGHT' || gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP' ? '#ef4444' : '#000000'}
-            emissiveIntensity={gamePhase === 'RED_LIGHT' || gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP' ? 4.0 : 0}
-            roughness={0.1}
-          />
-        </mesh>
-        <mesh position={[0, 6.9, 0.31]}>
-          <circleGeometry args={[0.34, 24]} />
-          <meshStandardMaterial
-            color={gamePhase === 'GREEN_LIGHT' ? '#10b981' : '#064e3b'}
-            emissive={gamePhase === 'GREEN_LIGHT' ? '#10b981' : '#000000'}
-            emissiveIntensity={gamePhase === 'GREEN_LIGHT' ? 4.0 : 0}
-            roughness={0.1}
-          />
-        </mesh>
-      </group>
-
-      {/* East Boundary Traffic Light */}
-      <group position={[31.0, 0, -135]}>
-        <mesh position={[0, 4.5, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.18, 0.18, 9, 12]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 7.5, 0]} castShadow>
-          <boxGeometry args={[1.0, 2.4, 0.6]} />
-          <meshStandardMaterial color="#18181b" roughness={0.4} metalness={0.6} />
-        </mesh>
-        <mesh position={[0, 8.15, 0.32]} rotation={[0.2, 0, 0]}>
-          <cylinderGeometry args={[0.42, 0.42, 0.35, 16, 1, true, -Math.PI / 2, Math.PI]} />
-          <meshStandardMaterial color="#18181b" roughness={0.5} side={THREE.DoubleSide} />
-        </mesh>
-        <mesh position={[0, 6.95, 0.32]} rotation={[0.2, 0, 0]}>
-          <cylinderGeometry args={[0.42, 0.42, 0.35, 16, 1, true, -Math.PI / 2, Math.PI]} />
-          <meshStandardMaterial color="#18181b" roughness={0.5} side={THREE.DoubleSide} />
-        </mesh>
-        <mesh position={[0, 8.1, 0.31]}>
-          <circleGeometry args={[0.34, 24]} />
-          <meshStandardMaterial
-            color={gamePhase === 'RED_LIGHT' || gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP' ? '#ff2222' : '#450a0a'}
-            emissive={gamePhase === 'RED_LIGHT' || gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP' ? '#ef4444' : '#000000'}
-            emissiveIntensity={gamePhase === 'RED_LIGHT' || gamePhase === 'PLAYER_ELIMINATED' || gamePhase === 'TIME_UP' ? 4.0 : 0}
-            roughness={0.1}
-          />
-        </mesh>
-        <mesh position={[0, 6.9, 0.31]}>
-          <circleGeometry args={[0.34, 24]} />
-          <meshStandardMaterial
-            color={gamePhase === 'GREEN_LIGHT' ? '#10b981' : '#064e3b'}
-            emissive={gamePhase === 'GREEN_LIGHT' ? '#10b981' : '#000000'}
-            emissiveIntensity={gamePhase === 'GREEN_LIGHT' ? 4.0 : 0}
-            roughness={0.1}
-          />
-        </mesh>
-      </group>
+      <ArenaTrafficLightUnit position={[-31.0, 0, -135]} />
+      <ArenaTrafficLightUnit position={[31.0, 0, -135]} />
 
       {/* 7. Track Distance Lines & Markings (Every 25m along the 190m track) */}
       {distanceMarkers.map((m) => (

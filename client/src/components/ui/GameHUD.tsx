@@ -755,7 +755,7 @@ export const GameHUD: React.FC = () => {
 
       {/* 4. SINGLEPLAYER PLAYER ELIMINATED / TIME UP MODAL */}
       {gameMode === 'singleplayer' && showEliminationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90 animate-in fade-in zoom-in-95 duration-200">
           <div className="relative w-full max-w-sm sm:max-w-md bg-neutral-900 border-2 border-red-600 rounded-3xl p-4 sm:p-6 text-center shadow-[0_0_70px_rgba(239,68,68,0.5)] max-h-[88dvh] overflow-y-auto">
             <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-red-600/20 border border-red-500/50 text-red-500 flex items-center justify-center mx-auto mb-2 sm:mb-3 animate-pulse">
               <Skull className="w-7 h-7 sm:w-9 sm:h-9" />
@@ -812,7 +812,7 @@ export const GameHUD: React.FC = () => {
 
       {/* 5. SINGLEPLAYER PLAYER WON MODAL */}
       {gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90 animate-in fade-in zoom-in-95 duration-200">
           <div className="relative w-full max-w-sm sm:max-w-md bg-neutral-900 border-2 border-emerald-500 rounded-3xl p-4 sm:p-6 text-center shadow-[0_0_70px_rgba(16,185,129,0.5)] max-h-[88dvh] overflow-y-auto">
             <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-400 flex items-center justify-center mx-auto mb-2 sm:mb-3 animate-bounce">
               <CheckCircle2 className="w-7 h-7 sm:w-10 sm:h-10" />
@@ -850,8 +850,8 @@ export const GameHUD: React.FC = () => {
       {(gamePhase === 'MATCH_OVER' || activeModal === 'multiplayerResults') && (
         <>
           {/* Top Floating Cinematic Presentation Header */}
-          <div className="fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none select-none flex flex-col items-center animate-in fade-in slide-in-from-top-4 duration-500">
-            <div className="flex items-center gap-2 sm:gap-2.5 px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-2xl bg-neutral-950/85 border-2 border-amber-500/60 backdrop-blur-md shadow-[0_0_35px_rgba(245,158,11,0.35)] text-center">
+          <div className="fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none select-none flex flex-col items-center animate-in fade-in slide-in-from-top-4 duration-300">
+            <div className="flex items-center gap-2 sm:gap-2.5 px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-2xl bg-neutral-950/95 border-2 border-amber-500/60 shadow-[0_0_35px_rgba(245,158,11,0.35)] text-center">
               <span className="text-rose-500 font-bold text-xs sm:text-sm tracking-widest font-mono">○ △ □</span>
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
               <div className="flex flex-col items-center">
@@ -869,7 +869,7 @@ export const GameHUD: React.FC = () => {
           </div>
 
           {/* Bottom Floating Action Bar: Rematch / Return to Lobby & Leaderboard Toggle */}
-          <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-neutral-950/85 border border-neutral-700/80 backdrop-blur-md px-3.5 sm:px-5 py-2 sm:py-3 rounded-2xl shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-neutral-950/95 border border-neutral-700/80 px-3.5 sm:px-5 py-2 sm:py-3 rounded-2xl shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">
             {isHost && (
               <button
                 onClick={handleRestart}
@@ -906,7 +906,7 @@ export const GameHUD: React.FC = () => {
 
           {/* Optional Slide-Over Drawer for Full Roster */}
           {showFullLeaderboard && multiplayerResults?.leaderboard && (
-            <div className="fixed top-16 sm:top-20 right-2 sm:right-4 bottom-20 sm:bottom-24 w-72 sm:w-96 z-40 bg-neutral-950/90 border border-neutral-800 rounded-3xl p-3 sm:p-4 shadow-2xl backdrop-blur-lg flex flex-col animate-in slide-in-from-right-4 duration-300 text-neutral-100">
+            <div className="fixed top-16 sm:top-20 right-2 sm:right-4 bottom-20 sm:bottom-24 w-72 sm:w-96 z-40 bg-neutral-950/95 border border-neutral-800 rounded-3xl p-3 sm:p-4 shadow-2xl flex flex-col animate-in slide-in-from-right-4 duration-200 text-neutral-100">
               <div className="flex items-center justify-between pb-2 sm:pb-3 border-b border-neutral-800 mb-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                   <Trophy className="w-4 h-4" />

@@ -8,6 +8,9 @@ export interface PerformanceMetricsReport {
   avgFps: number;
   currentFrameTimeMs: number;
   maxFrameTimeMs: number;
+  p95FrameTimeMs: number;
+  p99FrameTimeMs: number;
+  worstFrameTimeMs: number;
   drawCalls: number;
   triangles: number;
   geometriesCount: number;
@@ -119,7 +122,7 @@ export const ScenePerformanceMonitor: React.FC = () => {
     if (dtMs > 0 && dtMs < 500) {
       const fps = 1000 / dtMs;
       frameTimesRef.current.push(dtMs);
-      if (frameTimesRef.current.length > 60) {
+      if (frameTimesRef.current.length > 300) {
         frameTimesRef.current.shift();
       }
 
@@ -188,8 +191,13 @@ export const ScenePerformanceMonitor: React.FC = () => {
 
     window.__LAST_STEP_PERF__.getReport = (): PerformanceMetricsReport => {
       const times = frameTimesRef.current;
-      const avgDt = times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : 16.6;
-      const currentDt = times.length > 0 ? times[times.length - 1] : 16.6;
+      const sortedTimes = [...times].sort((a, b) => a - b);
+      const count = sortedTimes.length;
+      const avgDt = count > 0 ? times.reduce((a, b) => a + b, 0) / count : 16.6;
+      const currentDt = count > 0 ? times[count - 1] : 16.6;
+      const p95 = count > 0 ? sortedTimes[Math.floor(count * 0.95)] : currentDt;
+      const p99 = count > 0 ? sortedTimes[Math.floor(count * 0.99)] : currentDt;
+      const worst = count > 0 ? sortedTimes[count - 1] : currentDt;
 
       const programs = (gl.info as any).programs;
       const progCount = Array.isArray(programs) ? programs.length : 0;
@@ -200,6 +208,9 @@ export const ScenePerformanceMonitor: React.FC = () => {
         avgFps: Math.round(1000 / avgDt),
         currentFrameTimeMs: Math.round(currentDt * 10) / 10,
         maxFrameTimeMs: maxFrameTimeRef.current,
+        p95FrameTimeMs: Math.round(p95 * 10) / 10,
+        p99FrameTimeMs: Math.round(p99 * 10) / 10,
+        worstFrameTimeMs: Math.round(worst * 10) / 10,
         drawCalls: gl.info.render.calls,
         triangles: gl.info.render.triangles,
         geometriesCount: gl.info.memory.geometries,

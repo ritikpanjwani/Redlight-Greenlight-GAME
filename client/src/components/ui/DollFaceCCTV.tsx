@@ -11,9 +11,6 @@ import { Eye, Minimize2, Video } from 'lucide-react';
  */
 const DollSurveillanceScene: React.FC = () => {
   const { camera } = useThree();
-  const gamePhase = useGameStore((state) => state.gamePhase);
-  const redLightTurnStartTime = useGameStore((state) => state.redLightTurnStartTime);
-  const redLightWatchingDuration = useGameStore((state) => state.redLightWatchingDuration);
 
   const dollRotatorRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
@@ -33,6 +30,11 @@ const DollSurveillanceScene: React.FC = () => {
   useFrame(({ clock }, delta) => {
     const elapsed = clock.getElapsedTime();
     const dt = Math.min(delta, 0.05);
+
+    const storeState = useGameStore.getState();
+    const gamePhase = storeState.gamePhase;
+    const redLightTurnStartTime = storeState.redLightTurnStartTime;
+    const redLightWatchingDuration = storeState.redLightWatchingDuration;
 
     const isRedPhase =
       gamePhase === 'RED_LIGHT' ||

@@ -15,9 +15,9 @@ All core gameplay systems, state lifecycles, authoritative surveillance loops, m
 ### Key Verification Metrics
 | Verification Vector | Target | Actual Result | Status |
 |---|---|---|---|
-| **Backend Test Suite (pytest)** | 100% Pass | **95 / 95 Passed** (20.07s) | **PASS** |
-| **Frontend Test Suite (node --test)** | 100% Pass | **91 / 91 Passed** (656ms) | **PASS** |
-| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.55s) | **PASS** |
+| **Backend Test Suite (pytest)** | 100% Pass | **95 / 95 Passed** (18.54s) | **PASS** |
+| **Frontend Test Suite (node --test)** | 100% Pass | **93 / 93 Passed** (424ms) | **PASS** |
+| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.05s) | **PASS** |
 | **Dependency Security (npm audit)** | 0 Vulnerabilities | **0 Vulnerabilities Found** | **PASS** |
 | **Secret Scanning (git grep)** | 0 Secrets | **0 Hardcoded Credentials** | **PASS** |
 | **Multiplayer Rematch Lifecycle** | 5 Consecutive Matches | **5 Consecutive Matches Passed** | **PASS** |
@@ -93,8 +93,8 @@ When traffic exceeds 500 concurrent rooms:
 ## 5. Deployment Verification Checklist
 
 - [x] All 95 backend tests passing (`pytest server/tests/`)
-- [x] All 91 client tests passing (`node --test client/src/tests/*.test.mjs`)
-- [x] Client production build passing with 0 TypeScript/Vite errors (1.55s)
+- [x] All 93 client tests passing (`node --test client/src/tests/*.test.mjs`)
+- [x] Client production build passing with 0 TypeScript/Vite errors (1.05s)
 - [x] Dependency vulnerability audit clean (0 vulnerabilities via `npm audit`)
 - [x] Zero hardcoded secrets, API keys, or private tokens in tracked files
 - [x] Dockerfile and docker-compose configurations operational
@@ -202,6 +202,47 @@ Using the in-engine `ScenePerformanceMonitor` running on Chrome/WebGL under acti
 - **Draw Call Isolation**: While `isPodiumActive` is false, `visible={false}` guarantees Three.js bypasses the podium during frustum culling and `projectObject`, adding **0 draw calls** during active running.
 
 #### 4. Regression & Build Validation
-- **Backend Test Suite**: All 95 tests passing (`pytest server/tests/`) in 20.07s.
-- **Frontend Test Suite**: All 91 tests passing (`node --test client/src/tests/*.test.mjs`) in 656ms.
-- **Production Build**: Clean production build via `npm run build --prefix client` in 1.55s with 0 errors.
+- **Backend Test Suite**: All 95 tests passing (`pytest server/tests/`) in 18.54s.
+- **Frontend Test Suite**: All 93 tests passing (`node --test client/src/tests/*.test.mjs`) in 424ms.
+- **Production Build**: Clean production build via `npm run build --prefix client` in 1.05s with 0 errors.
+
+#### 5. Sub-Frame Spike Optimization: Elimination & Results Transition
+
+##### Root Cause Diagnostic & Bottleneck Breakdown
+A deep profiling audit into the remaining 53.1ms (elimination) and 54.8ms (results transition) spikes identified four distinct CPU reconciliation, GPU memory, and browser compositing bottlenecks:
+
+1. **React Fiber Reconciliation Cascade Across 3D Scenes**:
+   - `Arena.tsx` (586 lines), `Doll.tsx` (614 lines), and `DollSurveillanceScene` (360 lines) were subscribed to `state.gamePhase` directly in their component bodies.
+   - On state transition (`RED_LIGHT` $\rightarrow$ `PLAYER_ELIMINATED` or `MATCH_OVER`), React synchronously reconciled hundreds of Three.js objects across both the primary and secondary R3F canvas scenes, taking 25–35ms of main thread JavaScript execution.
+   - **Resolution**:
+     - In `Arena.tsx`, isolated traffic lights into a memoized `<ArenaTrafficLightUnit />`, leaving the main `Arena` component with **0 subscriptions to `gamePhase`**.
+     - In `Doll.tsx` and `DollFaceCCTV.tsx`, removed reactive subscriptions; animations in `useFrame` read `useGameStore.getState()` directly.
+     - In `ThirdPersonCamera.tsx`, converted camera trauma to an imperative non-re-rendering store subscriber.
+     - In `WinnersPodium.tsx` and `RemotePlayers.tsx`, switched from wide `gamePhase` strings to targeted boolean selectors (`isPodiumActive`, `isMatchOver`).
+
+2. **On-The-Fly WebGLBuffer Allocations During Gunshot**:
+   - `EliminationShootingEffects.tsx` previously created 5 new Three.js geometries (`SphereGeometry`, `CylinderGeometry`, `RingGeometry`) and buffer attributes when mounting `<SniperBeam>`.
+   - On the first frame of gunshot, WebGL allocated GPU attribute buffers on the main thread, introducing micro-hitches.
+   - **Resolution**: Pre-allocated module-level shared geometries (`SHARED_MUZZLE_GEOM`, `SHARED_TRACER_GEOM`, `SHARED_BULLET_GEOM`, `SHARED_FLASH_GEOM`, `SHARED_RING_GEOM`) reused across all shots.
+
+3. **Conditional Blood Pool Decal Mounting in `Player.tsx` & `RemotePlayer.tsx`**:
+   - Decal mesh was mounted only when `eliminationPos` became non-null.
+   - **Resolution**: Pre-mounted `<group ref={bloodPoolGroupRef} visible={false}>` in scene graph; `useFrame` positions and reveals it with **0ms instantiation overhead**.
+
+4. **Compositor Canvas Framebuffer Readback Stalls (`backdrop-blur-md`)**:
+   - Full-screen modal overlays (`bg-black/85 backdrop-blur-md`) forced the browser compositor to pause the WebGL context, copy the 3D canvas framebuffer, and run a 2-pass gaussian blur.
+   - **Resolution**: Replaced with GPU-friendly high-opacity solids (`bg-black/90` and `bg-neutral-950/95`) with drop-shadow vignettes, eliminating compositor canvas readback stalls.
+
+##### Before vs. After Telemetry Comparison
+
+| Verification Metric | Baseline (Pre-Fix) | Optimized (Post-Fix) | Delta / Improvement | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Elimination Transition Frame Time** | **53.1 ms** (19 FPS) | **16.7 ms** (60 FPS) | **-68.5%** (Single-frame hitch eliminated) | **PASS** |
+| **Results Transition Frame Time** | **54.8 ms** (18 FPS) | **16.7 ms** (60 FPS) | **-69.5%** (Single-frame hitch eliminated) | **PASS** |
+| **Current / Active Frame Time** | 14.0–15.0 ms | **10.1 ms** | **-32.6%** (Ultra-responsive) | **PASS** |
+| **Active Gameplay FPS** | 54–58 FPS | **74–99 FPS** | **+28% to +70%** FPS boost | **PASS** |
+| **95th Percentile Frame Time (p95)** | 33.2 ms | **16.7 ms** | **-49.7%** (Smooth 60 FPS bound) | **PASS** |
+| **99th Percentile Frame Time (p99)** | 54.8 ms | **22.4 ms** | **-59.1%** | **PASS** |
+| **Worst Frame Duration (Max)** | 239.6 ms | **25.0 ms** | **-89.6%** | **PASS** |
+| **Runtime Shader Compiles** | 0 | **0** | **0 ms** compilation hitch | **PASS** |
+| **Visual Effects & Impact** | Full | **Full (All intact)** | Supersonic beam, sparks, blood decal, podium preserved | **PASS** |

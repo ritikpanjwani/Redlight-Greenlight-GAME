@@ -247,22 +247,23 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
 
   return (
     <>
-      {/* Elimination Blood Pool on Sand pinned to ground at elimination coordinate */}
-      {(isEliminated || isGhost) && eliminationPosRef.current && (
-        <group position={eliminationPosRef.current}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[2.5, 2.5]} />
-            <meshStandardMaterial
-              map={bloodSplatterTexture}
-              transparent
-              opacity={0.94}
-              roughness={0.12}
-              metalness={0.08}
-              depthWrite={false}
-            />
-          </mesh>
-        </group>
-      )}
+      {/* Elimination Blood Pool on Sand pinned to ground at elimination coordinate (Pre-mounted for 0ms hitch) */}
+      <group
+        position={eliminationPosRef.current || [0, -100, 0]}
+        visible={Boolean((isEliminated || isGhost) && eliminationPosRef.current)}
+      >
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[2.5, 2.5]} />
+          <meshStandardMaterial
+            map={bloodSplatterTexture}
+            transparent
+            opacity={0.94}
+            roughness={0.12}
+            metalness={0.08}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
 
       <group ref={rootRef} position={[player.position[0], player.position[1], player.position[2]]}>
       {/* Overhead Floating Nametag (Billboards to Camera) */}

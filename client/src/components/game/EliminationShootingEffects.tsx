@@ -10,6 +10,13 @@ interface ActiveShotProps {
 
 const TRAVEL_DURATION = 0.22; // 220ms bullet flight time from doll to target
 
+// Shared pre-allocated geometries to avoid WebGLBuffer allocation hitches on gunshot (PERF-004)
+const SHARED_MUZZLE_GEOM = new THREE.SphereGeometry(0.55, 12, 12);
+const SHARED_TRACER_GEOM = new THREE.CylinderGeometry(0.045, 0.045, 1.0, 8);
+const SHARED_BULLET_GEOM = new THREE.SphereGeometry(0.08, 10, 10);
+const SHARED_FLASH_GEOM = new THREE.SphereGeometry(0.45, 12, 12);
+const SHARED_RING_GEOM = new THREE.RingGeometry(0.2, 0.75, 24);
+
 const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
   const muzzleFlashRef = useRef<THREE.Mesh>(null);
   const tracerMeshRef = useRef<THREE.Mesh>(null);
@@ -176,14 +183,12 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
   return (
     <group>
       {/* 1. Muzzle Flash at Doll Sensor Perch (Unlit emissive mesh, 0 dynamic lights) */}
-      <mesh ref={muzzleFlashRef} position={shot.origin} visible={false}>
-        <sphereGeometry args={[0.55, 12, 12]} />
+      <mesh ref={muzzleFlashRef} position={shot.origin} geometry={SHARED_MUZZLE_GEOM} visible={false}>
         <meshBasicMaterial color="#fef08a" transparent opacity={0.9} />
       </mesh>
 
       {/* 2. Travelling Supersonic Tracer Cylinder (High-visibility crimson beam) */}
-      <mesh ref={tracerMeshRef} visible={false}>
-        <cylinderGeometry args={[0.045, 0.045, 1.0, 8]} />
+      <mesh ref={tracerMeshRef} geometry={SHARED_TRACER_GEOM} visible={false}>
         <meshBasicMaterial
           color="#ff2222"
           transparent
@@ -192,14 +197,12 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
       </mesh>
 
       {/* 3. Glowing Bullet Projectile Head */}
-      <mesh ref={bulletHeadRef} visible={false}>
-        <sphereGeometry args={[0.08, 10, 10]} />
+      <mesh ref={bulletHeadRef} geometry={SHARED_BULLET_GEOM} visible={false}>
         <meshBasicMaterial color="#fffbeb" />
       </mesh>
 
       {/* 4. Impact Flash Sphere at Target (Zero dynamic light recompilations) */}
-      <mesh ref={impactFlashRef} position={[targetVec.x, targetVec.y, targetVec.z]} visible={false}>
-        <sphereGeometry args={[0.45, 12, 12]} />
+      <mesh ref={impactFlashRef} position={[targetVec.x, targetVec.y, targetVec.z]} geometry={SHARED_FLASH_GEOM} visible={false}>
         <meshBasicMaterial color="#ef4444" transparent opacity={0.85} />
       </mesh>
 
@@ -225,9 +228,9 @@ const SniperBeam: React.FC<ActiveShotProps> = ({ shot }) => {
         ref={impactRingRef}
         position={[shot.target[0], 0.035, shot.target[2]]}
         rotation={[-Math.PI / 2, 0, 0]}
+        geometry={SHARED_RING_GEOM}
         visible={false}
       >
-        <ringGeometry args={[0.2, 0.75, 24]} />
         <meshBasicMaterial color="#dc2626" transparent opacity={0.7} />
       </mesh>
     </group>

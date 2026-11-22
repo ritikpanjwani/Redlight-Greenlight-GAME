@@ -12,10 +12,6 @@ import {
 } from '../../utils/textures';
 
 export const Doll: React.FC = () => {
-  const gamePhase = useGameStore((state) => state.gamePhase);
-  const redLightTurnStartTime = useGameStore((state) => state.redLightTurnStartTime);
-  const redLightWatchingDuration = useGameStore((state) => state.redLightWatchingDuration);
-
   // Scene node refs
   const dollRotatorRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
@@ -46,6 +42,11 @@ export const Doll: React.FC = () => {
   useFrame(({ clock }, delta) => {
     const elapsed = clock.getElapsedTime();
     const dt = Math.min(delta, 0.05);
+
+    const storeState = useGameStore.getState();
+    const gamePhase = storeState.gamePhase;
+    const redLightTurnStartTime = storeState.redLightTurnStartTime;
+    const redLightWatchingDuration = storeState.redLightWatchingDuration;
 
     // Determine target rotation based on game phase
     const isRedPhase =

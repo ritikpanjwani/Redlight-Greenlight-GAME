@@ -76,3 +76,43 @@ test('3. Mobile GPU Memory Footprint: Podium geometry and texture analysis', () 
     'Confetti must use instancedMesh for zero draw call overhead'
   );
 });
+
+test('4. Scene graph isolation: Arena and Doll zero re-render subscriptions to gamePhase', () => {
+  const arenaPath = path.join(CLIENT_ROOT, 'components', 'game', 'Arena.tsx');
+  const arenaCode = fs.readFileSync(arenaPath, 'utf-8');
+  assert.ok(
+    arenaCode.includes('ArenaTrafficLightUnit'),
+    'Arena must isolate traffic lights into a memoized unit'
+  );
+  assert.ok(
+    !arenaCode.includes('export const Arena: React.FC = () => {\n  const gamePhase = useGameStore'),
+    'Arena main component must not directly subscribe to gamePhase'
+  );
+
+  const dollPath = path.join(CLIENT_ROOT, 'components', 'game', 'Doll.tsx');
+  const dollCode = fs.readFileSync(dollPath, 'utf-8');
+  assert.ok(
+    !dollCode.includes('export const Doll: React.FC = () => {\n  const gamePhase = useGameStore'),
+    'Doll must not reactively subscribe to gamePhase in component body'
+  );
+  assert.ok(
+    dollCode.includes('useGameStore.getState()'),
+    'Doll must read gamePhase directly inside useFrame'
+  );
+});
+
+test('5. Pre-allocated geometries: EliminationShootingEffects and Player blood pool', () => {
+  const shootingPath = path.join(CLIENT_ROOT, 'components', 'game', 'EliminationShootingEffects.tsx');
+  const shootingCode = fs.readFileSync(shootingPath, 'utf-8');
+  assert.ok(
+    shootingCode.includes('SHARED_MUZZLE_GEOM') && shootingCode.includes('SHARED_TRACER_GEOM'),
+    'EliminationShootingEffects must use pre-allocated shared geometries'
+  );
+
+  const playerPath = path.join(CLIENT_ROOT, 'components', 'game', 'Player.tsx');
+  const playerCode = fs.readFileSync(playerPath, 'utf-8');
+  assert.ok(
+    playerCode.includes('bloodPoolGroupRef'),
+    'Player must maintain pre-mounted bloodPoolGroupRef'
+  );
+});

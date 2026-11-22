@@ -141,7 +141,6 @@ export const ThirdPersonCamera: React.FC = () => {
   const setIsPointerLocked = useGameStore((state) => state.setIsPointerLocked);
   const screen = useGameStore((state) => state.screen);
   const activeModal = useGameStore((state) => state.activeModal);
-  const gamePhase = useGameStore((state) => state.gamePhase);
   const gameMode = useGameStore((state) => state.gameMode);
   const isSpectating = useGameStore((state) => state.isSpectating);
   const isGhost = useGameStore((state) => state.isGhost);
@@ -172,12 +171,19 @@ export const ThirdPersonCamera: React.FC = () => {
 
   // Trigger camera trauma on intense gameplay events (Red Light snap & Sniper elimination)
   useEffect(() => {
-    if (gamePhase === 'PLAYER_ELIMINATED') {
-      cameraTrauma.current = Math.max(cameraTrauma.current, 0.70);
-    } else if (gamePhase === 'RED_LIGHT') {
-      cameraTrauma.current = Math.max(cameraTrauma.current, 0.25);
-    }
-  }, [gamePhase]);
+    let prevPhase = useGameStore.getState().gamePhase;
+    return useGameStore.subscribe((state) => {
+      const phase = state.gamePhase;
+      if (phase !== prevPhase) {
+        prevPhase = phase;
+        if (phase === 'PLAYER_ELIMINATED') {
+          cameraTrauma.current = Math.max(cameraTrauma.current, 0.70);
+        } else if (phase === 'RED_LIGHT') {
+          cameraTrauma.current = Math.max(cameraTrauma.current, 0.25);
+        }
+      }
+    });
+  }, []);
 
   // Desktop touchpad & mouse camera interaction state machine
   // Normal mode: Cursor remains visible and freely movable at all times
@@ -409,10 +415,11 @@ export const ThirdPersonCamera: React.FC = () => {
     }
 
     // 0. Cinematic Winners' Stage Camera on Match Completion
+    const currentPhase = useGameStore.getState().gamePhase;
     const isCinematicPodiumActive =
-      gamePhase === 'MATCH_OVER' ||
-      gamePhase === 'TIME_UP' ||
-      (gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON');
+      currentPhase === 'MATCH_OVER' ||
+      currentPhase === 'TIME_UP' ||
+      (gameMode === 'singleplayer' && currentPhase === 'PLAYER_WON');
 
     if (isCinematicPodiumActive) {
       const time = performance.now() * 0.0006;

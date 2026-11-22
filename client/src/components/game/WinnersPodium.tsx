@@ -391,11 +391,15 @@ const PodiumAvatar: React.FC<PodiumAvatarProps> = ({ player, rank, podiumHeight 
 };
 
 export const WinnersPodium: React.FC = () => {
-  const gamePhase = useGameStore((state) => state.gamePhase);
+  const isPodiumActive = useGameStore(
+    (state) =>
+      state.gamePhase === 'MATCH_OVER' ||
+      state.gamePhase === 'TIME_UP' ||
+      (state.gameMode === 'singleplayer' && state.gamePhase === 'PLAYER_WON')
+  );
   const multiplayerResults = useGameStore((state) => state.multiplayerResults);
   const playerName = useGameStore((state) => state.playerName);
   const playerNumber = useGameStore((state) => state.playerNumber);
-  const gameMode = useGameStore((state) => state.gameMode);
 
   // Confetti particles reference
   const confettiMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -450,24 +454,20 @@ export const WinnersPodium: React.FC = () => {
     }
 
     // Single-player or fallback mock podium for current player
+    const currentPhase = useGameStore.getState().gamePhase;
     const fallbackPlayer: LeaderboardItem = {
       rank: 1,
       player_id: 'local_player',
       name: playerName || 'Player 456',
       number: playerNumber || 456,
-      status: gamePhase === 'PLAYER_WON' ? 'finished' : 'eliminated',
-      finish_time: gamePhase === 'PLAYER_WON' ? 84.5 : undefined,
+      status: currentPhase === 'PLAYER_WON' ? 'finished' : 'eliminated',
+      finish_time: currentPhase === 'PLAYER_WON' ? 84.5 : undefined,
       distance_traveled: 190.0,
-      elimination_reason: gamePhase === 'TIME_UP' ? 'Time expired' : undefined,
+      elimination_reason: currentPhase === 'TIME_UP' ? 'Time expired' : undefined,
     };
 
     return PODIUM_SLOTS.map((slot) => (slot.rank === 1 ? fallbackPlayer : null));
-  }, [multiplayerResults, playerName, playerNumber, gamePhase]);
-
-  const isPodiumActive =
-    gamePhase === 'MATCH_OVER' ||
-    gamePhase === 'TIME_UP' ||
-    (gameMode === 'singleplayer' && gamePhase === 'PLAYER_WON');
+  }, [multiplayerResults, playerName, playerNumber, isPodiumActive]);
 
   // Update animated celebratory confetti (zero-allocations, runs only when podium active)
   useFrame((state, delta) => {
