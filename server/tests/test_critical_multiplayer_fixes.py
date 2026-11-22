@@ -198,6 +198,125 @@ def test_reconnect_with_invalid_token_rejected():
             assert "Invalid reconnection token" in err["payload"]["message"]
 
 
+def test_reconnect_without_token_rejected():
+    """Attempting to reconnect without providing a token when one exists is rejected."""
+    with client.websocket_connect("/api/ws") as ws1, client.websocket_connect("/api/ws") as ws2:
+        ws1.receive_json()
+        ws2.receive_json()
+
+        ws1.send_json({
+            "type": WebSocketAction.CREATE_ROOM,
+            "payload": {"player_name": "HostPlayer", "max_players": 4},
+        })
+        joined1 = ws1.receive_json()
+        room_code = joined1["payload"]["room_code"]
+
+        ws2.send_json({
+            "type": WebSocketAction.JOIN_ROOM,
+            "payload": {"room_code": room_code, "player_name": "PlayerTwo"},
+        })
+        joined2 = ws2.receive_json()
+        p2_id = joined2["payload"]["player_id"]
+
+        room = room_manager.get_room(room_code)
+        room.status = RoomStatus.IN_PROGRESS
+
+        ws2.close()
+        time.sleep(0.1)
+
+        with client.websocket_connect("/api/ws") as ws_no_token:
+            ws_no_token.receive_json()
+            ws_no_token.send_json({
+                "type": WebSocketAction.RECONNECT_ROOM,
+                "payload": {
+                    "room_code": room_code,
+                    "player_id": p2_id,
+                    # No reconnect_token passed
+                },
+            })
+            err = ws_no_token.receive_json()
+            assert err["type"] == WebSocketAction.ERROR
+            assert "Invalid reconnection token" in err["payload"]["message"]
+
+
+def test_reconnect_rotates_token_preventing_replay():
+    """Successful reconnection rotates the token so the prior token cannot be replayed."""
+    with client.websocket_connect("/api/ws") as ws1, client.websocket_connect("/api/ws") as ws2:
+        ws1.receive_json()
+        ws2.receive_json()
+
+        ws1.send_json({
+            "type": WebSocketAction.CREATE_ROOM,
+            "payload": {"player_name": "HostPlayer", "max_players": 4},
+        })
+        joined1 = ws1.receive_json()
+        room_code = joined1["payload"]["room_code"]
+
+        ws2.send_json({
+            "type": WebSocketAction.JOIN_ROOM,
+            "payload": {"room_code": room_code, "player_name": "PlayerTwo"},
+        })
+        joined2 = ws2.receive_json()
+        p2_id = joined2["payload"]["player_id"]
+        token_1 = joined2["payload"]["reconnect_token"]
+
+        room = room_manager.get_room(room_code)
+        room.status = RoomStatus.IN_PROGRESS
+
+        # First unexpected disconnect & valid reconnect
+        ws2.close()
+        time.sleep(0.1)
+
+        with client.websocket_connect("/api/ws") as ws2_rec:
+            ws2_rec.receive_json()
+            ws2_rec.send_json({
+                "type": WebSocketAction.RECONNECT_ROOM,
+                "payload": {
+                    "room_code": room_code,
+                    "player_id": p2_id,
+                    "reconnect_token": token_1,
+                },
+            })
+            rec = ws2_rec.receive_json()
+            assert rec["type"] == WebSocketAction.RECONNECTED
+            token_2 = rec["payload"]["reconnect_token"]
+            assert token_2 != token_1, "Token must be rotated on reconnection"
+
+            # Drop socket again
+            ws2_rec.close()
+            time.sleep(0.1)
+
+            # Replaying token_1 must fail
+            with client.websocket_connect("/api/ws") as ws_replay:
+                ws_replay.receive_json()
+                ws_replay.send_json({
+                    "type": WebSocketAction.RECONNECT_ROOM,
+                    "payload": {
+                        "room_code": room_code,
+                        "player_id": p2_id,
+                        "reconnect_token": token_1,
+                    },
+                })
+                err = ws_replay.receive_json()
+                assert err["type"] == WebSocketAction.ERROR
+                assert "Invalid reconnection token" in err["payload"]["message"]
+
+
+def test_snapshots_and_summaries_never_leak_reconnect_token():
+    """Verify player summaries and snapshots never leak reconnect_token."""
+    room = GameRoom("LEAK01", "p1")
+    p1 = room.add_player("p1", "Contestant 1", None)
+
+    summary_dump = p1.to_summary().model_dump()
+    assert "reconnect_token" not in summary_dump, "to_summary() must never leak reconnect_token"
+
+    snap_dump = p1.to_snapshot().model_dump()
+    assert "reconnect_token" not in snap_dump, "to_snapshot() must never leak reconnect_token"
+
+    snap_dict = p1.to_snapshot_dict()
+    assert "reconnect_token" not in snap_dict, "to_snapshot_dict() must never leak reconnect_token"
+
+
 def test_duplicate_display_names_coexist_safely():
     """Two players with identical display names can join the same room without colliding."""
     with client.websocket_connect("/api/ws") as ws1, client.websocket_connect("/api/ws") as ws2:

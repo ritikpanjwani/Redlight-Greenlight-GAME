@@ -344,6 +344,7 @@ class GameRoom:
                 t.cancel()
 
         leaving_player = self.players.pop(player_id)
+        leaving_player.reconnect_token = None
         new_host_id: Optional[str] = None
 
         if leaving_player.is_host and self.players:
@@ -377,9 +378,13 @@ class GameRoom:
         player = self.players.get(player_id)
         if not player:
             return None
-        if reconnect_token and player.reconnect_token and player.reconnect_token != reconnect_token:
-            logger.warning(f"[Room {self.room_code}] Reconnect token mismatch for player {player_id}")
-            raise ValueError("Invalid reconnection token.")
+        if player.reconnect_token:
+            if not reconnect_token or player.reconnect_token != reconnect_token:
+                logger.warning(f"[Room {self.room_code}] Reconnect token mismatch for player {player_id}")
+                raise ValueError("Invalid reconnection token.")
+
+        # Rotate token upon successful reconnection to prevent replay attacks
+        player.reconnect_token = uuid.uuid4().hex
 
         player.websocket = new_websocket
         player.is_connected = True

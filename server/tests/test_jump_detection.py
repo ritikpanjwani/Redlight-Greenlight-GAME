@@ -550,7 +550,9 @@ def test_13_reconnection_during_surveillance_synchronized():
         room_code = ws1.receive_json()["payload"]["room_code"]
 
         ws2.send_json({"type": WebSocketAction.JOIN_ROOM, "payload": {"room_code": room_code, "player_name": "GuestRec"}})
-        guest_id = ws2.receive_json()["payload"]["player_id"]
+        joined_res = ws2.receive_json()["payload"]
+        guest_id = joined_res["player_id"]
+        reconnect_token = joined_res["reconnect_token"]
         ws1.receive_json()
 
         room = room_manager.get_room(room_code)
@@ -578,7 +580,7 @@ def test_13_reconnection_during_surveillance_synchronized():
             ws_recon.receive_json()  # Handshake
             ws_recon.send_json({
                 "type": WebSocketAction.RECONNECT_ROOM,
-                "payload": {"room_code": room_code, "player_id": guest_id},
+                "payload": {"room_code": room_code, "player_id": guest_id, "reconnect_token": reconnect_token},
             })
             recon_msg1 = ws_recon.receive_json()
             if recon_msg1["type"] == WebSocketAction.ROOM_STATE_UPDATE:
