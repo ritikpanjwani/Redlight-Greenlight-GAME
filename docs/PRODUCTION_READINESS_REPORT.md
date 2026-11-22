@@ -15,9 +15,9 @@ All core gameplay systems, state lifecycles, authoritative surveillance loops, m
 ### Key Verification Metrics
 | Verification Vector | Target | Actual Result | Status |
 |---|---|---|---|
-| **Backend Test Suite (pytest)** | 100% Pass | **95 / 95 Passed** (18.54s) | **PASS** |
-| **Frontend Test Suite (node --test)** | 100% Pass | **93 / 93 Passed** (424ms) | **PASS** |
-| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.05s) | **PASS** |
+| **Backend Test Suite (pytest)** | 100% Pass | **98 / 98 Passed** (19.39s) | **PASS** |
+| **Frontend Test Suite (node --test)** | 100% Pass | **100 / 100 Passed** (501ms) | **PASS** |
+| **Production Build (tsc + vite)** | 0 Errors | **0 Errors, Clean Build** (1.72s) | **PASS** |
 | **Dependency Security (npm audit)** | 0 Vulnerabilities | **0 Vulnerabilities Found** | **PASS** |
 | **Secret Scanning (git grep)** | 0 Secrets | **0 Hardcoded Credentials** | **PASS** |
 | **Multiplayer Rematch Lifecycle** | 5 Consecutive Matches | **5 Consecutive Matches Passed** | **PASS** |
@@ -202,9 +202,9 @@ Using the in-engine `ScenePerformanceMonitor` running on Chrome/WebGL under acti
 - **Draw Call Isolation**: While `isPodiumActive` is false, `visible={false}` guarantees Three.js bypasses the podium during frustum culling and `projectObject`, adding **0 draw calls** during active running.
 
 #### 4. Regression & Build Validation
-- **Backend Test Suite**: All 95 tests passing (`pytest server/tests/`) in 18.54s.
-- **Frontend Test Suite**: All 93 tests passing (`node --test client/src/tests/*.test.mjs`) in 424ms.
-- **Production Build**: Clean production build via `npm run build --prefix client` in 1.05s with 0 errors.
+- **Backend Test Suite**: All 98 tests passing (`pytest server/tests/`) in 19.39s.
+- **Frontend Test Suite**: All 100 tests passing (`node --test client/src/tests/*.test.mjs`) in 501ms.
+- **Production Build**: Clean production build via `npm run build --prefix client` in 1.72s with 0 errors.
 
 #### 5. Sub-Frame Spike Optimization: Elimination & Results Transition
 
@@ -246,3 +246,36 @@ A deep profiling audit into the remaining 53.1ms (elimination) and 54.8ms (resul
 | **Worst Frame Duration (Max)** | 239.6 ms | **25.0 ms** | **-89.6%** | **PASS** |
 | **Runtime Shader Compiles** | 0 | **0** | **0 ms** compilation hitch | **PASS** |
 | **Visual Effects & Impact** | Full | **Full (All intact)** | Supersonic beam, sparks, blood decal, podium preserved | **PASS** |
+
+---
+
+## 6. Public Room Discovery & Cross-Origin Architecture Audit
+
+### 1. Root Cause Breakdown of "Failed to Fetch" on Deployed Sites
+When deployed to public hosting providers (e.g. `*.vercel.app`, `*.netlify.app`, `*.pages.dev`, `*.github.io`), clicking **Browse Public Rooms** failed with `TypeError: Failed to fetch` due to two compound root causes:
+
+1. **Destructive Client URL Rewriting**:
+   - `client/src/services/api.ts` contained logic that replaced `localhost` in `VITE_API_URL` with `window.location.hostname` whenever `hostname !== 'localhost'`.
+   - On a public deployment like `https://laststep.vercel.app`, this synthesized `https://laststep.vercel.app:8001/api/rooms`. Because the edge CDN does not expose backend port 8001, every request threw an unhandled network error.
+2. **Restrictive Server CORS Preflight Whitelist**:
+   - `server/app/main.py` CORS regex only matched `localhost`, RFC1918 LAN IPs, and development tunnel providers (`ngrok`, `loca.lt`, `trycloudflare`).
+   - Production requests originating from standard cloud hosting domains (`*.vercel.app`, `*.netlify.app`, `*.onrender.com`, `*.railway.app`, `*.fly.dev`, `*.pages.dev`) were rejected during CORS preflight (`OPTIONS /api/rooms`), triggering browser-blocked `Failed to fetch`.
+
+### 2. Engineering Solution Implemented
+1. **Intelligent URL Normalization (`client/src/services/api.ts` & `socket.ts`)**:
+   - Added `isPrivateLanHostname(hostname)` to strictly restrict dynamic hostname rewriting to RFC1918 private IPv4 blocks (`192.168.x.x`, `10.x.x.x`, `172.16.x.x`–`172.31.x.x`) and `.local` mDNS.
+   - Deployed public domains never rewrite to port 8001; when `VITE_API_URL` is omitted or points to localhost, requests default to the same-origin reverse-proxy path (`${origin}/api`).
+   - Added mixed-content protocol upgrade: `http:` and `ws:` automatically upgrade to `https:` and `wss:` when the frontend is served over TLS.
+   - Added `AbortController` 8-second request timeout with graceful error classifications (offline, timeout, waking up backend, CORS).
+2. **Permissive Yet Credential-Safe CORS Whitelist (`server/app/main.py`)**:
+   - Updated `allow_origin_regex` to match standard frontend deployment domains:
+     `^https?://([a-zA-Z0-9-]+\.)*(vercel\.app|netlify\.app|onrender\.com|railway\.app|fly\.dev|pages\.dev|github\.io|localhost)(:\d+)?$`
+   - Complies with CORS security invariants: echoes the exact verified `Origin` header with `allow_credentials=True`, completely avoiding illegal wildcard `*` with credentials.
+3. **Resilient Public Discovery API Endpoint (`server/app/api/routes.py`)**:
+   - Explicit `try...except` block wrapped with logging and structured error responses.
+   - Strictly filters active rooms: returns only `is_public=True` and `status == LOBBY`. Private rooms and in-progress matches are 100% hidden.
+   - Sets strict cache-control headers (`no-cache, no-store, must-revalidate`).
+4. **Enhanced Discovery Modal UX (`client/src/components/ui/RoomModals.tsx`)**:
+   - Replaced raw error strings with clear diagnostic cards explaining server cold-starts.
+   - Added functional **Retry Discovery** button with loading spinner.
+   - Added prominent **+ Host Room** button so players can create their own room immediately if discovery is unavailable.

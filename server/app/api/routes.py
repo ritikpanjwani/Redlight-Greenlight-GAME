@@ -61,18 +61,22 @@ async def list_available_rooms(response: Response):
     """Returns actual active public lobby rooms managed by the backend with no-cache headers (UI-001/PHASE-2)."""
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response.headers["Pragma"] = "no-cache"
-    active_rooms = room_manager.get_active_rooms_summary()
-    return [
-        RoomInfoPreview(
-            room_code=r["room_code"],
-            host_name=r["host_name"],
-            player_count=r["player_count"],
-            max_players=r["max_players"],
-            status=r["status"],
-            is_public=r.get("is_public", True),
-        )
-        for r in active_rooms
-    ]
+    try:
+        active_rooms = room_manager.get_active_rooms_summary()
+        return [
+            RoomInfoPreview(
+                room_code=r["room_code"],
+                host_name=r["host_name"],
+                player_count=r["player_count"],
+                max_players=r["max_players"],
+                status=r["status"],
+                is_public=r.get("is_public", True),
+            )
+            for r in active_rooms
+        ]
+    except Exception as e:
+        logger.error(f"Error listing available public rooms: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to retrieve available public rooms")
 
 
 @router.post("/rooms/create")

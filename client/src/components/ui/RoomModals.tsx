@@ -364,16 +364,30 @@ export const RoomModals: React.FC = () => {
                     <span>Searching for active public rooms...</span>
                   </div>
                 ) : roomsError ? (
-                  <div className="text-center py-8 bg-neutral-950/60 rounded-xl border border-red-900/40 text-xs text-red-300 font-mono flex flex-col items-center gap-2">
-                    <AlertCircle className="w-6 h-6 text-red-400" />
-                    <span>{roomsError}</span>
-                    <button
-                      type="button"
-                      onClick={loadRooms}
-                      className="mt-1 px-3 py-1 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg font-bold"
-                    >
-                      Retry Discovery
-                    </button>
+                  <div className="text-center py-6 px-4 bg-neutral-950/80 rounded-xl border border-red-900/50 text-xs font-mono flex flex-col items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-red-950/80 border border-red-500/40 flex items-center justify-center text-red-400">
+                      <AlertCircle className="w-5 h-5" />
+                    </div>
+                    <span className="font-bold text-red-300 text-sm">Unable to Discover Rooms</span>
+                    <p className="text-neutral-400 text-[11px] max-w-sm leading-relaxed">{roomsError}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <button
+                        type="button"
+                        onClick={loadRooms}
+                        disabled={loadingRooms}
+                        className="px-3.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 active:scale-95 text-white rounded-lg font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingRooms ? 'animate-spin' : ''}`} />
+                        <span>Retry Discovery</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveModal('createRoom')}
+                        className="px-3.5 py-1.5 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 active:scale-95 text-red-300 rounded-lg font-bold cursor-pointer transition-all"
+                      >
+                        + Host Room
+                      </button>
+                    </div>
                   </div>
                 ) : availableRooms.length === 0 ? (
                   <div className="text-center py-8 bg-neutral-950/60 rounded-xl border border-neutral-800 text-xs text-neutral-400 font-mono flex flex-col items-center gap-2">

@@ -1,37 +1,90 @@
-function getWebSocketUrl(): string {
-  const envUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8001/api/ws';
-  if (typeof window !== 'undefined') {
-    const isHttps = window.location.protocol === 'https:';
-    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      try {
-        const parsed = new URL(envUrl);
-        if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
-          parsed.hostname = window.location.hostname;
-        }
-        if (isHttps && parsed.protocol === 'ws:') {
-          parsed.protocol = 'wss:';
-        }
-        return parsed.toString();
-      } catch {
-        const proto = isHttps ? 'wss:' : 'ws:';
-        return `${proto}//${window.location.hostname}:8001/api/ws`;
-      }
-    } else {
-      try {
-        const parsed = new URL(envUrl);
-        if (isHttps && parsed.protocol === 'ws:') {
-          parsed.protocol = 'wss:';
-        }
-        return parsed.toString();
-      } catch {
-        return envUrl;
-      }
+import { isPrivateLanHostname } from './api.ts';
+
+/**
+ * Robustly normalizes and resolves the WebSocket gateway URL for development and production.
+ */
+export function normalizeWebSocketUrl(
+  rawEnvUrl?: string,
+  loc: { protocol?: string; hostname?: string; host?: string } = typeof window !== 'undefined' ? window.location : {}
+): string {
+  // 1. Check runtime override, then passed env, then Vite env
+  let raw = (rawEnvUrl || '').trim();
+  if (!raw && typeof window !== 'undefined') {
+    raw = ((window as any).__LAST_STEP_CONFIG__?.wsUrl || (window as any).__WS_URL__ || '').trim();
+  }
+  if (!raw) {
+    try {
+      raw = (import.meta.env.VITE_WS_URL || '').trim();
+    } catch {
+      raw = '';
     }
   }
-  return envUrl;
+
+  const clientProtocol = loc.protocol || 'http:';
+  const clientHostname = loc.hostname || 'localhost';
+  const clientHost = loc.host || `${clientHostname}:8001`;
+  const isClientHttps = clientProtocol === 'https:';
+  const wsProto = isClientHttps ? 'wss:' : 'ws:';
+  const isClientLocal = clientHostname === 'localhost' || clientHostname === '127.0.0.1';
+  const isClientLan = isPrivateLanHostname(clientHostname);
+
+  // 2. If no URL configured at all
+  if (!raw) {
+    if (isClientLocal) {
+      return 'ws://localhost:8001/api/ws';
+    }
+    if (isClientLan) {
+      return `${wsProto}//${clientHostname}:8001/api/ws`;
+    }
+    // Deployed production environment: default to same-origin /api/ws
+    return `${wsProto}//${clientHost}/api/ws`;
+  }
+
+  // 3. If relative path (e.g. "/api/ws")
+  if (raw.startsWith('/')) {
+    const cleanPath = raw.replace(/\/+$/, '');
+    return `${wsProto}//${clientHost}${cleanPath}`;
+  }
+
+  // 4. If full URL (convert http/https to ws/wss if user provided HTTP URL)
+  try {
+    let wsUrl = raw;
+    if (wsUrl.startsWith('http://')) wsUrl = 'ws://' + wsUrl.slice(7);
+    else if (wsUrl.startsWith('https://')) wsUrl = 'wss://' + wsUrl.slice(8);
+
+    const parsed = new URL(wsUrl);
+    const targetIsLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+
+    // Upgrade to wss: if client is on https: and target is not localhost
+    if (isClientHttps && parsed.protocol === 'ws:' && !targetIsLocal) {
+      parsed.protocol = 'wss:';
+    }
+
+    // Only rewrite localhost for private LAN IPs
+    if (targetIsLocal) {
+      if (isClientLan) {
+        parsed.hostname = clientHostname;
+        if (isClientHttps) parsed.protocol = 'wss:';
+      } else if (!isClientLocal) {
+        // Client is on a deployed public domain; do not point to publicdomain.com:8001
+        return `${wsProto}//${clientHost}/api/ws`;
+      }
+    }
+
+    // Ensure pathname ends with /ws
+    let pathname = parsed.pathname.replace(/\/+$/, '');
+    if (!pathname.endsWith('/ws')) {
+      pathname = pathname.endsWith('/api') ? `${pathname}/ws` : `${pathname}/api/ws`;
+    }
+    parsed.pathname = pathname;
+
+    return (parsed.origin.replace(/^http/, 'ws') + parsed.pathname).replace(/\/+$/, '');
+  } catch {
+    return raw.replace(/\/+$/, '');
+  }
 }
 
-const WS_BASE = getWebSocketUrl();
+export const WS_BASE = normalizeWebSocketUrl();
 
 export type ConnectionState = 'connected' | 'reconnecting' | 'disconnected';
 
