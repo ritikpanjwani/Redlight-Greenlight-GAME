@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { checkServerHealth } from '../../services/api';
 import { socketClient } from '../../services/socket';
+import { multiplayerService } from '../../services/multiplayerService';
 import { gameEngine } from '../../game-logic/gameEngine';
 import { soundManager } from '../../game-logic/audioManager';
 import { validateGuestName, generateSuggestedGuestName } from '../../utils/nameValidator';
@@ -84,11 +85,11 @@ export const LandingScreen: React.FC = () => {
   const handleStartGame = () => {
     soundManager.unlockAudio();
     if (!ensureValidName()) return;
+
+    // Explicitly leave any prior multiplayer session and purge all multiplayer state
+    multiplayerService.leaveRoom();
     const store = useGameStore.getState();
-    store.setIsGhost(false);
-    store.setIsSpectating(false);
-    store.setGhostNotification(null);
-    store.setGameMode('singleplayer');
+    store.resetMultiplayerState();
     setScreen('playing');
     gameEngine.startNewMatch();
   };

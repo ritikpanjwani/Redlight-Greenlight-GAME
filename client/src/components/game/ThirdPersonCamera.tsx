@@ -187,11 +187,12 @@ export const ThirdPersonCamera: React.FC = () => {
 
   // Desktop touchpad & mouse camera interaction state machine
   // Normal mode: Cursor remains visible and freely movable at all times
-  // First click: Primes camera interaction without locking the cursor (~450ms window)
-  // Second click and hold: Enables camera rotation through touchpad/mouse delta movement
-  // Release hold: Immediately stops camera rotation and restores normal cursor
+  // First click: Primes camera interaction without locking the cursor (~650ms window)
+  // Second click and hold: Immediately rotates camera through touchpad/mouse delta movement
+  // Release hold: Instantly stops camera rotation and restores free cursor
   // Right-click drag: Instant camera rotation while held
   const isRotating = useRef(false);
+  const isPrimed = useRef(false);
   const lastClickTime = useRef(0);
   const primeTimer = useRef<number | null>(null);
   const lastPointerPos = useRef({ x: 0, y: 0 });
@@ -241,6 +242,7 @@ export const ThirdPersonCamera: React.FC = () => {
       // Right-click drag: instantaneous camera rotation while held
       if (e.button === 2) {
         isRotating.current = true;
+        isPrimed.current = false;
         lastPointerPos.current = { x: e.clientX, y: e.clientY };
         try {
           domElement.setPointerCapture(e.pointerId);
@@ -248,14 +250,24 @@ export const ThirdPersonCamera: React.FC = () => {
         return;
       }
 
-      // Primary click (button 0): exact double-click-and-hold interaction
+      // Primary click (button 0): exact 2-click desktop touchpad / mouse interaction
       if (e.button === 0) {
         const timeSinceFirst = now - lastClickTime.current;
-        if (timeSinceFirst > 40 && timeSinceFirst < 450) {
-          // Second click within 450ms held down -> activate camera rotation
+        // Second click condition:
+        // 1) Already primed by first click
+        // 2) Elapsed time within 650ms double-click window
+        // 3) Native browser double-click (e.detail >= 2)
+        const isSecondClick =
+          isPrimed.current ||
+          (lastClickTime.current > 0 && timeSinceFirst > 0 && timeSinceFirst < 650) ||
+          e.detail >= 2;
+
+        if (isSecondClick) {
+          // Second click + hold: Immediately activate camera rotation
           isRotating.current = true;
-          lastPointerPos.current = { x: e.clientX, y: e.clientY };
+          isPrimed.current = false;
           lastClickTime.current = 0;
+          lastPointerPos.current = { x: e.clientX, y: e.clientY };
           if (primeTimer.current) {
             clearTimeout(primeTimer.current);
             primeTimer.current = null;
@@ -264,13 +276,15 @@ export const ThirdPersonCamera: React.FC = () => {
             domElement.setPointerCapture(e.pointerId);
           } catch (_) {}
         } else {
-          // First click: primes camera interaction without locking cursor
+          // First click: Prepare camera rotation without locking cursor
+          isPrimed.current = true;
           lastClickTime.current = now;
           if (primeTimer.current) clearTimeout(primeTimer.current);
           primeTimer.current = window.setTimeout(() => {
+            isPrimed.current = false;
             lastClickTime.current = 0;
             primeTimer.current = null;
-          }, 450);
+          }, 650);
         }
       }
     };
@@ -301,6 +315,7 @@ export const ThirdPersonCamera: React.FC = () => {
       if (e.pointerType === 'touch') return;
       if (isRotating.current) {
         isRotating.current = false;
+        isPrimed.current = false;
         try {
           domElement.releasePointerCapture(e.pointerId);
         } catch (_) {}
@@ -310,6 +325,7 @@ export const ThirdPersonCamera: React.FC = () => {
     const handlePointerCancel = (e: PointerEvent) => {
       if (isRotating.current) {
         isRotating.current = false;
+        isPrimed.current = false;
         try {
           domElement.releasePointerCapture(e.pointerId);
         } catch (_) {}
@@ -318,6 +334,7 @@ export const ThirdPersonCamera: React.FC = () => {
 
     const handleWindowBlur = () => {
       isRotating.current = false;
+      isPrimed.current = false;
       lastClickTime.current = 0;
       if (primeTimer.current) {
         clearTimeout(primeTimer.current);
@@ -447,7 +464,7 @@ export const ThirdPersonCamera: React.FC = () => {
     let focusY = storeState.playerPosition[1];
     let focusZ = storeState.playerPosition[2];
 
-    if (isSpectating && !isGhost) {
+    if (isSpectating && !isGhost && gameMode === 'multiplayer') {
       const remotes = storeState.remotePlayers;
       if (remotes) {
         const aliveRemotes = Object.values(remotes).filter((p) => p.status === 'alive');

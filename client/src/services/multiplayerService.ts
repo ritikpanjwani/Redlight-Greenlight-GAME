@@ -9,7 +9,7 @@ export class MultiplayerService {
   private unsubscribeSocket: (() => void) | null = null;
   private isInitialized = false;
   private lastTransformSentTime = 0;
-  private transformThrottleMs = 45; // ~22Hz client update rate
+  private transformThrottleMs = 33; // ~30Hz client update rate matching server tick rate
   private sequence = 0;
   private matchGeneration = 0;
   private reconnectToken: string | null = null;
@@ -171,22 +171,13 @@ export class MultiplayerService {
 
   public leaveRoom() {
     this.reconnectToken = null;
+    this.lastTransformSentTime = 0;
+    this.sequence = 0;
     const store = useGameStore.getState();
-    // 1. Immediately switch UI to landing screen (instant responsiveness)
+    // 1. Immediately reset multiplayer state and switch UI to landing screen (instant responsiveness)
+    store.resetMultiplayerState();
     store.setScreen('landing');
-    store.setMultiplayerRoom(null);
-    store.setMyPlayerId(null);
-    store.setIsHost(false);
-    store.setGameMode('singleplayer');
-    store.setRemotePlayers({});
-    store.setIsSpectating(false);
-    store.setIsGhost(false);
-    store.setGhostNotification(null);
-    store.setIsFrozen(false, 0);
-    store.setCanFreezeTarget(null);
     store.setActiveModal('none');
-    store.setMultiplayerResults(null);
-    store.setEliminationReason(null);
 
     // 2. Clear any active scanning timers
     if (this.scanTimerId) {
@@ -326,6 +317,24 @@ export class MultiplayerService {
     const type = data.type;
     const payload = data.payload || {};
     const store = useGameStore.getState();
+
+    // Guard: Discard all in-flight gameplay events if client is not in multiplayer mode or no room active
+    if (store.gameMode !== 'multiplayer' || !store.multiplayerRoom || store.screen === 'landing') {
+      if (
+        type === 'PLAYER_SNAPSHOTS' ||
+        type === 'ROOM_STATE_UPDATE' ||
+        type === 'PHASE_CHANGE' ||
+        type === 'PLAYER_ELIMINATED' ||
+        type === 'GHOST_MODE_ACTIVATED' ||
+        type === 'MATCH_OVER' ||
+        type === 'PLAYER_FROZEN' ||
+        type === 'PLAYER_UNFROZEN' ||
+        type === 'PLAYER_JOINED' ||
+        type === 'PLAYER_LEFT'
+      ) {
+        return;
+      }
+    }
 
     switch (type) {
       case 'ROOM_JOINED': {
@@ -587,6 +596,11 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_SNAPSHOTS': {
+        if (store.gameMode !== 'multiplayer' || !store.multiplayerRoom || store.screen === 'landing') {
+          break;
+        }
+
+        const now = performance.now();
         const snapshots = payload.snapshots || [];
         store.setMatchTimeRemaining(payload.match_time_remaining || store.matchTimeRemaining);
 
@@ -612,6 +626,7 @@ export class MultiplayerService {
             status: snap.status,
             finish_rank: snap.finish_rank,
             is_frozen: snap.is_frozen ?? false,
+            timestamp: now,
           };
         }
         store.setRemotePlayers(currentRemote);

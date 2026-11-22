@@ -433,7 +433,7 @@ export const Player: React.FC = () => {
 
     // Evaluate Environmental Visibility & Shadow Occlusion (Throttled for Performance - Phase 5)
     frameCount.current += 1;
-    const remotePlayersObj = useGameStore.getState().remotePlayers;
+    const remotePlayersObj = gameMode === 'multiplayer' ? useGameStore.getState().remotePlayers : null;
     const remoteList = remotePlayersObj
       ? Object.entries(remotePlayersObj)
           .filter(([_, rp]) => rp.status !== 'eliminated' && rp.status !== 'ghost')

@@ -245,30 +245,39 @@ test('9. World movement vectors W/S/A/D relative to camera yaw', () => {
 test('10. Desktop Touchpad: double-click-and-hold interaction state machine', () => {
   // Simulating pointer-event state machine from ThirdPersonCamera.tsx
   let isRotating = false;
+  let isPrimed = false;
   let lastClickTime = 0;
-  let primeTimeoutActive = false;
 
-  const onPointerDown = (button, now, isUIElement = false) => {
+  const onPointerDown = (button, now, isUIElement = false, detail = 1) => {
     if (isUIElement) return;
     if (button === 2) {
       isRotating = true;
+      isPrimed = false;
       return;
     }
     if (button === 0) {
       const diff = now - lastClickTime;
-      if (diff > 40 && diff < 450) {
+      const isSecondClick =
+        isPrimed ||
+        (lastClickTime > 0 && diff > 0 && diff < 650) ||
+        detail >= 2;
+
+      if (isSecondClick) {
         isRotating = true;
+        isPrimed = false;
         lastClickTime = 0;
-        primeTimeoutActive = false;
       } else {
+        isPrimed = true;
         lastClickTime = now;
-        primeTimeoutActive = true;
       }
     }
   };
 
   const onPointerUp = () => {
-    isRotating = false;
+    if (isRotating) {
+      isRotating = false;
+      isPrimed = false;
+    }
   };
 
   // 1. Initial State: Normal cursor mode
@@ -277,34 +286,50 @@ test('10. Desktop Touchpad: double-click-and-hold interaction state machine', ()
   // 2. First Click at t = 1000ms: Primes camera interaction without locking
   onPointerDown(0, 1000);
   assert.equal(isRotating, false, 'First click primes without rotating');
-  assert.equal(primeTimeoutActive, true, 'Prime window is active');
+  assert.equal(isPrimed, true, 'Prime state is active');
 
-  // Release first click at t = 1050ms
+  // Release first click at t = 1050ms (keeps isPrimed true until second click or timeout)
   onPointerUp();
   assert.equal(isRotating, false);
+  assert.equal(isPrimed, true, 'Releasing first click preserves primed state for second click');
 
-  // 3. Second Click held at t = 1250ms (diff = 250ms <= 450ms)
+  // 3. Second Click held at t = 1250ms (diff = 250ms <= 650ms)
   onPointerDown(0, 1250);
-  assert.equal(isRotating, true, 'Second click within 450ms held activates camera rotation');
+  assert.equal(isRotating, true, 'Second click within 650ms held activates camera rotation');
+  assert.equal(isPrimed, false);
 
   // 4. Release Second Click hold at t = 1800ms
   onPointerUp();
   assert.equal(isRotating, false, 'Releasing hold immediately stops camera rotation');
+  assert.equal(isPrimed, false);
 
-  // 5. Single slow click (diff = 600ms > 450ms) should NOT activate rotation
-  onPointerDown(0, 2000);
+  // 5. Fast touchpad tap-and-drag (diff = 25ms, which previously failed with diff > 40)
+  onPointerDown(0, 2000); // tap 1
   onPointerUp();
-  onPointerDown(0, 2600); // 600ms later
-  assert.equal(isRotating, false, 'Slow separated clicks do not trigger double-click hold');
+  onPointerDown(0, 2025); // tap 2 (25ms later)
+  assert.equal(isRotating, true, 'Fast touchpad tap-to-click immediately activates rotation without requiring a 3rd click');
+  onPointerUp();
+  assert.equal(isRotating, false);
 
-  // 6. Right-click drag immediately activates rotation
-  onPointerDown(2, 3000);
+  // 6. Slow separated clicks (diff = 800ms > 650ms) resets to prime
+  isPrimed = false;
+  lastClickTime = 0;
+  onPointerDown(0, 3000);
+  onPointerUp();
+  // Simulate prime timeout expiring after 650ms
+  isPrimed = false;
+  onPointerDown(0, 3800); // 800ms later
+  assert.equal(isRotating, false, 'Clicks separated by > 650ms do not trigger rotation on slow second click');
+  onPointerUp();
+
+  // 7. Right-click drag immediately activates rotation
+  onPointerDown(2, 4000);
   assert.equal(isRotating, true, 'Right click enables immediate drag rotation');
   onPointerUp();
   assert.equal(isRotating, false);
 
-  // 7. Clicking UI button is ignored
-  onPointerDown(0, 4000, true);
+  // 8. Clicking UI button is ignored
+  onPointerDown(0, 5000, true);
   assert.equal(isRotating, false, 'Clicking UI buttons must never trigger camera rotation');
 });
 

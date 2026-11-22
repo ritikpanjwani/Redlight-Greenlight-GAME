@@ -113,6 +113,7 @@ export interface RemotePlayerState {
   status: MultiplayerPlayerStatus;
   finish_rank?: number | null;
   is_frozen?: boolean;
+  timestamp?: number;
 }
 
 export interface LeaderboardItem {

@@ -24,8 +24,9 @@ class GameEngine {
     this.greenPhasesSurvived = 0;
     this.matchRemainingSeconds = GAME_CONFIG.MATCH_DURATION_SECONDS;
 
-    // Reset store state
+    // Reset store state and ensure pure singleplayer state isolation
     const store = useGameStore.getState();
+    store.resetMultiplayerState();
     store.setGamePhase('COUNTDOWN');
     store.setMatchTimeRemaining(this.matchRemainingSeconds);
     store.setCountdownSeconds(GAME_CONFIG.PRE_GAME_COUNTDOWN_SECONDS);

@@ -203,6 +203,7 @@ export const GameHUD: React.FC = () => {
       multiplayerService.returnToLobby();
     } else {
       gameEngine.cleanup();
+      store.resetMultiplayerState();
       setScreen('landing');
     }
   };
@@ -216,8 +217,9 @@ export const GameHUD: React.FC = () => {
       multiplayerService.leaveRoom();
     } else {
       gameEngine.cleanup();
-      setScreen('landing');
     }
+    store.resetMultiplayerState();
+    setScreen('landing');
   };
 
   // Spectator alive targets

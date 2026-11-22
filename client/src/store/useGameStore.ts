@@ -117,6 +117,7 @@ interface GameState {
   // Multiplayer (Phase 3)
   gameMode: GameMode;
   setGameMode: (mode: GameMode) => void;
+  resetMultiplayerState: () => void;
   myPlayerId: string | null;
   setMyPlayerId: (id: string | null) => void;
   isHost: boolean;
@@ -360,6 +361,28 @@ export const useGameStore = create<GameState>((set, get) => ({
   // Multiplayer (Phase 3)
   gameMode: 'singleplayer',
   setGameMode: (gameMode) => set({ gameMode }),
+  resetMultiplayerState: () =>
+    set({
+      gameMode: 'singleplayer',
+      myPlayerId: null,
+      isHost: false,
+      multiplayerRoom: null,
+      remotePlayers: {},
+      remoteAliveCount: 0,
+      remoteElimCount: 0,
+      aliveSpectateTargets: [],
+      isSpectating: false,
+      isGhost: false,
+      ghostNotification: null,
+      spectateTargetId: null,
+      multiplayerResults: null,
+      recentSniperShots: [],
+      isFrozen: false,
+      frozenUntil: 0,
+      canFreezeTarget: null,
+      freezeCooldownUntil: 0,
+      playerVisibility: 'DIRECTLY_VISIBLE',
+    }),
   myPlayerId: null,
   setMyPlayerId: (myPlayerId) => set({ myPlayerId }),
   isHost: false,

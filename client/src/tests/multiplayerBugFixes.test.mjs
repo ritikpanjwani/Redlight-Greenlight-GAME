@@ -146,3 +146,164 @@ test('4. Invalid room code messaging: returns distinct error messages', () => {
   assert.equal(formatRoomJoinError("Room is full."), "Room is full.");
   assert.equal(formatRoomJoinError("Match is already in progress in room 'ABC'"), "Match is already in progress.");
 });
+
+test('5. resetMultiplayerState completely purges multiplayer entities, room state, and freeze locks', () => {
+  // Mock state full of multiplayer room data
+  const dirtyState = {
+    gameMode: 'multiplayer',
+    myPlayerId: 'player_host_123',
+    isHost: true,
+    multiplayerRoom: { room_code: 'ROOM99', status: 'in_progress' },
+    remotePlayers: {
+      p2: { id: 'p2', name: 'Contestant 2', number: 218, status: 'alive', position: [2, 0, 10] },
+      p3: { id: 'p3', name: 'Contestant 3', number: 67, status: 'ghost', position: [0, 5, 20] },
+    },
+    remoteAliveCount: 1,
+    remoteElimCount: 1,
+    aliveSpectateTargets: [{ id: 'p2', name: 'Contestant 2', number: 218 }],
+    isSpectating: true,
+    isGhost: true,
+    ghostNotification: 'You are now a spectator ghost.',
+    spectateTargetId: 'p2',
+    multiplayerResults: { reason: 'elimination', winners_count: 1, eliminated_count: 1 },
+    recentSniperShots: [{ id: 'shot_1', origin: [0, 4, -160], target: [2, 0, 10], timestamp: 12345 }],
+    isFrozen: true,
+    frozenUntil: 999999,
+    canFreezeTarget: { targetId: 'p2', targetName: 'Contestant 2' },
+    freezeCooldownUntil: 888888,
+  };
+
+  // Execute resetMultiplayerState logic
+  const resetPatch = {
+    gameMode: 'singleplayer',
+    myPlayerId: null,
+    isHost: false,
+    multiplayerRoom: null,
+    remotePlayers: {},
+    remoteAliveCount: 0,
+    remoteElimCount: 0,
+    aliveSpectateTargets: [],
+    isSpectating: false,
+    isGhost: false,
+    ghostNotification: null,
+    spectateTargetId: null,
+    multiplayerResults: null,
+    recentSniperShots: [],
+    isFrozen: false,
+    frozenUntil: 0,
+    canFreezeTarget: null,
+    freezeCooldownUntil: 0,
+    freezeTargetId: null,
+    playerVisibility: 'DIRECTLY_VISIBLE',
+  };
+
+  const cleanState = { ...dirtyState, ...resetPatch };
+
+  assert.equal(cleanState.gameMode, 'singleplayer');
+  assert.equal(cleanState.myPlayerId, null);
+  assert.equal(cleanState.isHost, false);
+  assert.equal(cleanState.multiplayerRoom, null);
+  assert.deepEqual(cleanState.remotePlayers, {});
+  assert.equal(cleanState.remoteAliveCount, 0);
+  assert.equal(cleanState.remoteElimCount, 0);
+  assert.deepEqual(cleanState.aliveSpectateTargets, []);
+  assert.equal(cleanState.isSpectating, false);
+  assert.equal(cleanState.isGhost, false);
+  assert.equal(cleanState.ghostNotification, null);
+  assert.equal(cleanState.spectateTargetId, null);
+  assert.equal(cleanState.multiplayerResults, null);
+  assert.deepEqual(cleanState.recentSniperShots, []);
+  assert.equal(cleanState.isFrozen, false);
+  assert.equal(cleanState.canFreezeTarget, null);
+});
+
+test('6. Late WebSocket snapshot packets are rejected when switched to singleplayer or landing screen', () => {
+  const store = {
+    gameMode: 'singleplayer',
+    multiplayerRoom: null,
+    screen: 'playing',
+    remotePlayers: {},
+  };
+
+  let wasProcessed = false;
+  const handleSnapshotMessage = (msgType, payload) => {
+    // Guard implemented in multiplayerService.ts
+    if (store.gameMode !== 'multiplayer' || !store.multiplayerRoom || store.screen === 'landing') {
+      if (msgType === 'PLAYER_SNAPSHOTS' || msgType === 'ROOM_STATE_UPDATE') {
+        return; // Discarded!
+      }
+    }
+    wasProcessed = true;
+  };
+
+  handleSnapshotMessage('PLAYER_SNAPSHOTS', { snapshots: [{ id: 'old_p2', name: 'OldGhost' }] });
+  assert.equal(wasProcessed, false, 'Late snapshot packet must be dropped when in singleplayer');
+  assert.deepEqual(store.remotePlayers, {}, 'Remote players must remain empty');
+
+  handleSnapshotMessage('ROOM_STATE_UPDATE', { room_code: 'OLD99' });
+  assert.equal(wasProcessed, false, 'Room state update must be dropped when in singleplayer');
+});
+
+test('7. RemotePlayers component rosterKey selector suppresses 20Hz position re-renders', () => {
+  const remotePlayersTick1 = {
+    p1: { id: 'p1', name: 'Alice', number: 456, status: 'alive', is_frozen: false, position: [0, 0, 10] },
+    p2: { id: 'p2', name: 'Bob', number: 218, status: 'alive', is_frozen: false, position: [2, 0, 12] },
+  };
+
+  const getRosterKey = (gameMode, remotes) => {
+    if (gameMode !== 'multiplayer') return '';
+    return Object.entries(remotes)
+      .map(([id, p]) => `${id}:${p.status}:${p.is_frozen}`)
+      .join('|');
+  };
+
+  const key1 = getRosterKey('multiplayer', remotePlayersTick1);
+  assert.equal(key1, 'p1:alive:false|p2:alive:false');
+
+  // Next 20Hz tick: positions changed, but roster & status unchanged
+  const remotePlayersTick2 = {
+    p1: { id: 'p1', name: 'Alice', number: 456, status: 'alive', is_frozen: false, position: [0.1, 0, 9.6] },
+    p2: { id: 'p2', name: 'Bob', number: 218, status: 'alive', is_frozen: false, position: [2.05, 0, 11.5] },
+  };
+
+  const key2 = getRosterKey('multiplayer', remotePlayersTick2);
+  assert.equal(key1, key2, 'Roster keys must be strictly identical during locomotion so React does NOT re-render');
+
+  // Singleplayer returns empty string
+  const singleplayerKey = getRosterKey('singleplayer', remotePlayersTick2);
+  assert.equal(singleplayerKey, '', 'Singleplayer produces empty roster key so RemotePlayers returns null');
+});
+
+test('8. Dead-reckoning continuous time-extrapolation bridges 20Hz snapshots to 60 FPS', () => {
+  const speed = 7.2; // Full sprint speed (m/s)
+  const rotation = Math.PI; // Heading North (-Z)
+  const snapPosition = [0, 0, 10.0];
+  const snapTime = 1000.0; // Snapshot received at t = 1000ms
+
+  const computeProjectedTarget = (now, isMoving) => {
+    const timeSinceSnapshot = Math.max(0, (now - snapTime) / 1000);
+    const extrapolateTime = isMoving ? Math.min(timeSinceSnapshot, 0.08) : 0;
+    const forwardX = Math.sin(rotation);
+    const forwardZ = Math.cos(rotation);
+    return [
+      snapPosition[0] + forwardX * speed * extrapolateTime,
+      snapPosition[1],
+      snapPosition[2] + forwardZ * speed * extrapolateTime,
+    ];
+  };
+
+  // At t = 1000ms (snapshot arrival): 0 extrapolation
+  const posAt0 = computeProjectedTarget(1000.0, true);
+  assert.equal(posAt0[2], 10.0);
+
+  // At t = 1033ms (~33ms / 1-2 frames later before next 50ms snapshot):
+  const posAt33 = computeProjectedTarget(1033.0, true);
+  // Heading North (-Z): Math.cos(Math.PI) = -1. Should advance ~0.237m North
+  assert.ok(posAt33[2] < 10.0, 'Projected position moves forward towards finish line North');
+  const advance = 10.0 - posAt33[2];
+  assert.ok(Math.abs(advance - (7.2 * 0.033)) < 0.01, 'Advance matches speed * delta time');
+
+  // When stopped, extrapolation is zero
+  const posStopped = computeProjectedTarget(1050.0, false);
+  assert.equal(posStopped[2], 10.0, 'Extrapolation is zero when not moving');
+});

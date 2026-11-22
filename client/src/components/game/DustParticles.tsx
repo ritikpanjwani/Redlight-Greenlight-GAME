@@ -88,28 +88,31 @@ export const DustParticles: React.FC = () => {
       }
     }
 
-    // 2. Also check remote players running on sand
-    const remotePlayers = useGameStore.getState().remotePlayers;
-    for (const rp of Object.values(remotePlayers)) {
-      if (
-        rp.is_moving &&
-        rp.status === 'alive' &&
-        rp.position[1] < 0.35 &&
-        Math.random() < 0.22
-      ) {
-        const p = particles.current.find((part) => part.life <= 0);
-        if (p) {
-          p.x = rp.position[0] + (Math.random() - 0.5) * 0.3;
-          p.y = 0.06;
-          p.z = rp.position[2] + 0.2;
-          p.vx = (Math.random() - 0.5) * 0.3;
-          p.vy = 0.2 + Math.random() * 0.25;
-          p.vz = 0.15 + Math.random() * 0.3;
-          p.scale = 0.08;
-          p.maxScale = rp.is_running ? 0.34 : 0.2;
-          p.maxLife = 0.55;
-          p.life = p.maxLife;
-          p.opacity = 0.35;
+    // 2. Also check remote players running on sand (multiplayer only)
+    const currentMode = useGameStore.getState().gameMode;
+    if (currentMode === 'multiplayer') {
+      const remotePlayers = useGameStore.getState().remotePlayers;
+      for (const rp of Object.values(remotePlayers)) {
+        if (
+          rp.is_moving &&
+          rp.status === 'alive' &&
+          rp.position[1] < 0.35 &&
+          Math.random() < 0.22
+        ) {
+          const p = particles.current.find((part) => part.life <= 0);
+          if (p) {
+            p.x = rp.position[0] + (Math.random() - 0.5) * 0.3;
+            p.y = 0.06;
+            p.z = rp.position[2] + 0.2;
+            p.vx = (Math.random() - 0.5) * 0.3;
+            p.vy = 0.2 + Math.random() * 0.25;
+            p.vz = 0.15 + Math.random() * 0.3;
+            p.scale = 0.08;
+            p.maxScale = rp.is_running ? 0.34 : 0.2;
+            p.maxLife = 0.55;
+            p.life = p.maxLife;
+            p.opacity = 0.35;
+          }
         }
       }
     }

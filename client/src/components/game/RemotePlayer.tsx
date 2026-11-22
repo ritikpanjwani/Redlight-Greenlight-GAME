@@ -54,21 +54,33 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
     // Real-time authoritative data without triggering React component re-renders (PERF-001)
     const currentPlayerData = useGameStore.getState().remotePlayers[player.id] || player;
 
-    // 1. Interpolate position smoothly with dead-reckoning extrapolation (NET-004)
+    // 1. Interpolate position smoothly with continuous dead-reckoning extrapolation (NET-004)
+    const now = performance.now();
+    const snapTime = currentPlayerData.timestamp || now;
+    const timeSinceSnapshot = Math.max(0, (now - snapTime) / 1000);
+
+    // Continuous dead-reckoning extrapolation: project forward to bridge 20Hz (50ms) snapshots smoothly
+    const extrapolateTime = currentPlayerData.is_moving && currentPlayerData.speed > 0.15
+      ? Math.min(timeSinceSnapshot, 0.08)
+      : 0;
+
+    const forwardX = Math.sin(currentPlayerData.rotation);
+    const forwardZ = Math.cos(currentPlayerData.rotation);
+
     targetPosRef.current.set(
-      currentPlayerData.position[0],
+      currentPlayerData.position[0] + forwardX * currentPlayerData.speed * extrapolateTime,
       currentPlayerData.position[1],
-      currentPlayerData.position[2]
+      currentPlayerData.position[2] + forwardZ * currentPlayerData.speed * extrapolateTime
     );
 
-    // Dead reckoning extrapolation: if remote player is actively moving, project forward slightly along yaw
-    if (currentPlayerData.is_moving && currentPlayerData.speed > 0.2) {
-      targetPosRef.current.x += Math.sin(currentPlayerData.rotation) * currentPlayerData.speed * dt * 0.35;
-      targetPosRef.current.z += Math.cos(currentPlayerData.rotation) * currentPlayerData.speed * dt * 0.35;
+    // Instant snap if initial spawn or large teleport desync (> 3.5m)
+    if (currentPos.current.distanceTo(targetPosRef.current) > 3.5) {
+      currentPos.current.copy(targetPosRef.current);
+    } else {
+      const posBlend = 1.0 - Math.exp(-24 * dt);
+      currentPos.current.lerp(targetPosRef.current, posBlend);
     }
 
-    const posBlend = 1.0 - Math.exp(-20 * dt);
-    currentPos.current.lerp(targetPosRef.current, posBlend);
     if (rootRef.current) {
       rootRef.current.position.copy(currentPos.current);
       rootRef.current.rotation.set(0, 0, 0);
@@ -663,9 +675,6 @@ export const RemotePlayer = React.memo<RemotePlayerProps>(RemotePlayerComponent,
     p1.id === p2.id &&
     p1.status === p2.status &&
     p1.is_frozen === p2.is_frozen &&
-    p1.is_moving === p2.is_moving &&
-    p1.is_running === p2.is_running &&
-    p1.is_jumping === p2.is_jumping &&
     p1.name === p2.name &&
     p1.number === p2.number &&
     p1.finish_rank === p2.finish_rank
