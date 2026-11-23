@@ -126,7 +126,7 @@ class GameSocketClient {
           const data = JSON.parse(event.data);
           if (data.type === 'PONG') {
             this._ping = Math.round(performance.now() - this.lastPingSentTime);
-            this.notifyStatus();
+            this.notifyStatus(false);
           }
           this.messageHandlers.forEach((handler) => handler(data));
         } catch (e) {
@@ -159,8 +159,9 @@ class GameSocketClient {
   }
 
   private setState(newState: ConnectionState) {
+    const changed = this._connectionState !== newState;
     this._connectionState = newState;
-    this.notifyStatus();
+    this.notifyStatus(changed);
   }
 
   private startPingLoop() {
@@ -173,12 +174,12 @@ class GameSocketClient {
     }, 4000);
   }
 
-  private notifyStatus() {
+  private notifyStatus(connectionStateChanged: boolean = true) {
     const isConn = this._connectionState === 'connected';
     if (this.onStatusChange) {
       this.onStatusChange(isConn, this._ping);
     }
-    if (this.onConnectionStateChange) {
+    if (connectionStateChanged && this.onConnectionStateChange) {
       this.onConnectionStateChange(this._connectionState, this._ping);
     }
   }

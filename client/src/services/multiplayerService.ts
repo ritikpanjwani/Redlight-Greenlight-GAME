@@ -29,16 +29,17 @@ export class MultiplayerService {
       this.handleSocketMessage(data);
     });
 
+    let previousState: string = 'disconnected';
     socketClient.onConnectionStateChange = (state, ping) => {
       const store = useGameStore.getState();
       store.setConnectionStatus(state);
       store.setServerStatus({ connected: state === 'connected', pingMs: ping });
 
-      if (state === 'connected') {
+      if (state === 'connected' && (previousState === 'reconnecting' || previousState === 'disconnected')) {
         // Auto-reconnect if previously in room with secure reconnect token
         const roomCode = store.multiplayerRoom?.room_code;
         const myPlayerId = store.myPlayerId;
-        if (roomCode && myPlayerId) {
+        if (roomCode && myPlayerId && this.reconnectToken) {
           console.log('[MultiplayerService] Attempting automatic reconnection to room', roomCode);
           socketClient.send({
             type: 'RECONNECT_ROOM',
@@ -50,6 +51,7 @@ export class MultiplayerService {
           });
         }
       }
+      previousState = state;
     };
   }
 
@@ -387,7 +389,7 @@ export class MultiplayerService {
           store.setIsFrozen(false, 0);
         }
 
-        if (payload.room_state.status === 'in_progress') {
+        if (payload.room_state.status === 'in_progress' || payload.room_state.status === 'countdown') {
           store.setScreen('playing');
         } else {
           store.setScreen('lobby');
@@ -522,6 +524,55 @@ export class MultiplayerService {
         store.setMatchStats(null);
         store.setMultiplayerResults(null);
         store.setActiveModal('none');
+
+        // Line up all contestants on the starting line with authoritative spawn coordinates
+        const initialRemotes: Record<string, any> = {};
+        if (store.multiplayerRoom?.players) {
+          for (const p of store.multiplayerRoom.players) {
+            if (p.id !== store.myPlayerId) {
+              const pNum = p.number || 1;
+              const pSpawnX = Number((((pNum - 1) % 16 - 7.5) * 3.6).toFixed(2));
+              initialRemotes[p.id] = {
+                id: p.id,
+                name: p.name,
+                number: pNum,
+                position: [pSpawnX, 0, GAME_CONFIG.START_Z],
+                rotation: Math.PI,
+                speed: 0,
+                is_moving: false,
+                is_running: false,
+                is_jumping: false,
+                status: 'alive',
+                finish_rank: null,
+                is_frozen: false,
+                timestamp: performance.now(),
+              };
+            }
+          }
+        }
+        if (Array.isArray(payload.snapshots)) {
+          const now = performance.now();
+          for (const snap of payload.snapshots) {
+            if (snap.id !== store.myPlayerId) {
+              initialRemotes[snap.id] = {
+                id: snap.id,
+                name: snap.name,
+                number: snap.number,
+                position: snap.position || [0, 0, GAME_CONFIG.START_Z],
+                rotation: snap.rotation ?? Math.PI,
+                speed: snap.speed ?? 0,
+                is_moving: snap.is_moving ?? false,
+                is_running: snap.is_running ?? false,
+                is_jumping: snap.is_jumping ?? false,
+                status: snap.status ?? 'alive',
+                finish_rank: snap.finish_rank ?? null,
+                is_frozen: snap.is_frozen ?? false,
+                timestamp: now,
+              };
+            }
+          }
+        }
+        store.setRemotePlayers(initialRemotes);
 
         soundManager.playCountdownBeep(payload.countdown_seconds === 0);
         break;

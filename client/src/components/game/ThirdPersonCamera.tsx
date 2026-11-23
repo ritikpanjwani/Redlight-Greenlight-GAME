@@ -460,16 +460,19 @@ export const ThirdPersonCamera: React.FC = () => {
 
     // Determine focus target (local player or spectated contestant) without triggering React re-renders
     const storeState = useGameStore.getState();
-    let focusX = storeState.playerPosition[0];
-    let focusY = storeState.playerPosition[1];
-    let focusZ = storeState.playerPosition[2];
+    const safePlayerPos = Array.isArray(storeState.playerPosition) && storeState.playerPosition.length >= 3
+      ? storeState.playerPosition
+      : [0, 0, 40];
+    let focusX = safePlayerPos[0];
+    let focusY = safePlayerPos[1];
+    let focusZ = safePlayerPos[2];
 
     if (isSpectating && !isGhost && gameMode === 'multiplayer') {
       const remotes = storeState.remotePlayers;
       if (remotes) {
         const aliveRemotes = Object.values(remotes).filter((p) => p.status === 'alive');
         const target = aliveRemotes.find((p) => p.id === spectateTargetId) || aliveRemotes[0];
-        if (target) {
+        if (target && Array.isArray(target.position) && target.position.length >= 3) {
           focusX = target.position[0];
           focusY = target.position[1];
           focusZ = target.position[2];

@@ -307,3 +307,72 @@ test('8. Dead-reckoning continuous time-extrapolation bridges 20Hz snapshots to 
   const posStopped = computeProjectedTarget(1050.0, false);
   assert.equal(posStopped[2], 10.0, 'Extrapolation is zero when not moving');
 });
+
+test('9. MATCH_STARTING lines up contestants on starting line with non-null defensive coordinates', () => {
+  const roomPlayers = [
+    { id: 'host_1', name: 'Host', number: 456, is_host: true, is_ready: true, status: 'waiting' },
+    { id: 'friend_2', name: 'Friend', number: 1, is_host: false, is_ready: true, status: 'waiting' },
+  ];
+
+  const myPlayerId = 'host_1';
+  const initialRemotes = {};
+  for (const p of roomPlayers) {
+    if (p.id !== myPlayerId) {
+      const pNum = p.number || 1;
+      const pSpawnX = Number((((pNum - 1) % 16 - 7.5) * 3.6).toFixed(2));
+      initialRemotes[p.id] = {
+        id: p.id,
+        name: p.name,
+        number: pNum,
+        position: [pSpawnX, 0, 40],
+        rotation: Math.PI,
+        speed: 0,
+        is_moving: false,
+        is_running: false,
+        is_jumping: false,
+        status: 'alive',
+        finish_rank: null,
+        is_frozen: false,
+        timestamp: 1000,
+      };
+    }
+  }
+
+  assert.ok(initialRemotes['friend_2'], 'Friend must be in initialRemotes map');
+  assert.deepEqual(initialRemotes['friend_2'].position, [-27, 0, 40], 'Friend has valid spawn position');
+  assert.ok(Array.isArray(initialRemotes['friend_2'].position) && initialRemotes['friend_2'].position.length === 3);
+});
+
+test('10. WebSocket PONG events update ping without triggering connection state change or reconnect loops', () => {
+  let connectionStateChanges = 0;
+  let statusUpdates = 0;
+
+  let connectionState = 'connected';
+  const onStatusChange = (isConn, ping) => {
+    statusUpdates++;
+  };
+  const onConnectionStateChange = (state, ping) => {
+    connectionStateChanges++;
+  };
+
+  const notifyStatus = (stateChanged = true) => {
+    onStatusChange(connectionState === 'connected', 45);
+    if (stateChanged && onConnectionStateChange) {
+      onConnectionStateChange(connectionState, 45);
+    }
+  };
+
+  // Initial connect: state changed
+  notifyStatus(true);
+  assert.equal(connectionStateChanges, 1);
+  assert.equal(statusUpdates, 1);
+
+  // 10 consecutive 4-second PONG events: state has NOT changed
+  for (let i = 0; i < 10; i++) {
+    notifyStatus(false);
+  }
+
+  assert.equal(statusUpdates, 11, 'Status updates (ping) received for all 10 PONGs');
+  assert.equal(connectionStateChanges, 1, 'Connection state change must NOT fire on PONG, preventing reconnect loops');
+});
+

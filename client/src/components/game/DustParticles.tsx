@@ -92,10 +92,13 @@ export const DustParticles: React.FC = () => {
     const currentMode = useGameStore.getState().gameMode;
     if (currentMode === 'multiplayer') {
       const remotePlayers = useGameStore.getState().remotePlayers;
-      for (const rp of Object.values(remotePlayers)) {
+      for (const rp of Object.values(remotePlayers || {})) {
         if (
+          rp &&
           rp.is_moving &&
           rp.status === 'alive' &&
+          Array.isArray(rp.position) &&
+          rp.position.length >= 3 &&
           rp.position[1] < 0.35 &&
           Math.random() < 0.22
         ) {

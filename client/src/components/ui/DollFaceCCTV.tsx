@@ -5,6 +5,28 @@ import { useGameStore } from '../../store/useGameStore';
 import { GAME_CONFIG, easeInOutCubic } from '../../game-logic/gameConfig';
 import { Eye, Minimize2, Video } from 'lucide-react';
 
+class CCTVErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(err: any) {
+    console.warn('[DollFaceCCTV] Suppressed CCTV canvas error:', err);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center bg-black/90 text-neutral-400 font-mono text-[10px] p-2 text-center">
+          <Video className="w-5 h-5 text-rose-500 mb-1 animate-pulse" />
+          <span className="text-rose-400 font-bold">SIGNAL LOSS</span>
+          <span className="text-[9px] text-neutral-500">SURVEILLANCE CAM #01</span>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 /**
  * 3D Doll Model & Dynamic Surveillance Camera inside the CCTV Feed
  * Framed perfectly so the full face, pigtails, and shoulders are clearly visible.
@@ -434,14 +456,16 @@ export const DollFaceCCTV: React.FC<DollFaceCCTVProps> = ({ compact = false }) =
       </button>
 
       {/* 3D Surveillance Camera Canvas (low-power, DPR clamped to 1 for PiP view) */}
-      <Canvas
-        camera={{ position: [0, -0.22, 3.75], fov: 44 }}
-        dpr={1}
-        gl={{ antialias: false, alpha: true, powerPreference: 'low-power', depth: true, stencil: false }}
-        className="w-full h-full pointer-events-none"
-      >
-        <DollSurveillanceScene />
-      </Canvas>
+      <CCTVErrorBoundary>
+        <Canvas
+          camera={{ position: [0, -0.22, 3.75], fov: 44 }}
+          dpr={1}
+          gl={{ antialias: false, alpha: true, powerPreference: 'low-power', depth: true, stencil: false }}
+          className="w-full h-full pointer-events-none"
+        >
+          <DollSurveillanceScene />
+        </Canvas>
+      </CCTVErrorBoundary>
 
       {/* Subtle CRT Scanline Overlay */}
       <div

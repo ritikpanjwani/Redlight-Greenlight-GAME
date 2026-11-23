@@ -41,10 +41,14 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
     };
   }, []);
 
-  // Smooth transform interpolation targets
-  const currentPos = useRef(new THREE.Vector3(player.position[0], player.position[1], player.position[2]));
-  const targetPosRef = useRef(new THREE.Vector3(player.position[0], player.position[1], player.position[2]));
-  const currentRot = useRef(player.rotation);
+  // Smooth transform interpolation targets with safe fallbacks
+  const rawPos = player?.position;
+  const safeInitPos: [number, number, number] = Array.isArray(rawPos) && rawPos.length >= 3
+    ? [rawPos[0], rawPos[1], rawPos[2]]
+    : [0, 0, 40];
+  const currentPos = useRef(new THREE.Vector3(safeInitPos[0], safeInitPos[1], safeInitPos[2]));
+  const targetPosRef = useRef(new THREE.Vector3(safeInitPos[0], safeInitPos[1], safeInitPos[2]));
+  const currentRot = useRef(typeof player?.rotation === 'number' ? player.rotation : Math.PI);
   const animTime = useRef(0);
   const eliminationTimeRef = useRef<number | null>(null);
   const eliminationPosRef = useRef<[number, number, number] | null>(null);
@@ -53,6 +57,11 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
     const dt = Math.min(delta, 0.05);
     // Real-time authoritative data without triggering React component re-renders (PERF-001)
     const currentPlayerData = useGameStore.getState().remotePlayers[player.id] || player;
+    const playerPos = Array.isArray(currentPlayerData?.position) && currentPlayerData.position.length >= 3
+      ? currentPlayerData.position
+      : safeInitPos;
+    const playerRot = typeof currentPlayerData?.rotation === 'number' ? currentPlayerData.rotation : Math.PI;
+    const playerSpeed = typeof currentPlayerData?.speed === 'number' ? currentPlayerData.speed : 0;
 
     // 1. Interpolate position smoothly with continuous dead-reckoning extrapolation (NET-004)
     const now = performance.now();
@@ -60,17 +69,17 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
     const timeSinceSnapshot = Math.max(0, (now - snapTime) / 1000);
 
     // Continuous dead-reckoning extrapolation: project forward to bridge 20Hz (50ms) snapshots smoothly
-    const extrapolateTime = currentPlayerData.is_moving && currentPlayerData.speed > 0.15
+    const extrapolateTime = currentPlayerData.is_moving && playerSpeed > 0.15
       ? Math.min(timeSinceSnapshot, 0.08)
       : 0;
 
-    const forwardX = Math.sin(currentPlayerData.rotation);
-    const forwardZ = Math.cos(currentPlayerData.rotation);
+    const forwardX = Math.sin(playerRot);
+    const forwardZ = Math.cos(playerRot);
 
     targetPosRef.current.set(
-      currentPlayerData.position[0] + forwardX * currentPlayerData.speed * extrapolateTime,
-      currentPlayerData.position[1],
-      currentPlayerData.position[2] + forwardZ * currentPlayerData.speed * extrapolateTime
+      playerPos[0] + forwardX * playerSpeed * extrapolateTime,
+      playerPos[1],
+      playerPos[2] + forwardZ * playerSpeed * extrapolateTime
     );
 
     // Instant snap if initial spawn or large teleport desync (> 3.5m)

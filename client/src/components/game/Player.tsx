@@ -397,7 +397,7 @@ export const Player: React.FC = () => {
         const remotes = useGameStore.getState().remotePlayers;
         if (remotes) {
           for (const remote of Object.values(remotes)) {
-            if (remote.status === 'eliminated' || remote.status === 'ghost') continue;
+            if (remote.status === 'eliminated' || remote.status === 'ghost' || !Array.isArray(remote.position) || remote.position.length < 3) continue;
             const rdx = position.current.x - remote.position[0];
             const rdz = position.current.z - remote.position[2];
             const distSq = rdx * rdx + rdz * rdz;
@@ -436,7 +436,7 @@ export const Player: React.FC = () => {
     const remotePlayersObj = gameMode === 'multiplayer' ? useGameStore.getState().remotePlayers : null;
     const remoteList = remotePlayersObj
       ? Object.entries(remotePlayersObj)
-          .filter(([_, rp]) => rp.status !== 'eliminated' && rp.status !== 'ghost')
+          .filter(([_, rp]) => rp.status !== 'eliminated' && rp.status !== 'ghost' && Array.isArray(rp.position) && rp.position.length >= 3)
           .map(([id, rp]) => ({ id, pos: rp.position }))
       : [];
 
@@ -730,7 +730,7 @@ export const Player: React.FC = () => {
 
       const remotes = useGameStore.getState().remotePlayers;
       for (const remote of Object.values(remotes || {})) {
-        if (remote.status !== 'alive' || remote.is_frozen) continue;
+        if (remote.status !== 'alive' || remote.is_frozen || !Array.isArray(remote.position) || remote.position.length < 3) continue;
         const dx = remote.position[0] - myX;
         const dz = remote.position[2] - myZ;
         const dist = Math.hypot(dx, dz);

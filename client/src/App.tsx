@@ -9,6 +9,7 @@ import { MobileControls } from './components/ui/MobileControls';
 import { RoomModals } from './components/ui/RoomModals';
 import { HowToPlayModal } from './components/ui/HowToPlayModal';
 import { SettingsModal } from './components/ui/SettingsModal';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { multiplayerService } from './services/multiplayerService';
 import { soundManager } from './game-logic/audioManager';
 import { disposeTextures } from './utils/textures';
@@ -155,22 +156,24 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {screen === 'landing' ? (
-        <LandingScreen />
-      ) : screen === 'lobby' ? (
-        <LobbyScreen />
-      ) : (
-        <>
-          {/* 3D Game Canvas */}
-          <GameCanvas />
+      <ErrorBoundary fallbackTitle="Application Interface Interrupted">
+        {screen === 'landing' ? (
+          <LandingScreen />
+        ) : screen === 'lobby' ? (
+          <LobbyScreen />
+        ) : (
+          <ErrorBoundary fallbackTitle="Arena 3D Simulation Interrupted">
+            {/* 3D Game Canvas */}
+            <GameCanvas />
 
-          {/* In-Game HUD & Overlays */}
-          <GameHUD />
+            {/* In-Game HUD & Overlays */}
+            <GameHUD />
 
-          {/* Virtual Mobile Joystick and Touch Buttons */}
-          {touchControls && <MobileControls />}
-        </>
-      )}
+            {/* Virtual Mobile Joystick and Touch Buttons */}
+            {touchControls && <MobileControls />}
+          </ErrorBoundary>
+        )}
+      </ErrorBoundary>
 
       {/* Global Modals (Accessible from Landing Screen or In-Game HUD) */}
       <RoomModals />

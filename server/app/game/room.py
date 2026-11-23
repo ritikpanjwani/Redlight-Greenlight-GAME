@@ -1269,17 +1269,27 @@ class GameRoom:
             # 1. Countdown Phase (3, 2, 1)
             for sec in range(PRE_GAME_COUNTDOWN_SECONDS, 0, -1):
                 self.countdown_seconds = sec
+                snapshots = [p.to_snapshot_dict() for p in self.players.values()]
                 await self.broadcast({
                     "type": WebSocketAction.MATCH_STARTING,
-                    "payload": {"countdown_seconds": sec},
+                    "payload": {
+                        "countdown_seconds": sec,
+                        "match_generation": self.match_generation,
+                        "snapshots": snapshots,
+                    },
                 })
                 await asyncio.sleep(1.0)
 
             # Broadcast final 0 cue ("SURVIVE!" / start chime)
             self.countdown_seconds = 0
+            snapshots = [p.to_snapshot_dict() for p in self.players.values()]
             await self.broadcast({
                 "type": WebSocketAction.MATCH_STARTING,
-                "payload": {"countdown_seconds": 0},
+                "payload": {
+                    "countdown_seconds": 0,
+                    "match_generation": self.match_generation,
+                    "snapshots": snapshots,
+                },
             })
 
             # 2. Enter Active Match

@@ -267,6 +267,7 @@ export function evaluatePlayerVisibility(
     }
     if (blockedByObstacle[i] === null) {
       for (const other of otherAlivePlayers) {
+        if (!other || !Array.isArray(other.pos) || other.pos.length < 3) continue;
         if (eyeZ < other.pos[2] && other.pos[2] < pz) {
           if (intersectSegmentCylinder(DOLL_EYE_POSITION, pt, other.pos, 0.4, 1.8)) {
             blockedByPlayer[i] = other.id;
