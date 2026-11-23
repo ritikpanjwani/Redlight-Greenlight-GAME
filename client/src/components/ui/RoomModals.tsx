@@ -520,7 +520,7 @@ export const RoomModals: React.FC = () => {
                                 : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/40 cursor-pointer active:scale-95'
                             }`}
                           >
-                            <span>{isFull ? 'Full' : !canJoin ? 'In Progress' : 'Join'}</span>
+                            <span>{isFull ? 'Room Full' : !canJoin ? 'Match in Progress' : 'Join'}</span>
                             {canJoin && <ArrowRight className="w-3.5 h-3.5" />}
                           </button>
                         </div>

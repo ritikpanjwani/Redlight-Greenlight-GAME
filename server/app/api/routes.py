@@ -106,11 +106,11 @@ async def preview_join_room(req: JoinRoomRequest):
         raise HTTPException(status_code=404, detail="Room doesn't exist.")
 
     if room.is_full:
-        raise HTTPException(status_code=400, detail="Room is full.")
+        raise HTTPException(status_code=400, detail="Room Full.")
 
     status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
     if status_val != "lobby":
-        raise HTTPException(status_code=400, detail="Match is already in progress.")
+        raise HTTPException(status_code=400, detail="Match in Progress.")
 
     return {
         "success": True,
@@ -272,10 +272,10 @@ async def websocket_endpoint(websocket: WebSocket):
                     err_text = str(ve)
                     if "does not exist" in err_text or "not exist" in err_text:
                         display_msg = "Room doesn't exist."
-                    elif "is full" in err_text:
-                        display_msg = "Room is full."
-                    elif "already in progress" in err_text:
-                        display_msg = "Match is already in progress."
+                    elif "is full" in err_text or "full" in err_text.lower():
+                        display_msg = "Room Full."
+                    elif "already in progress" in err_text or "in progress" in err_text.lower():
+                        display_msg = "Match in Progress."
                     elif "Player name" in err_text:
                         display_msg = err_text
                     else:
@@ -294,10 +294,10 @@ async def websocket_endpoint(websocket: WebSocket):
                     err_text = str(e)
                     if "does not exist" in err_text or "not exist" in err_text:
                         display_msg = "Room doesn't exist."
-                    elif "is full" in err_text:
-                        display_msg = "Room is full."
-                    elif "already in progress" in err_text:
-                        display_msg = "Match is already in progress."
+                    elif "is full" in err_text or "full" in err_text.lower():
+                        display_msg = "Room Full."
+                    elif "already in progress" in err_text or "in progress" in err_text.lower():
+                        display_msg = "Match in Progress."
                     else:
                         display_msg = "Unable to join room. Please check the code and try again."
 

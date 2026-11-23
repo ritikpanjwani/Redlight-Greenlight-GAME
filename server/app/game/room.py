@@ -121,7 +121,7 @@ class RoomPlayer:
         self.elimination_position: Optional[List[float]] = None
         self.elimination_distance: Optional[float] = None
 
-        # Freeze Ability Status (4.0s duration, 8.0s cooldown)
+        # Freeze Ability Status (4.0s duration, 15.0s cooldown)
         self.is_frozen: bool = False
         self.frozen_until: float = 0.0
         self.frozen_position: Optional[List[float]] = None
@@ -315,9 +315,9 @@ class GameRoom:
 
     def add_player(self, player_id: str, name: str, websocket: WebSocket) -> RoomPlayer:
         if self.is_full:
-            raise ValueError("Room is at maximum capacity (12 players)")
+            raise ValueError("Room Full.")
         if self.status != RoomStatus.LOBBY:
-            raise ValueError("Match is already in progress in this room")
+            raise ValueError("Match in Progress.")
 
         is_host = (player_id == self.host_id) or (len(self.players) == 0)
         if is_host:

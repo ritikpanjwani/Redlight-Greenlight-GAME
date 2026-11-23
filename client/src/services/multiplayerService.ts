@@ -218,6 +218,7 @@ export class MultiplayerService {
     store.setIsFrozen(false, 0);
     store.setFreezeCooldownUntil(0);
     store.setCanFreezeTarget(null);
+    store.setRemotePlayers({});
 
     // 2. Clear any active scanning timers
     if (this.scanTimerId) {
@@ -460,8 +461,8 @@ export class MultiplayerService {
           this.matchGeneration = payload.match_generation;
         }
         store.setMultiplayerRoom(payload);
-        if (payload.host_id === store.myPlayerId) {
-          store.setIsHost(true);
+        if (payload.host_id) {
+          store.setIsHost(payload.host_id === store.myPlayerId);
         }
         break;
       }
@@ -469,6 +470,9 @@ export class MultiplayerService {
       case 'PLAYER_JOINED': {
         if (store.multiplayerRoom && store.screen !== 'landing') {
           store.setMultiplayerRoom(payload.room_state);
+          if (payload.room_state?.host_id) {
+            store.setIsHost(payload.room_state.host_id === store.myPlayerId);
+          }
         }
         break;
       }
@@ -477,8 +481,8 @@ export class MultiplayerService {
         if (store.multiplayerRoom && store.screen !== 'landing') {
           store.setMultiplayerRoom(payload.room_state);
         }
-        if (payload.new_host_id === store.myPlayerId) {
-          store.setIsHost(true);
+        if (payload.new_host_id) {
+          store.setIsHost(payload.new_host_id === store.myPlayerId);
         }
         // Remove from remote players map if present
         if (payload.player_id) {
@@ -803,6 +807,9 @@ export class MultiplayerService {
         }
         soundManager.stopAll();
         store.setMultiplayerRoom(payload);
+        if (payload.host_id) {
+          store.setIsHost(payload.host_id === store.myPlayerId);
+        }
         store.setScreen('lobby');
         store.setGamePhase('WAITING');
         store.setIsSpectating(false);

@@ -64,12 +64,12 @@ class RoomManager:
             code = room_code.strip().upper()
             room = self.rooms.get(code)
             if not room:
-                raise ValueError(f"Room '{code}' does not exist or has expired")
+                raise ValueError("Room doesn't exist.")
             if room.is_full:
-                raise ValueError(f"Room '{code}' is full (maximum {room.max_players} players)")
+                raise ValueError("Room Full.")
             status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
             if status_val != "lobby":
-                raise ValueError(f"Match is already in progress in room '{code}'")
+                raise ValueError("Match in Progress.")
 
             # Clean up stale disconnected session if player is reconnecting on same dead socket
             stale_pids = [
@@ -176,8 +176,8 @@ class RoomManager:
                 return
 
             status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
-            if status_val == "in_progress" and player:
-                # Match in progress: allow 20-second grace period for ALL player states
+            if status_val in ("in_progress", "countdown") and player:
+                # Match in progress or countdown: allow 20-second grace period for ALL player states
                 # (Alive, Frozen, Eliminated, Ghost, Finished)
                 room.mark_player_disconnected(player_id)
                 await room.broadcast({

@@ -27,7 +27,7 @@ def test_full_room_code_http_returns_400():
     try:
         res = client.post("/api/rooms/join", json={"room_code": code, "player_name": "Player3"})
         assert res.status_code == 400
-        assert res.json()["detail"] == "Room is full."
+        assert res.json()["detail"] in ("Room Full.", "Room is full.")
     finally:
         room_manager.rooms.pop(code, None)
 
@@ -43,7 +43,7 @@ def test_in_progress_room_http_returns_400():
     try:
         res = client.post("/api/rooms/join", json={"room_code": code, "player_name": "LatePlayer"})
         assert res.status_code == 400
-        assert res.json()["detail"] == "Match is already in progress."
+        assert res.json()["detail"] in ("Match in Progress.", "Match is already in progress.")
     finally:
         room_manager.rooms.pop(code, None)
 
