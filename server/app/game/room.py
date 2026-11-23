@@ -120,6 +120,8 @@ class RoomPlayer:
         self.is_ghost: bool = False
         self.elimination_position: Optional[List[float]] = None
         self.elimination_distance: Optional[float] = None
+        self.last_elimination_distance: Optional[float] = None
+        self.last_elimination_reason: Optional[str] = None
 
         # Freeze Ability Status (4.0s duration, 15.0s cooldown)
         self.is_frozen: bool = False
@@ -153,6 +155,8 @@ class RoomPlayer:
         self.finish_rank = None
         self.finish_time = None
         self.elimination_reason = None
+        self.last_elimination_distance = None
+        self.last_elimination_reason = None
 
     def reset_for_lobby(self):
         self.status = PlayerStatus.WAITING
@@ -505,11 +509,23 @@ class GameRoom:
         if not player:
             return
 
+        # Cancel any active ghost or freeze task for this player
+        if player_id in self.ghost_tasks:
+            t = self.ghost_tasks.pop(player_id)
+            if not t.done():
+                t.cancel()
+        if player_id in self.freeze_tasks:
+            t = self.freeze_tasks.pop(player_id)
+            if not t.done():
+                t.cancel()
+
         # Reset player state back to lobby waiting state
         player.reset_for_lobby()
 
-        # If the host returns to lobby and match was finished, room status transitions to LOBBY
-        if player.is_host or self.status == RoomStatus.FINISHED:
+        # If the match was finished, room status transitions to LOBBY
+        # If the match is still IN_PROGRESS (e.g. eliminated contestant returned to lobby early),
+        # the room and ongoing match continue uninterrupted for surviving contestants.
+        if self.status == RoomStatus.FINISHED:
             self.status = RoomStatus.LOBBY
             self.game_phase = "WAITING"
             self.match_time_remaining = MATCH_DURATION_SECONDS
@@ -686,8 +702,8 @@ class GameRoom:
         for other in self.players.values():
             if other.id == player.id:
                 continue
-            # Non-colliding states: ghosts, finished safe-zone contestants, and eliminated corpses
-            if other.is_ghost or other.status in (PlayerStatus.GHOST, PlayerStatus.ELIMINATED, PlayerStatus.FINISHED):
+            # Non-colliding states: ghosts, finished safe-zone contestants, waiting lobby players, and eliminated corpses
+            if other.is_ghost or other.status in (PlayerStatus.GHOST, PlayerStatus.ELIMINATED, PlayerStatus.FINISHED, PlayerStatus.WAITING):
                 continue
             if player.status == PlayerStatus.FINISHED:
                 continue
@@ -992,6 +1008,8 @@ class GameRoom:
         # Record frozen elimination metrics before transition to ghost flight
         player.elimination_position = list(player.position)
         player.elimination_distance = round(max(0.0, START_Z - player.position[2]), 1)
+        player.last_elimination_distance = player.elimination_distance
+        player.last_elimination_reason = reason
         player.status = PlayerStatus.ELIMINATED
         player.is_ghost = False  # Stays false during collapse animation!
         player.elimination_reason = reason
@@ -1106,6 +1124,8 @@ class GameRoom:
         def get_elim_dist(p: RoomPlayer) -> float:
             if p.elimination_distance is not None:
                 return p.elimination_distance
+            if p.last_elimination_distance is not None:
+                return p.last_elimination_distance
             return round(max(0.0, START_Z - p.position[2]), 1)
 
         # Three-tier ranking order (RULE 6):
@@ -1194,7 +1214,7 @@ class GameRoom:
                     number=p.number,
                     status=PlayerStatus.ELIMINATED,
                     distance_traveled=dist_traveled,
-                    elimination_reason=p.elimination_reason or "Eliminated",
+                    elimination_reason=p.elimination_reason or p.last_elimination_reason or "Eliminated",
                 )
             )
             current_rank += 1
@@ -1370,7 +1390,7 @@ class GameRoom:
                 # Broadcast snapshots periodically
                 if now - last_snapshot_time >= snapshot_interval:
                     last_snapshot_time = now
-                    snapshots = [p.to_snapshot_dict() for p in self.players.values()]
+                    snapshots = [p.to_snapshot_dict() for p in self.players.values() if p.status != PlayerStatus.WAITING]
 
                     await self.broadcast({
                         "type": WebSocketAction.PLAYER_SNAPSHOTS,

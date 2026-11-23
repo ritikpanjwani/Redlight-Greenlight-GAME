@@ -190,6 +190,8 @@ export class MultiplayerService {
       clearTimeout(this.stopScanTimerId);
       this.stopScanTimerId = null;
     }
+    soundManager.setDollAudioSilenced(true);
+    soundManager.stopAll();
 
     // 3. Notify backend safely
     if (socketClient.isConnected) {
@@ -229,6 +231,8 @@ export class MultiplayerService {
       clearTimeout(this.stopScanTimerId);
       this.stopScanTimerId = null;
     }
+    soundManager.setDollAudioSilenced(true);
+    soundManager.stopAll();
     soundManager.stopAll();
 
     // 3. Notify backend that player has returned to lobby
@@ -379,6 +383,8 @@ export class MultiplayerService {
         if (payload.status === 'eliminated' || payload.status === 'ghost') {
           store.setIsSpectating(true);
           store.setIsGhost(true);
+          soundManager.setDollAudioSilenced(true);
+          soundManager.stopAll();
         } else if (payload.status === 'finished') {
           store.setHasFinished(true);
         }
@@ -396,8 +402,14 @@ export class MultiplayerService {
           store.setScreen('lobby');
         }
 
-        // Mid-match Red Light state restoration on reconnection (DOLL-003)
-        if (payload.game_phase === 'RED_LIGHT') {
+        const isPlayerAlive = payload.status === 'alive';
+        if (!isPlayerAlive || payload.room_state.status !== 'in_progress') {
+          soundManager.setDollAudioSilenced(true);
+          soundManager.stopAll();
+        }
+
+        // Mid-match Red Light state restoration on reconnection (DOLL-003) - only for living contestants in arena
+        if (isPlayerAlive && payload.game_phase === 'RED_LIGHT') {
           soundManager.stopGreenLightMelody();
           const roomState = payload.room_state;
           const serverNow = payload.server_time || Date.now() / 1000;
@@ -509,6 +521,7 @@ export class MultiplayerService {
         if (payload.match_generation !== undefined) {
           this.matchGeneration = payload.match_generation;
         }
+        soundManager.setDollAudioSilenced(false);
         store.setGameMode('multiplayer');
         store.setScreen('playing');
         store.setGamePhase('COUNTDOWN');
@@ -598,6 +611,21 @@ export class MultiplayerService {
           this.stopScanTimerId = null;
         }
 
+        // If player is dead, spectating, in ghost mode, or already in the lobby:
+        // Do NOT trigger any doll audio, scanning sounds, or audio timers for this eliminated player!
+        const isDeadOrLobby =
+          store.screen === 'lobby' ||
+          store.isGhost ||
+          store.isSpectating ||
+          store.gamePhase === 'PLAYER_ELIMINATED' ||
+          store.gamePhase === 'TIME_UP';
+
+        if (isDeadOrLobby) {
+          soundManager.setDollAudioSilenced(true);
+          soundManager.stopAll();
+          break;
+        }
+
         if (nextPhase === 'GREEN_LIGHT') {
           soundManager.stopDollScanningSound();
           movementDetector.exitRedLight();
@@ -651,7 +679,7 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_SNAPSHOTS': {
-        if (store.gameMode !== 'multiplayer' || !store.multiplayerRoom || store.screen === 'landing') {
+        if (store.gameMode !== 'multiplayer' || !store.multiplayerRoom || store.screen === 'landing' || store.screen === 'lobby') {
           break;
         }
 
@@ -708,7 +736,17 @@ export class MultiplayerService {
           store.setGamePhase('PLAYER_ELIMINATED');
           store.setEliminationReason(payload.reason);
           store.setSpeed(0);
+          soundManager.setDollAudioSilenced(true);
           soundManager.stopGreenLightMelody();
+          soundManager.stopDollScanningSound();
+          if (this.scanTimerId !== null) {
+            window.clearTimeout(this.scanTimerId);
+            this.scanTimerId = null;
+          }
+          if (this.stopScanTimerId !== null) {
+            window.clearTimeout(this.stopScanTimerId);
+            this.stopScanTimerId = null;
+          }
         } else {
           // Remote player eliminated: set status to 'eliminated' so collapse animation plays
           store.setRemotePlayers((prev) => {
@@ -734,6 +772,16 @@ export class MultiplayerService {
         }
 
         if (payload.player_id === store.myPlayerId) {
+          soundManager.setDollAudioSilenced(true);
+          soundManager.stopAll();
+          if (this.scanTimerId !== null) {
+            window.clearTimeout(this.scanTimerId);
+            this.scanTimerId = null;
+          }
+          if (this.stopScanTimerId !== null) {
+            window.clearTimeout(this.stopScanTimerId);
+            this.stopScanTimerId = null;
+          }
           store.setIsGhost(true);
           store.setIsSpectating(true);
           store.setGhostNotification('ELIMINATED — GHOST MODE ACTIVATED');
@@ -784,10 +832,13 @@ export class MultiplayerService {
           window.clearTimeout(this.stopScanTimerId);
           this.stopScanTimerId = null;
         }
+        soundManager.setDollAudioSilenced(true);
+        soundManager.stopAll();
         store.setGamePhase('MATCH_OVER');
         store.setMultiplayerResults(payload);
-        store.setActiveModal('multiplayerResults');
-        soundManager.stopAll();
+        if (store.screen !== 'lobby') {
+          store.setActiveModal('multiplayerResults');
+        }
         break;
       }
 
@@ -805,6 +856,7 @@ export class MultiplayerService {
           window.clearTimeout(this.stopScanTimerId);
           this.stopScanTimerId = null;
         }
+        soundManager.setDollAudioSilenced(true);
         soundManager.stopAll();
         store.setMultiplayerRoom(payload);
         if (payload.host_id) {

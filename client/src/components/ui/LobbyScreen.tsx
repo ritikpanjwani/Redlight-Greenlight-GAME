@@ -333,7 +333,11 @@ export const LobbyScreen: React.FC = () => {
 
                   {/* Single Clean Status Badge (Eliminates Duplicate Badges) */}
                   <div className="shrink-0 ml-2">
-                    {p.is_host ? (
+                    {p.status && p.status !== 'waiting' && multiplayerRoom.status === 'in_progress' ? (
+                      <span className="flex items-center gap-1 text-[11px] font-semibold text-sky-300 bg-sky-950/40 border border-sky-500/40 px-2 py-1 rounded-lg font-mono">
+                        <Clock className="w-3.5 h-3.5 text-sky-400 animate-pulse" /> IN ARENA
+                      </span>
+                    ) : p.is_host ? (
                       <span className="flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-1 rounded-lg font-mono">
                         <Shield className="w-3.5 h-3.5 text-amber-400" /> HOST
                       </span>

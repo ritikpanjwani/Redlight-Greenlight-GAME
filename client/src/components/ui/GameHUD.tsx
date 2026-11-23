@@ -211,6 +211,25 @@ export const GameHUD: React.FC = () => {
 
   const handleReturnToLobby = () => {
     soundManager.unlockAudio();
+    soundManager.setDollAudioSilenced(true);
+    soundManager.stopAll();
+    const store = useGameStore.getState();
+    store.setIsGhost(false);
+    store.setIsSpectating(false);
+    store.setGhostNotification(null);
+    if (gameMode === 'multiplayer') {
+      multiplayerService.returnToLobby();
+    } else {
+      gameEngine.cleanup();
+      store.resetMultiplayerState();
+      setScreen('landing');
+    }
+  };
+
+  const handleGhostLeaveGame = () => {
+    soundManager.unlockAudio();
+    soundManager.setDollAudioSilenced(true);
+    soundManager.stopAll();
     const store = useGameStore.getState();
     store.setIsGhost(false);
     store.setIsSpectating(false);
@@ -225,6 +244,12 @@ export const GameHUD: React.FC = () => {
   };
 
   const handleExitToMenu = (skipConfirm: boolean | React.MouseEvent = false) => {
+    // If player is dead or in ghost/spectator mode in multiplayer, return them directly to the lobby without forfeit modal
+    if (gameMode === 'multiplayer' && (isGhost || isSpectating || gamePhase === 'PLAYER_ELIMINATED')) {
+      handleGhostLeaveGame();
+      return;
+    }
+
     // If mid-match and not yet finished or time up, request confirmation to prevent accidental forfeits
     const isMidMatch =
       gamePhase !== 'MATCH_OVER' &&
@@ -429,12 +454,12 @@ export const GameHUD: React.FC = () => {
                 {/* Accessible Leave Game button for Ghost / Spectator on mobile */}
                 {(isGhost || isSpectating) && (
                   <button
-                    onClick={handleExitToMenu}
+                    onClick={handleGhostLeaveGame}
                     className="px-2 py-1 rounded-lg border border-red-700/80 bg-red-950/90 text-red-300 font-mono text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm cursor-pointer"
-                    title="Leave Game"
+                    title="Leave Game and Return to Lobby"
                   >
                     <LogOut className="w-3 h-3 text-red-400" />
-                    <span>Exit</span>
+                    <span>Return to Lobby</span>
                   </button>
                 )}
 
@@ -612,7 +637,7 @@ export const GameHUD: React.FC = () => {
                   {/* Accessible Leave Game button for Ghost / Spectator on desktop */}
                   {(isGhost || isSpectating) && (
                     <button
-                      onClick={handleExitToMenu}
+                      onClick={handleGhostLeaveGame}
                       className="min-h-[40px] px-3 rounded-xl border border-red-700/80 bg-red-950/85 hover:bg-red-900 active:scale-95 text-red-300 hover:text-white transition-all backdrop-blur-md flex items-center gap-1.5 font-mono text-xs font-bold cursor-pointer shadow-md"
                       title="Leave Game and Return to Lobby"
                     >
@@ -736,9 +761,9 @@ export const GameHUD: React.FC = () => {
               </>
             )}
             <button
-              onClick={handleExitToMenu}
+              onClick={handleGhostLeaveGame}
               className="px-3 sm:px-3.5 py-1 sm:py-1.5 bg-red-950/80 hover:bg-red-900 active:scale-95 border border-red-700/70 text-xs font-bold rounded-lg text-red-200 hover:text-white flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-              title="Leave Game and Return to Main Menu"
+              title="Leave Game and Return to Lobby"
             >
               <LogOut className="w-3.5 h-3.5 text-red-400" />
               <span>Leave Game</span>

@@ -42,6 +42,7 @@ class GameEngine {
     store.setSpectateTargetId(null);
 
     movementDetector.reset();
+    soundManager.setDollAudioSilenced(false);
     soundManager.stopAll();
 
     // Begin 3, 2, 1 Countdown
@@ -234,6 +235,7 @@ class GameEngine {
     store.setSpeed(0);
 
     store.triggerSniperShot(store.playerPosition, [0.0, 4.2, GAME_CONFIG.DOLL_Z + 0.8]);
+    soundManager.setDollAudioSilenced(true);
     soundManager.stopAll();
     soundManager.playEliminationSound();
 
@@ -310,6 +312,7 @@ class GameEngine {
     store.setSpeed(0);
 
     store.triggerSniperShot(store.playerPosition, [0.0, 4.2, GAME_CONFIG.DOLL_Z + 0.8]);
+    soundManager.setDollAudioSilenced(true);
     soundManager.stopAll();
     soundManager.playEliminationSound();
 
@@ -372,6 +375,7 @@ class GameEngine {
       clearTimeout(this.ghostTimeoutId);
       this.ghostTimeoutId = null;
     }
+    soundManager.setDollAudioSilenced(true);
     soundManager.stopAll();
     movementDetector.reset();
   }

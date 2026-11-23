@@ -13,6 +13,7 @@ export const RemotePlayers: React.FC = () => {
     state.gameMode !== 'multiplayer'
       ? ''
       : Object.entries(state.remotePlayers)
+          .filter(([, p]) => p.status !== 'waiting')
           .map(([id, p]) => `${id}:${p.status}:${p.is_frozen}`)
           .join('|')
   );
@@ -24,7 +25,9 @@ export const RemotePlayers: React.FC = () => {
 
   // Stable list of contestants derived only when roster membership or statuses change
   const playerList = useMemo(() => {
-    return Object.values(useGameStore.getState().remotePlayers);
+    return Object.values(useGameStore.getState().remotePlayers).filter(
+      (p) => p.status !== 'waiting'
+    );
   }, [rosterKey]);
 
   return (

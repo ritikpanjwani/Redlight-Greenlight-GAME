@@ -40,6 +40,7 @@ class SoundManager {
   private audioLoadingError: string | null = null;
   private currentPlaybackCycleId: number = 0;
   private onSongCompletedCallback: (() => void) | null = null;
+  private dollAudioSilenced: boolean = false;
 
   // Fallback synthesized melody state
   private melodyTimeout: number | null = null;
@@ -359,6 +360,11 @@ class SoundManager {
     onSongCompleted?: () => void,
     cycleId?: number
   ) {
+    // If doll audio is silenced for this player (e.g. eliminated, ghost, or in lobby), drop immediately
+    if (this.dollAudioSilenced) {
+      return;
+    }
+
     // Prevent duplicate audio playback for the same cycle
     if (
       typeof cycleId === 'number' &&
@@ -791,6 +797,7 @@ class SoundManager {
    * Sharp alarm and mechanical servo cue sounded when doll starts turning to RED LIGHT
    */
   public playRedLightAlert() {
+    if (this.dollAudioSilenced) return;
     this.initContext();
     if (!this.ctx || !this.sfxGain) return;
 
@@ -954,6 +961,7 @@ class SoundManager {
    * Stops immediately when surveillance window ends.
    */
   public startDollScanningSound() {
+    if (this.dollAudioSilenced) return;
     this.initContext();
     if (this.isScanningSoundPlaying) {
       return; // Already playing: avoid duplicate audio playback or glitchy restarts
@@ -1045,6 +1053,23 @@ class SoundManager {
 
   public getAudioLoadingError(): string | null {
     return this.audioLoadingError;
+  }
+
+  /**
+   * Toggles complete silencing of doll audio (chant, servo alerts, and scanning).
+   * Used when player dies, spectates, or returns to the lobby so living players continue
+   * their synchronized audio while the eliminated player experiences zero doll sound.
+   */
+  public setDollAudioSilenced(silenced: boolean) {
+    this.dollAudioSilenced = silenced;
+    if (silenced) {
+      this.stopGreenLightMelody();
+      this.stopDollScanningSound();
+    }
+  }
+
+  public isDollAudioSilenced(): boolean {
+    return this.dollAudioSilenced;
   }
 
   /**
