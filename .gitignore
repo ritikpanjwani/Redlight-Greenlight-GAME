@@ -43,3 +43,4 @@ htmlcov/
 browser_evidence/
 test_results/
 .eslintcache
+scratch/

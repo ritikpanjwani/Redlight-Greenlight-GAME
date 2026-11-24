@@ -176,8 +176,8 @@ class RoomManager:
                 return
 
             status_val = room.status.value if hasattr(room.status, "value") else str(room.status)
-            if status_val in ("in_progress", "countdown") and player:
-                # Match in progress or countdown: allow 20-second grace period for ALL player states
+            if status_val in ("in_progress", "countdown", "finished") and player:
+                # Match in progress, countdown, or finished (results/rematch): allow 20-second grace period for ALL player states
                 # (Alive, Frozen, Eliminated, Ghost, Finished)
                 room.mark_player_disconnected(player_id)
                 await room.broadcast({

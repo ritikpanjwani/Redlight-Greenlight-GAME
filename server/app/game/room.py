@@ -531,9 +531,10 @@ class GameRoom:
             self.match_time_remaining = MATCH_DURATION_SECONDS
             self.finished_count = 0
             self.detection_armed = False
-            # Prune disconnected players upon return to lobby
+            # Only prune disconnected players whose 20s grace period has expired
+            now = time.time()
             for pid, p in list(self.players.items()):
-                if not p.is_connected:
+                if not p.is_connected and p.disconnected_at and (now - p.disconnected_at >= 20.0):
                     self.remove_player(pid)
 
         self.schedule_task(
@@ -550,9 +551,10 @@ class GameRoom:
         if initiating_player_id != self.host_id:
             raise PermissionError("Only the room host can start the match")
 
-        # Prune any disconnected players before validating readiness
+        # Only prune disconnected players whose 20s grace period has expired
+        now = time.time()
         for pid, player in list(self.players.items()):
-            if not player.is_connected:
+            if not player.is_connected and player.disconnected_at and (now - player.disconnected_at >= 20.0):
                 self.remove_player(pid)
 
         connected_players = [p for p in self.players.values() if p.is_connected]
@@ -1299,9 +1301,10 @@ class GameRoom:
                 t.cancel()
         self.ghost_tasks.clear()
 
-        # Prune any disconnected players before returning to lobby (PREVENT GHOST AVATARS IN REMATCH)
+        # Only prune disconnected players whose 20s grace period has expired
+        now = time.time()
         for pid, player in list(self.players.items()):
-            if not player.is_connected:
+            if not player.is_connected and player.disconnected_at and (now - player.disconnected_at >= 20.0):
                 self.remove_player(pid)
 
         for player in self.players.values():
