@@ -3,7 +3,7 @@ import asyncio
 import time
 import json
 from unittest.mock import AsyncMock
-from server.app.game.room import GameRoom, RoomPlayer, PlayerStatus, START_Z
+from server.app.game.room import GameRoom, RoomPlayer, RoomStatus, PlayerStatus, START_Z
 
 
 class MockWebSocket:
@@ -99,6 +99,10 @@ async def test_consecutive_matches_stress_12_players():
         # Simulate snapshot broadcast
         snapshots = [p.to_snapshot_dict() for p in room.players.values()]
         assert len(snapshots) == 12
+
+        # Conclude match before rematch (premature reset during countdown/in_progress is rejected)
+        room.status = RoomStatus.FINISHED
+        room.game_phase = "MATCH_OVER"
 
         # Reset for rematch
         room.reset_to_lobby("host")

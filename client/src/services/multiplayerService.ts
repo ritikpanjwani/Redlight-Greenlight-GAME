@@ -247,6 +247,11 @@ export class MultiplayerService {
   }
 
   public requestRematch() {
+    const store = useGameStore.getState();
+    if (store.screen === 'playing' && store.gamePhase !== 'MATCH_OVER') {
+      console.warn('[MultiplayerService] Rematch is only available after the match finishes and players return to the lobby.');
+      return;
+    }
     socketClient.send({
       type: 'REMATCH_REQUEST',
       payload: {},

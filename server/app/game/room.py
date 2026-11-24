@@ -1279,6 +1279,9 @@ class GameRoom:
         if initiating_player_id != self.host_id:
             raise PermissionError("Only the host can reset the room to lobby")
 
+        if self.status in (RoomStatus.IN_PROGRESS, RoomStatus.COUNTDOWN):
+            raise ValueError("Cannot reset or rematch while a trial is actively in progress. The trial must conclude first.")
+
         if self.game_loop_task and not self.game_loop_task.done():
             self.game_loop_task.cancel()
 

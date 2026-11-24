@@ -477,6 +477,15 @@ async def websocket_endpoint(websocket: WebSocket):
                                 room.reset_to_lobby(player_id)
                             else:
                                 room.player_return_to_lobby(player_id)
+                        except ValueError as ve:
+                            logger.warning(f"Premature rematch/reset rejected in room {room.room_code}: {ve}")
+                            await manager.send_personal_message(
+                                {
+                                    "type": WebSocketAction.ERROR,
+                                    "payload": {"message": str(ve), "code": "REMATCH_PREMATURE_REJECTED"},
+                                },
+                                websocket,
+                            )
                         except Exception as e:
                             logger.warning(f"Reset error in room {room.room_code}: {e}")
                             await manager.send_personal_message(
