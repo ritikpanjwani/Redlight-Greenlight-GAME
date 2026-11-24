@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
@@ -43,16 +43,11 @@ export const Player: React.FC = () => {
   const setCanFreezeTarget = useGameStore((state) => state.setCanFreezeTarget);
   const cameraMode = useGameStore((state) => state.cameraMode);
 
-  // Procedural PBR Textures with robust lifecycle and re-acquisition
-  const [tracksuitTexture, setTracksuitTexture] = useState<THREE.CanvasTexture>(() => createTracksuitTexture());
-  const [bloodSplatterTexture, setBloodSplatterTexture] = useState<THREE.CanvasTexture>(() => createBloodSplatterTexture());
+  // Procedural PBR Textures with robust lifecycle and single acquisition
+  const tracksuitTexture = useMemo(() => createTracksuitTexture(), []);
+  const bloodSplatterTexture = useMemo(() => createBloodSplatterTexture(), []);
 
   useEffect(() => {
-    const tex = createTracksuitTexture();
-    const bTex = createBloodSplatterTexture();
-    setTracksuitTexture(tex);
-    setBloodSplatterTexture(bTex);
-
     return () => {
       releaseTracksuitTexture();
       releaseBloodSplatterTexture();

@@ -664,27 +664,30 @@ export const GameHUD: React.FC = () => {
       )}
 
       {/* 2.5 DESKTOP PROXIMITY FREEZE ACTION BUTTON (Mobile renders it inside MobileControls thumb cluster) */}
-      {!isMobileView && gameMode === 'multiplayer' && canFreezeTarget && !isGhost && !isFrozen && (
-        <div className="fixed bottom-24 sm:bottom-28 left-1/2 -translate-x-1/2 z-40 pointer-events-auto">
-          <button
-            onClick={() => {
-              if (performance.now() >= freezeCooldownUntil) {
-                multiplayerService.sendFreezeRequest(canFreezeTarget.targetId);
-              }
-            }}
-            disabled={performance.now() < freezeCooldownUntil}
-            className={`px-5 py-3 rounded-2xl font-black text-sm uppercase tracking-wider flex items-center gap-2 shadow-2xl backdrop-blur-md border transition-all active:scale-95 ${
-              performance.now() >= freezeCooldownUntil
-                ? 'bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white border-cyan-400 shadow-[0_0_25px_rgba(6,182,212,0.6)] cursor-pointer'
-                : 'bg-neutral-800 text-neutral-400 border-neutral-700 cursor-not-allowed'
-            }`}
-          >
-            <span className="bg-black/40 px-2 py-0.5 rounded text-cyan-200 font-mono text-xs">[E]</span>
-            <Snowflake className="w-4 h-4 text-cyan-300" />
-            <span>FREEZE {canFreezeTarget.targetName}!</span>
-          </button>
-        </div>
-      )}
+      {!isMobileView && gameMode === 'multiplayer' && canFreezeTarget && !isGhost && !isFrozen && (() => {
+        const isFreezeOnCooldown = performance.now() < freezeCooldownUntil;
+        return (
+          <div className="fixed bottom-24 sm:bottom-28 left-1/2 -translate-x-1/2 z-40 pointer-events-auto">
+            <button
+              onClick={() => {
+                if (!isFreezeOnCooldown) {
+                  multiplayerService.sendFreezeRequest(canFreezeTarget.targetId);
+                }
+              }}
+              disabled={isFreezeOnCooldown}
+              className={`px-5 py-3 rounded-2xl font-black text-sm uppercase tracking-wider flex items-center gap-2 shadow-2xl backdrop-blur-md border transition-all active:scale-95 ${
+                !isFreezeOnCooldown
+                  ? 'bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white border-cyan-400 shadow-[0_0_25px_rgba(6,182,212,0.6)] cursor-pointer'
+                  : 'bg-neutral-800 text-neutral-400 border-neutral-700 cursor-not-allowed'
+              }`}
+            >
+              <span className="bg-black/40 px-2 py-0.5 rounded text-cyan-200 font-mono text-xs">[E]</span>
+              <Snowflake className="w-4 h-4 text-cyan-300" />
+              <span>FREEZE {canFreezeTarget.targetName}!</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {/* 2.6 FROZEN SCREEN VIGNETTE & IMMOBILIZATION NOTICE */}
       {isFrozen && (

@@ -154,6 +154,10 @@ export const ThirdPersonCamera: React.FC = () => {
   const lookTargetRef = useRef(new THREE.Vector3());
   const targetPosRef = useRef(new THREE.Vector3());
 
+  // Camera follow vectors
+  const currentCameraPos = useRef(new THREE.Vector3(0, 3, 41));
+  const currentLookAt = useRef(new THREE.Vector3(0, 1.35, 36));
+
   // Current camera angles (smoothed)
   const currentYaw = useRef(0); // 0 = looking North (-Z)
   const currentPitch = useRef(0.22); // Looking slightly down from above
@@ -209,10 +213,6 @@ export const ThirdPersonCamera: React.FC = () => {
   const lastClickTime = useRef(0);
   const primeTimer = useRef<number | null>(null);
   const lastPointerPos = useRef({ x: 0, y: 0 });
-
-  // Camera follow vectors
-  const currentCameraPos = useRef(new THREE.Vector3(0, 3, 41));
-  const currentLookAt = useRef(new THREE.Vector3(0, 1.35, 36));
 
   // Sync setting camera distance when changed in settings modal
   useEffect(() => {

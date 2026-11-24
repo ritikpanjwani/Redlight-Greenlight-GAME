@@ -70,7 +70,7 @@ export function getStoredGuestName(): string {
           return res.cleanName;
         }
       }
-    } catch (e) {
+    } catch {
       // LocalStorage access restricted / private browsing fallback
     }
   }
@@ -85,7 +85,7 @@ export function saveStoredGuestName(name: string): boolean {
     try {
       window.localStorage.setItem(STORAGE_KEY, res.cleanName);
       return true;
-    } catch (e) {
+    } catch {
       return false;
     }
   }

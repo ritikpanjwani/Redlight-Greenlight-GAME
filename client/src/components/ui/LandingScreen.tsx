@@ -50,7 +50,7 @@ export const LandingScreen: React.FC = () => {
           activePlayers: health.active_connections || 1,
           lastChecked: new Date().toLocaleTimeString(),
         });
-      } catch (e) {
+      } catch {
         setServerStatus({
           connected: false,
           pingMs: 0,
