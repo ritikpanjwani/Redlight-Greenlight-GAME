@@ -16,7 +16,7 @@ import {
   createBloodSplatterTexture,
   releaseBloodSplatterTexture,
 } from '../../utils/textures';
-import { Text } from '@react-three/drei';
+import { Text, Billboard } from '@react-three/drei';
 
 export const Player: React.FC = () => {
   // Store state & selectors
@@ -802,7 +802,7 @@ export const Player: React.FC = () => {
       <group ref={playerRootRef} position={[0, 0, GAME_CONFIG.START_Z]}>
         {/* Overhead Floating Nametag in Multiplayer */}
         {gameMode === 'multiplayer' && (
-          <group position={[0, 2.15, 0]}>
+          <Billboard position={[0, 2.15, 0]}>
             <Text
               fontSize={0.2}
               color={isGhost ? '#38bdf8' : gamePhase === 'PLAYER_ELIMINATED' ? '#ef4444' : gamePhase === 'PLAYER_WON' ? '#10b981' : '#38bdf8'}
@@ -815,7 +815,7 @@ export const Player: React.FC = () => {
                 ? `👻 ${playerName} [#${String(playerNumber).padStart(3, '0')}] [GHOST]`
                 : `${playerName} [#${String(playerNumber).padStart(3, '0')}] (YOU)`}
             </Text>
-          </group>
+          </Billboard>
         )}
 
         {/* Ghost Mode Altitude Indicator (Pre-mounted for 0ms hitch) */}

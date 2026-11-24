@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Text } from '@react-three/drei';
+import { Text, Billboard } from '@react-three/drei';
 import type { RemotePlayerState } from '../../types';
 import { useGameStore } from '../../store/useGameStore';
 import {
@@ -258,7 +258,7 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
 
       <group ref={rootRef} position={[player.position[0], player.position[1], player.position[2]]}>
       {/* Overhead Floating Nametag (Billboards to Camera) */}
-      <group position={[0, 2.15, 0]}>
+      <Billboard position={[0, 2.15, 0]}>
         <Text
           fontSize={0.2}
           color={isGhost ? '#38bdf8' : isEliminated ? '#ef4444' : isFinished ? '#10b981' : '#f8fafc'}
@@ -310,7 +310,7 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
             {`[FINISHED #${player.finish_rank || 1}]`}
           </Text>
         )}
-      </group>
+      </Billboard>
 
       {/* Ghost Mode Altitude Indicator (Pre-mounted for 0ms hitch) */}
       <mesh

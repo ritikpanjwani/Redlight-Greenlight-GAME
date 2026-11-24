@@ -380,6 +380,19 @@ export class MultiplayerService {
         store.setMultiplayerRoom(payload.room_state);
         store.setGamePhase(payload.game_phase);
         store.setMatchTimeRemaining(payload.match_time_remaining);
+
+        // Sanitize remotePlayers: strictly purge any entry matching reconnected local player
+        store.setRemotePlayers((prev) => {
+          const next = { ...prev };
+          const myId = payload.player_id;
+          const myNum = payload.player_number;
+          for (const [k, p] of Object.entries(next)) {
+            if (k === myId || p.id === myId || (myNum && p.number === myNum)) {
+              delete next[k];
+            }
+          }
+          return next;
+        });
         if (payload.status === 'eliminated' || payload.status === 'ghost') {
           store.setIsSpectating(true);
           store.setIsGhost(true);
@@ -544,9 +557,11 @@ export class MultiplayerService {
 
         // Line up all contestants on the starting line with authoritative spawn coordinates
         const initialRemotes: Record<string, any> = {};
+        const myId = store.myPlayerId;
+        const myNum = store.playerNumber;
         if (store.multiplayerRoom?.players) {
           for (const p of store.multiplayerRoom.players) {
-            if (p.id !== store.myPlayerId) {
+            if (p.id !== myId && (!myNum || p.number !== myNum)) {
               const pNum = p.number || 1;
               const pSpawnX = Number((((pNum - 1) % 16 - 7.5) * 3.6).toFixed(2));
               initialRemotes[p.id] = {
@@ -570,7 +585,7 @@ export class MultiplayerService {
         if (Array.isArray(payload.snapshots)) {
           const now = performance.now();
           for (const snap of payload.snapshots) {
-            if (snap.id !== store.myPlayerId) {
+            if (snap.id !== myId && (!myNum || snap.number !== myNum)) {
               initialRemotes[snap.id] = {
                 id: snap.id,
                 name: snap.name,
@@ -688,8 +703,10 @@ export class MultiplayerService {
         store.setMatchTimeRemaining(payload.match_time_remaining || store.matchTimeRemaining);
 
         const currentRemote: Record<string, RemotePlayerState> = {};
+        const myId = store.myPlayerId;
+        const myNum = store.playerNumber;
         for (const snap of snapshots) {
-          if (snap.id === store.myPlayerId) {
+          if (snap.id === myId || (myNum && snap.number === myNum)) {
             // Authoritative server state reconciliation for local player freeze status
             if (!snap.is_frozen && store.isFrozen) {
               store.setIsFrozen(false, 0);
@@ -730,7 +747,8 @@ export class MultiplayerService {
         store.triggerSniperShot(targetPos, shotOrigin);
         soundManager.playEliminationSound();
 
-        if (payload.player_id === store.myPlayerId) {
+        const isLocalPlayer = payload.player_id === store.myPlayerId || (store.playerNumber && payload.player_number === store.playerNumber);
+        if (isLocalPlayer) {
           // Local player eliminated: set phase and reason, stop chant, but do NOT set isGhost yet!
           // Ghost mode activates when GHOST_MODE_ACTIVATED is received from server after collapse
           store.setGamePhase('PLAYER_ELIMINATED');
@@ -771,7 +789,8 @@ export class MultiplayerService {
           break;
         }
 
-        if (payload.player_id === store.myPlayerId) {
+        const isLocalPlayer = payload.player_id === store.myPlayerId || (store.playerNumber && payload.player_number === store.playerNumber);
+        if (isLocalPlayer) {
           soundManager.setDollAudioSilenced(true);
           soundManager.stopAll();
           if (this.scanTimerId !== null) {
@@ -804,7 +823,8 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_FINISHED': {
-        if (payload.player_id === store.myPlayerId) {
+        const isLocalPlayer = payload.player_id === store.myPlayerId || (store.playerNumber && payload.player_number === store.playerNumber);
+        if (isLocalPlayer) {
           store.setGamePhase('PLAYER_WON');
           store.setHasFinished(true);
         } else {
