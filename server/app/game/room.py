@@ -531,6 +531,10 @@ class GameRoom:
             self.match_time_remaining = MATCH_DURATION_SECONDS
             self.finished_count = 0
             self.detection_armed = False
+            # Prune disconnected players upon return to lobby
+            for pid, p in list(self.players.items()):
+                if not p.is_connected:
+                    self.remove_player(pid)
 
         self.schedule_task(
             self.broadcast({
@@ -545,15 +549,22 @@ class GameRoom:
         """
         if initiating_player_id != self.host_id:
             raise PermissionError("Only the room host can start the match")
-        if len(self.players) < 2:
-            raise ValueError(f"At least 2 players are required to start a trial (current: {len(self.players)}/2)")
+
+        # Prune any disconnected players before validating readiness
+        for pid, player in list(self.players.items()):
+            if not player.is_connected:
+                self.remove_player(pid)
+
+        connected_players = [p for p in self.players.values() if p.is_connected]
+        if len(connected_players) < 2:
+            raise ValueError(f"At least 2 players are required to start a trial (current: {len(connected_players)}/2)")
 
         # Verify all players have returned to the lobby (none left viewing results)
-        not_in_lobby = [p.name for p in self.players.values() if p.status != PlayerStatus.WAITING]
+        not_in_lobby = [p.name for p in connected_players if p.status != PlayerStatus.WAITING]
         if not_in_lobby:
             raise ValueError(f"All contestants must return to the lobby before starting the next trial. Waiting on: {', '.join(not_in_lobby)}")
 
-        not_ready = [p.name for p in self.players.values() if p.id != self.host_id and not p.is_ready]
+        not_ready = [p.name for p in connected_players if p.id != self.host_id and not p.is_ready]
         if not_ready:
             raise ValueError(f"All contestants must be Ready before trial starts. Waiting on: {', '.join(not_ready)}")
         if self.status != RoomStatus.LOBBY:
@@ -566,8 +577,9 @@ class GameRoom:
         self.match_time_remaining = MATCH_DURATION_SECONDS
         self.finished_count = 0
 
-        # Reset all player states
-        for t in self.ghost_tasks.values():
+        # Reset all player states and cancel pending background tasks from prior trials
+        self.cleanup_all_freezes()
+        for t in list(self.ghost_tasks.values()):
             if not t.done():
                 t.cancel()
         self.ghost_tasks.clear()
@@ -582,7 +594,10 @@ class GameRoom:
 
     async def handle_player_transform(self, player_id: str, payload: PlayerTransformPayload):
         """Processes player transform update with server-side speed and boundary anti-cheat."""
+        # Reject stale transform packets from previous match generation or match over
         if self.game_phase == "MATCH_OVER":
+            return
+        if payload.match_generation is not None and payload.match_generation != self.match_generation:
             return
 
         player = self.players.get(player_id)
@@ -952,12 +967,14 @@ class GameRoom:
                 "target_name": target.name,
                 "duration": FREEZE_DURATION,
                 "frozen_until": round(target.frozen_until, 3),
+                "match_generation": self.match_generation,
             },
         })
 
+        gen_at_freeze = self.match_generation
         async def delayed_unfreeze():
             await asyncio.sleep(FREEZE_DURATION)
-            if target.is_frozen and time.time() >= target.frozen_until - 0.05:
+            if self.match_generation == gen_at_freeze and target.is_frozen and time.time() >= target.frozen_until - 0.05:
                 await self._unfreeze_player(target)
 
         t = self.schedule_task(delayed_unfreeze())
@@ -978,7 +995,10 @@ class GameRoom:
         logger.info(f"[Room {self.room_code}] {player.name} UNFROZEN authoritatively.")
         await self.broadcast({
             "type": WebSocketAction.PLAYER_UNFROZEN,
-            "payload": {"player_id": player.id},
+            "payload": {
+                "player_id": player.id,
+                "match_generation": self.match_generation,
+            },
         })
 
     def cleanup_all_freezes(self):
@@ -1028,6 +1048,7 @@ class GameRoom:
             eliminated_count=self.eliminated_count,
             elimination_position=player.elimination_position,
             shot_origin=shot_origin,
+            match_generation=self.match_generation,
         )
         await self.broadcast({
             "type": WebSocketAction.PLAYER_ELIMINATED,
@@ -1041,16 +1062,23 @@ class GameRoom:
             if not t.done():
                 t.cancel()
 
+        gen_at_elimination = self.match_generation
         async def activate_ghost_mode_after_collapse():
             try:
                 await asyncio.sleep(1.4)
-                if player.status == PlayerStatus.ELIMINATED and self.is_active and not self.is_closing:
+                if (
+                    player.status == PlayerStatus.ELIMINATED
+                    and self.match_generation == gen_at_elimination
+                    and self.is_active
+                    and not self.is_closing
+                ):
                     player.is_ghost = True
                     player.position[1] = 2.5
                     ghost_payload = GhostModeActivatedPayload(
                         player_id=player.id,
                         position=list(player.position),
                         alive_count=self.alive_count,
+                        match_generation=self.match_generation,
                     )
                     await self.broadcast({
                         "type": WebSocketAction.GHOST_MODE_ACTIVATED,
@@ -1093,6 +1121,7 @@ class GameRoom:
             finish_time=player.finish_time,
             alive_count=self.alive_count,
             eliminated_count=self.eliminated_count,
+            match_generation=self.match_generation,
         )
         await self.broadcast({
             "type": WebSocketAction.PLAYER_FINISHED,
@@ -1107,9 +1136,14 @@ class GameRoom:
             return
 
         if self.alive_count == 0:
+            match_gen = self.match_generation
             async def delayed_end_match():
                 await asyncio.sleep(1.6)
-                if (self.status == RoomStatus.IN_PROGRESS or self.status == RoomStatus.COUNTDOWN) and self.alive_count == 0:
+                if (
+                    self.match_generation == match_gen
+                    and (self.status == RoomStatus.IN_PROGRESS or self.status == RoomStatus.COUNTDOWN)
+                    and self.alive_count == 0
+                ):
                     self._end_match("ALL_RESOLVED")
             self.schedule_task(delayed_end_match())
 
@@ -1225,6 +1259,7 @@ class GameRoom:
             leaderboard=leaderboard,
             winners_count=len(finishers),
             eliminated_count=total_eliminated,
+            match_generation=self.match_generation,
         )
 
         logger.info(f"[Room {self.room_code}] Match ENDED ({reason}). Winners: {len(finishers)}, Eliminated: {total_eliminated}, Participants: {len(leaderboard)}")

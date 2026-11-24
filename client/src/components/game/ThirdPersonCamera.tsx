@@ -180,10 +180,23 @@ export const ThirdPersonCamera: React.FC = () => {
           cameraTrauma.current = Math.max(cameraTrauma.current, 0.70);
         } else if (phase === 'RED_LIGHT') {
           cameraTrauma.current = Math.max(cameraTrauma.current, 0.25);
+        } else if (phase === 'COUNTDOWN' || phase === 'WAITING') {
+          const pos = state.playerPosition || [0, 0, 40];
+          currentYaw.current = Math.PI;
+          targetYaw.current = Math.PI;
+          currentPitch.current = 0.22;
+          targetPitch.current = 0.22;
+          targetDistance.current = 4.2;
+          currentDistance.current = 4.2;
+          cameraTrauma.current = 0;
+          currentCameraPos.current.set(pos[0], pos[1] + 1.8, pos[2] + 4.2);
+          currentLookAt.current.set(pos[0], pos[1] + 1.2, pos[2]);
+          camera.position.copy(currentCameraPos.current);
+          camera.lookAt(currentLookAt.current);
         }
       }
     });
-  }, []);
+  }, [camera]);
 
   // Desktop touchpad & mouse camera interaction state machine
   // Normal mode: Cursor remains visible and freely movable at all times

@@ -102,9 +102,14 @@ const RemotePlayerComponent: React.FC<RemotePlayerProps> = ({ player }) => {
     const rotBlend = 1.0 - Math.exp(-20 * dt);
     currentRot.current += diff * rotBlend;
 
-    if (bodyRef.current && currentPlayerData.status !== 'eliminated') {
-      bodyRef.current.position.set(0, 0, 0);
-      bodyRef.current.rotation.set(0, currentRot.current, 0);
+    if (currentPlayerData.status !== 'eliminated') {
+      eliminationTimeRef.current = null;
+      eliminationPosRef.current = null;
+      if (bodyRef.current) {
+        bodyRef.current.position.set(0, 0, 0);
+        bodyRef.current.rotation.set(0, currentRot.current, 0);
+        bodyRef.current.scale.set(1, 1, 1);
+      }
     }
 
     // 3. Procedural animations based on remote player state

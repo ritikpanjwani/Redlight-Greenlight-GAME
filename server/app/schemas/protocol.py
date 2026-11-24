@@ -148,12 +148,14 @@ class PlayerEliminatedPayload(BaseModel):
     eliminated_count: int
     elimination_position: Optional[List[float]] = None
     shot_origin: Optional[List[float]] = None
+    match_generation: int = 0
 
 
 class GhostModeActivatedPayload(BaseModel):
     player_id: str
     position: List[float]
     alive_count: int
+    match_generation: int = 0
 
 
 class PlayerFinishedPayload(BaseModel):
@@ -164,6 +166,7 @@ class PlayerFinishedPayload(BaseModel):
     finish_time: float
     alive_count: int
     eliminated_count: int
+    match_generation: int = 0
 
 
 class LeaderboardEntry(BaseModel):
@@ -182,6 +185,7 @@ class MatchEndedPayload(BaseModel):
     leaderboard: List[LeaderboardEntry]
     winners_count: int
     eliminated_count: int
+    match_generation: int = 0
 
 
 # Proximity Freeze Ability Schemas (4s Duration, 8s Cooldown)
@@ -196,10 +200,12 @@ class PlayerFrozenPayload(BaseModel):
     target_name: str
     duration: float = 4.0
     frozen_until: float
+    match_generation: int = 0
 
 
 class PlayerUnfrozenPayload(BaseModel):
     player_id: str
+    match_generation: int = 0
 
 
 class SetRoomVisibilityPayload(BaseModel):

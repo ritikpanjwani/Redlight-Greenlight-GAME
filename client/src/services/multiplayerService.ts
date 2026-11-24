@@ -175,6 +175,7 @@ export class MultiplayerService {
     this.reconnectToken = null;
     this.lastTransformSentTime = 0;
     this.sequence = 0;
+    movementDetector.exitRedLight();
     const store = useGameStore.getState();
     // 1. Immediately reset multiplayer state and switch UI to landing screen (instant responsiveness)
     store.resetMultiplayerState();
@@ -203,6 +204,7 @@ export class MultiplayerService {
   }
 
   public returnToLobby() {
+    movementDetector.exitRedLight();
     const store = useGameStore.getState();
     // 1. Reset client match states and return to lobby screen
     store.setScreen('lobby');
@@ -532,8 +534,14 @@ export class MultiplayerService {
         this.sequence = 0;
         this.lastTransformSentTime = 0;
         if (payload.match_generation !== undefined) {
+          if (payload.match_generation < this.matchGeneration) {
+            console.warn(`[Multiplayer] Dropping stale MATCH_STARTING from gen ${payload.match_generation} (current: ${this.matchGeneration})`);
+            break;
+          }
           this.matchGeneration = payload.match_generation;
         }
+        movementDetector.exitRedLight();
+        soundManager.stopAll();
         soundManager.setDollAudioSilenced(false);
         store.setGameMode('multiplayer');
         store.setScreen('playing');
@@ -612,6 +620,10 @@ export class MultiplayerService {
 
       case 'MATCH_PHASE_CHANGE': {
         if (payload.match_generation !== undefined) {
+          if (payload.match_generation < this.matchGeneration) {
+            console.warn(`[Multiplayer] Dropping stale MATCH_PHASE_CHANGE from gen ${payload.match_generation} (current: ${this.matchGeneration})`);
+            break;
+          }
           this.matchGeneration = payload.match_generation;
         }
         const nextPhase = payload.phase;
@@ -697,6 +709,14 @@ export class MultiplayerService {
         if (store.gameMode !== 'multiplayer' || !store.multiplayerRoom || store.screen === 'landing' || store.screen === 'lobby') {
           break;
         }
+        if (payload.match_generation !== undefined) {
+          if (payload.match_generation < this.matchGeneration) {
+            break;
+          }
+          if (payload.match_generation > this.matchGeneration) {
+            this.matchGeneration = payload.match_generation;
+          }
+        }
 
         const now = performance.now();
         const snapshots = payload.snapshots || [];
@@ -734,6 +754,10 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_ELIMINATED': {
+        if (payload.match_generation !== undefined && payload.match_generation < this.matchGeneration) {
+          console.warn(`[Multiplayer] Dropping stale PLAYER_ELIMINATED from gen ${payload.match_generation} (current: ${this.matchGeneration})`);
+          break;
+        }
         const targetPos: [number, number, number] = payload.elimination_position
           ? [payload.elimination_position[0], payload.elimination_position[1], payload.elimination_position[2]]
           : (payload.player_id === store.myPlayerId
@@ -782,6 +806,10 @@ export class MultiplayerService {
       }
 
       case 'GHOST_MODE_ACTIVATED': {
+        if (payload.match_generation !== undefined && payload.match_generation < this.matchGeneration) {
+          console.warn(`[Multiplayer] Dropping stale GHOST_MODE_ACTIVATED from gen ${payload.match_generation} (current: ${this.matchGeneration})`);
+          break;
+        }
         // Guard: Only activate Ghost Mode if client is actively playing and in an eliminated or time_up phase
         const isEliminatedPhase = store.gamePhase === 'PLAYER_ELIMINATED' || store.gamePhase === 'TIME_UP';
         if (store.screen !== 'playing' || !isEliminatedPhase) {
@@ -823,6 +851,10 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_FINISHED': {
+        if (payload.match_generation !== undefined && payload.match_generation < this.matchGeneration) {
+          console.warn(`[Multiplayer] Dropping stale PLAYER_FINISHED from gen ${payload.match_generation} (current: ${this.matchGeneration})`);
+          break;
+        }
         const isLocalPlayer = payload.player_id === store.myPlayerId || (store.playerNumber && payload.player_number === store.playerNumber);
         if (isLocalPlayer) {
           store.setGamePhase('PLAYER_WON');
@@ -844,6 +876,10 @@ export class MultiplayerService {
       }
 
       case 'MATCH_ENDED': {
+        if (payload.match_generation !== undefined && payload.match_generation < this.matchGeneration) {
+          console.warn(`[Multiplayer] Dropping stale MATCH_ENDED from gen ${payload.match_generation} (current: ${this.matchGeneration})`);
+          break;
+        }
         if (this.scanTimerId !== null) {
           window.clearTimeout(this.scanTimerId);
           this.scanTimerId = null;
@@ -903,6 +939,9 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_FROZEN': {
+        if (payload.match_generation !== undefined && payload.match_generation < this.matchGeneration) {
+          break;
+        }
         const myId = store.myPlayerId;
         if (payload.target_id === myId) {
           store.setIsFrozen(true, payload.frozen_until);
@@ -924,6 +963,9 @@ export class MultiplayerService {
       }
 
       case 'PLAYER_UNFROZEN': {
+        if (payload.match_generation !== undefined && payload.match_generation < this.matchGeneration) {
+          break;
+        }
         const myId = store.myPlayerId;
         if (payload.target_id === myId) {
           store.setIsFrozen(false, 0);
